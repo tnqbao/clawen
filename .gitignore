@@ -1,0 +1,43 @@
+# Private source rigs, original references, research and old web deployments
+/assets/
+/web-demo/
+
+# Dependencies, build outputs and packages
+**/node_modules/
+**/build/
+**/dist/
+**/.cache/
+**/__pycache__/
+*.py[cod]
+*.deb
+*.AppImage
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Local QA captures, backups and profiles (retain test sources)
+**/qa/*
+!**/qa/*.py
+*.log
+*.exit
+*.bak
+*.tmp
+
+# Secrets and machine-local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+*.credentials
+credentials.json
+secrets.json
+**/.ssh/
+**/.DS_Store
+Thumbs.db
+.idea/
+.vscode/
