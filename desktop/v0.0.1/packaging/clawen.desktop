@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Clawen
+Comment=AI workspace UI preview
+Exec=env GDK_BACKEND=x11,wayland /usr/bin/clawen
+Icon=clawen
+Terminal=false
+Type=Application
+Categories=Development;Office;
+StartupWMClass=Clawen

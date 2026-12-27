@@ -1,0 +1,115 @@
+type Panel='conversations'|'office'|'chat';
+type Skin='black'|'orange'|'calico'|'cat4'|'cat5'|'cat6';
+interface Agent {id:Skin;name:string;role:string;model:string;mode:string;subject:string;active:boolean;request:string;response:string;steps:string[];tool:string;activity:string}
+const agents:Agent[]=[
+{id:'black',name:'Minh',role:'Planner',model:'Claude Sonnet',mode:'Plan',subject:'Kế hoạch workspace',active:true,request:'Minh, chia việc Phase 2 cho cả nhóm và tiếp tục làm theo bản mockup nhé.',response:'Ok, t sẽ chia việc như sau.',steps:['Phân tích và chốt bố cục','Cam triển khai workspace','Mướp kiểm thử tương tác'],tool:'Đọc cấu trúc dự án',activity:'Minh → Cam: Triển khai bố cục'},
+{id:'orange',name:'Cam',role:'Developer',model:'Codex',mode:'Code',subject:'Triển khai bố cục',active:true,request:'Cam, dựng giao diện ba panel theo thiết kế đã duyệt.',response:'T đã nhận nhiệm vụ từ Minh. Đây là các bước dự kiến:',steps:['Đọc mockup và yêu cầu','Dựng workspace ba panel','Kiểm tra resize và đổi vị trí'],tool:'Chuẩn bị giao diện',activity:'Cam · Triển khai bố cục'},
+{id:'cat4',name:'Mướp',role:'Reviewer',model:'Gemini',mode:'Review',subject:'Review giao diện',active:true,request:'Mướp, kiểm tra layout và các tương tác cơ bản nhé.',response:'T sẽ review theo checklist này.',steps:['Xem bố cục mặc định','Kiểm tra trạng thái hội thoại','Đánh giá trải nghiệm desktop'],tool:'Đọc checklist',activity:'Mướp · Review giao diện'},
+{id:'calico',name:'Tam thể',role:'Designer',model:'OpenCode',mode:'Design',subject:'Bản thiết kế UI',active:false,request:'Giữ giao diện phẳng, trung tính, ít card.',response:'Bản thiết kế mockup đã hoàn thành.',steps:['Chọn màu xám trắng','Sắp xếp ba panel','Chuẩn bị component'],tool:'Xem bản thiết kế',activity:'Tam thể · Thiết kế UI'},
+{id:'cat5',name:'Siamese',role:'Research',model:'OpenRouter',mode:'Ask',subject:'Nghiên cứu provider',active:false,request:'Tổng hợp các lựa chọn provider và agent harness.',response:'T sẽ để lại các mục nghiên cứu cho phiên sau.',steps:['So sánh provider','Tìm chuẩn ACP và MCP','Tóm tắt các lựa chọn'],tool:'Danh sách nguồn',activity:'Siamese · Nghiên cứu provider'},
+{id:'cat6',name:'Trắng',role:'Assistant',model:'Local model',mode:'Ask',subject:'Hội thoại mới',active:false,request:'',response:'',steps:[],tool:'',activity:'Trắng · Đang nghỉ'}];
+const byId=(id:Skin)=>agents.find(a=>a.id===id)!;
+const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
+const icons={arrow:'<svg viewBox="0 0 20 20"><path d="M3 10h14m-5-5 5 5-5 5"/></svg>',terminal:'<svg viewBox="0 0 20 20"><rect x="2" y="3.5" width="16" height="13" rx="2"/><path d="m5 7 3 3-3 3m5 0h4"/></svg>'};
+const esc=(s:string)=>s.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]!));
+const all:Panel[]=['conversations','office','chat'];
+const names:Record<Panel,string>={conversations:'Hội thoại',office:'Văn phòng',chat:'Chat AI'};
+interface Layout {order:Panel[];visible:Record<Panel,boolean>;weights:Record<Panel,number>}
+const defaultLayout=():Layout=>({order:[...all],visible:{conversations:true,office:true,chat:true},weights:{conversations:236,office:660,chat:540}});
+function loadLayout():Layout{
+ try{const s=JSON.parse(localStorage.getItem('clawen.ui.layout.v1')||'null') as Layout|null;if(s&&Array.isArray(s.order)&&s.order.length===3&&all.every(k=>s.order.includes(k)&&typeof s.visible[k]==='boolean'&&Number.isFinite(s.weights[k])&&s.weights[k]>0)&&all.some(k=>s.visible[k]))return s}catch{}
+ return defaultLayout();
+}
+let layout=loadLayout(),selected:Skin='black',drafts:Partial<Record<Skin,string>>={},fresh=false,teamFilter='',officeReady=false,restorable:Layout|null=null,ignoreOfficeEcho:Skin|null=null;
+const panels:Record<Panel,HTMLElement>={conversations:$('panel-conversations'),office:$('panel-office'),chat:$('panel-chat')};
+const splitters=[0,1].map(i=>{const d=document.createElement('div');d.className='splitter';d.setAttribute('role','separator');d.setAttribute('aria-orientation','vertical');d.setAttribute('aria-label','Đổi kích thước panel');d.tabIndex=0;d.id='splitter-'+i;$('workspace').append(d);return d});
+const frame=$<HTMLIFrameElement>('officeFrame');
+function notifyNative(part:'workspace'|'office'){const w=window as typeof window&{go?:{main?:{Preview?:{Ready:(p:string)=>Promise<unknown>}}}};w.go?.main?.Preview?.Ready(part)?.catch(()=>undefined)}
+function saveLayout(){try{localStorage.setItem('clawen.ui.layout.v1',JSON.stringify(layout))}catch{}}
+function fitOffice(){const box=$('officeFramebox');if(box.clientWidth<1||box.clientHeight<1)return;const scale=Math.min(box.clientWidth/1100,box.clientHeight/950);frame.style.width=Math.floor(scale*1100)+'px';frame.style.height=Math.floor(scale*950)+'px'}
+new ResizeObserver(fitOffice).observe($('officeFramebox'));
+function applyLayout(persist=true){
+ const v=layout.order.filter(k=>layout.visible[k]);for(const k of all){const p=panels[k];p.hidden=!layout.visible[k];p.style.order=String(v.indexOf(k)*2);p.style.flexGrow=String(layout.weights[k]);p.classList.toggle('solo',v.length===1)}
+ splitters.forEach((s,i)=>{s.hidden=i>=v.length-1;s.style.order=String(i*2+1);if(!s.hidden){s.dataset.left=v[i];s.dataset.right=v[i+1];s.setAttribute('aria-label',names[v[i]]+' / '+names[v[i+1]])}});
+ if(persist)saveLayout();$('maximizeOffice').setAttribute('aria-label',v.length===1?'Khôi phục bố cục':'Mở rộng văn phòng');renderLayoutMenu();requestAnimationFrame(fitOffice)
+}
+function renderLayoutMenu(){const v=layout.order.filter(k=>layout.visible[k]);$('layoutRows').innerHTML=layout.order.map((k,i)=>`<div class="layout-row"><label><input type="checkbox" data-show="${k}" ${layout.visible[k]?'checked':''} ${layout.visible[k]&&v.length===1?'disabled':''}>${names[k]}</label><button data-move="${k}" data-delta="-1" aria-label="Di chuyển ${names[k]} sang trái" ${i===0?'disabled':''}>←</button><button data-move="${k}" data-delta="1" aria-label="Di chuyển ${names[k]} sang phải" ${i===2?'disabled':''}>→</button></div>`).join('')}
+function setVisible(k:Panel,value:boolean){if(!value&&all.filter(i=>layout.visible[i]).length===1)return;layout.visible[k]=value;restorable=null;applyLayout()}
+function move(k:Panel,delta:number){const i=layout.order.indexOf(k),n=i+delta;if(n<0||n>2)return;[layout.order[i],layout.order[n]]=[layout.order[n],layout.order[i]];restorable=null;applyLayout()}
+function resizePair(l:Panel,r:Panel,delta:number,w1:number,w2:number,o1:number,o2:number){
+ const m1=parseFloat(getComputedStyle(panels[l]).minWidth)||176,m2=parseFloat(getComputedStyle(panels[r]).minWidth)||176;
+ const d=Math.max(m1-w1,Math.min(w2-m2,delta)),total=o1+o2,sum=w1+w2;layout.weights[l]=Math.max(1,total*(w1+d)/sum);layout.weights[r]=Math.max(1,total*(w2-d)/sum);
+ panels[l].style.flexGrow=String(layout.weights[l]);panels[r].style.flexGrow=String(layout.weights[r])
+}
+for(const s of splitters){
+ s.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;const l=s.dataset.left as Panel,r=s.dataset.right as Panel;if(!l||!r)return;
+  const start=e.clientX,w1=panels[l].getBoundingClientRect().width,w2=panels[r].getBoundingClientRect().width,o1=layout.weights[l],o2=layout.weights[r];
+  s.setPointerCapture(e.pointerId);$('workspace').classList.add('resizing');s.classList.add('dragging');
+  const onMove=(ev:PointerEvent)=>resizePair(l,r,ev.clientX-start,w1,w2,o1,o2);
+  const onEnd=()=>{s.removeEventListener('pointermove',onMove);s.removeEventListener('pointerup',onEnd);s.removeEventListener('pointercancel',onEnd);$('workspace').classList.remove('resizing');s.classList.remove('dragging');saveLayout();restorable=null;fitOffice()};
+  s.addEventListener('pointermove',onMove);s.addEventListener('pointerup',onEnd);s.addEventListener('pointercancel',onEnd)
+ });
+ s.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const l=s.dataset.left as Panel,r=s.dataset.right as Panel;if(!l||!r)return;resizePair(l,r,e.key==='ArrowLeft'?-24:24,panels[l].getBoundingClientRect().width,panels[r].getBoundingClientRect().width,layout.weights[l],layout.weights[r]);saveLayout()})
+}
+function renderList(){
+ const q=$<HTMLInputElement>('searchInput').value.toLocaleLowerCase().trim();
+ const list=agents.filter(a=>(!teamFilter||(teamFilter==='development'?a.active:!a.active))&&(!q||[a.name,a.role,a.subject,a.model].join(' ').toLocaleLowerCase().includes(q)));
+ $('conversationList').innerHTML=list.map(a=>`<button class="conversation ${a.id===selected&&!fresh?'selected':''}" data-agent="${a.id}" aria-current="${a.id===selected&&!fresh?'true':'false'}"><img src="avatars/${a.id}.png" alt=""><div class="conv-txt"><strong>${esc(a.name+' · '+a.role)}</strong><small>${esc(a.subject)}</small></div>${a.active?'<span class="active-dot"></span>':''}</button>`).join('')||'<p style="padding:12px;color:var(--muted)">Không tìm thấy hội thoại.</p>'
+}
+function renderChat(){
+ const a=byId(selected);$<HTMLImageElement>('chatAvatar').src='avatars/'+a.id+'.png';$('chatName').textContent=a.name+' · '+a.role;$('chatTitle').textContent=fresh?'Hội thoại mới':a.subject;$('modelButton').textContent=a.model;
+ $('modelSelect').innerHTML=esc(a.model+' · '+a.mode)+' <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg>';
+ const d=$<HTMLTextAreaElement>('draft');d.placeholder='Nhắn '+a.name+' · '+a.role+'…';d.value=drafts[a.id]||'';updateDraft();
+ let html='<p class="today">Hôm nay</p>';
+ if(!fresh&&a.request){html+=`<div class="human">${esc(a.request)}</div><p class="assistant-text">${esc(a.response)}</p><div class="steps"><b>Kế hoạch</b>${a.steps.map((s,i)=>`<div class="step ${i===a.steps.length-1&&a.active?'pending':''}"><span class="mark">${i===a.steps.length-1&&a.active?'○':'✓'}</span>${esc(s)}</div>`).join('')}</div>`;
+ if(a.id==='black')html+='<div class="tool-row">'+icons.arrow+'<span><strong>Giao việc cho Cam</strong><small>Workspace: Clawen · Đã nhận</small></span></div>';
+ html+='<div class="tool-row">'+icons.terminal+'<span><strong>'+esc(a.tool)+'</strong><small>Hoạt động minh họa · Không thực thi</small></span></div>';
+ }else html+='<p style="text-align:center;margin-top:20%;color:var(--muted)">Bắt đầu một hội thoại mới với '+esc(a.name)+'.</p>';
+ $('transcript').innerHTML=html;$('transcript').scrollTop=0;$('chatStatus').textContent=!fresh&&a.active?'Đang theo dõi tiến độ nhóm…':'Sẵn sàng · bản xem trước';$('activityText').textContent=a.activity;renderList()
+}
+function selectAgent(id:Skin,fromOffice=false){
+ if(!agents.some(a=>a.id===id))return;
+ if(id===selected&&!fresh)return;
+ selected=id;fresh=false;renderChat();if(!layout.visible.chat){layout.visible.chat=true;applyLayout()}
+ if(!fromOffice&&officeReady){ignoreOfficeEcho=id;frame.contentWindow?.postMessage({type:'clawen-shell-select',id},'*')}
+}
+function updateDraft(){const d=$<HTMLTextAreaElement>('draft');drafts[selected]=d.value;$('sendButton').classList.toggle('ready',Boolean(d.value.trim()))}
+let toastTimer=0;
+function toast(msg:string){$('toast').textContent=msg;$('toast').hidden=false;window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>$('toast').hidden=true,2800)}
+function openDialog(title:string,html:string){$('dialogTitle').textContent=title;$('dialogBody').innerHTML=html;const d=$<HTMLDialogElement>('settingsDialog');if(!d.open)d.showModal()}
+const providers=()=>openDialog('Provider AI — preview','<p>V0.0.1 chỉ là giao diện. Chưa lưu key và chưa kết nối bất kỳ provider nào.</p>'+['OpenAI / Codex','Anthropic / Claude','Gemini','OpenCode / ACP','OpenRouter','Local models'].map(n=>'<div class="mock-provider"><b>'+n+'</b><span>Chưa cấu hình</span></div>').join(''));
+$('conversationList').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-agent]');if(b)selectAgent(b.dataset.agent as Skin)});
+$('searchInput').addEventListener('input',renderList);
+document.querySelectorAll<HTMLButtonElement>('.team').forEach(b=>b.addEventListener('click',()=>{teamFilter=teamFilter===b.dataset.team?'':b.dataset.team||'';renderList()}));
+$('newChat').addEventListener('click',()=>{fresh=true;renderChat();$<HTMLTextAreaElement>('draft').focus()});
+$('draft').addEventListener('input',updateDraft);
+$('sendButton').addEventListener('click',()=>toast('UI preview: chưa có kết nối AI. Bản nháp vẫn được giữ.'));
+$('draft').addEventListener('keydown',e=>{const k=e as KeyboardEvent;if(k.key==='Enter'&&(k.ctrlKey||k.metaKey)){k.preventDefault();toast('Chưa kết nối AI. Bản nháp vẫn được giữ.')}});
+$('attachButton').addEventListener('click',()=>toast('Tệp đính kèm sẽ có ở phiên bản sau.'));
+$('modelButton').addEventListener('click',providers);$('modelSelect').addEventListener('click',providers);
+$('settingsButton').addEventListener('click',providers);$('settingsBottom').addEventListener('click',providers);
+$('scheduledButton').addEventListener('click',()=>openDialog('Tác vụ định kỳ','<p>Chưa có tác vụ. Đây là khu vực thiết kế trước cho phiên bản sau.</p>'));
+$('chatOptions').addEventListener('click',()=>openDialog('Hội thoại','<p>Quản lý hội thoại sẽ được kết nối với dữ liệu thực ở phiên bản sau.</p>'));
+$('closeDialog').addEventListener('click',()=>$<HTMLDialogElement>('settingsDialog').close());
+$('themeButton').addEventListener('click',()=>{document.body.classList.toggle('dark');frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark:document.body.classList.contains('dark')},'*')});
+$('layoutButton').addEventListener('click',()=>{const m=$('layoutMenu');m.hidden=!m.hidden;$('layoutButton').setAttribute('aria-expanded',String(!m.hidden))});
+$('layoutRows').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-move]');if(b)move(b.dataset.move as Panel,Number(b.dataset.delta))});
+$('layoutRows').addEventListener('change',e=>{const t=e.target as HTMLInputElement;if(t.dataset.show)setVisible(t.dataset.show as Panel,t.checked)});
+$('resetLayout').addEventListener('click',()=>{layout=defaultLayout();restorable=null;applyLayout()});
+$('sidebarToggle').addEventListener('click',()=>setVisible('conversations',!layout.visible.conversations));
+$('maximizeOffice').addEventListener('click',()=>{
+ if(restorable){layout=restorable;restorable=null;applyLayout();return}
+ if(all.filter(k=>layout.visible[k]).length===1){layout=defaultLayout();applyLayout();return}
+ restorable=JSON.parse(JSON.stringify(layout));layout.visible={conversations:false,office:true,chat:false};applyLayout(false)
+});
+document.addEventListener('pointerdown',e=>{if(!$('layoutMenu').contains(e.target as Node)&&!$('layoutButton').contains(e.target as Node)){$('layoutMenu').hidden=true;$('layoutButton').setAttribute('aria-expanded','false')}});
+window.addEventListener('message',e=>{
+ if(e.source!==frame.contentWindow||!e.data||typeof e.data!=='object')return;
+ if(e.data.type==='clawen-office-raster'){
+ const q=e.data;if(Array.isArray(q.css)&&Array.isArray(q.backing)&&q.css.every(Number.isFinite)&&q.backing.every(Number.isFinite)){const w=window as unknown as {go?:{main?:{Preview?:{Raster:(cssW:number,cssH:number,w:number,h:number,dpr:number)=>Promise<unknown>}}}};w.go?.main?.Preview?.Raster(q.css[0],q.css[1],q.backing[0],q.backing[1],Number(q.dpr)||1)?.catch(()=>undefined)}
+ }
+ if(e.data.type==='clawen-office-ready'){officeReady=true;$('officeStatus').textContent='Mô phỏng';$('officeDot').classList.add('ready');notifyNative('office');if(selected!=='black')frame.contentWindow?.postMessage({type:'clawen-shell-select',id:selected},'*')}
+ if(e.data.type==='clawen-office-select'&&agents.some(a=>a.id===e.data.id)){if(ignoreOfficeEcho===e.data.id){ignoreOfficeEcho=null;return}selectAgent(e.data.id,true)}
+});
+applyLayout();renderChat();notifyNative('workspace');

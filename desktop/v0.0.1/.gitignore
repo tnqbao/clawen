@@ -1,0 +1,5 @@
+node_modules/
+build/bin/
+qa/*.png
+qa/*.log
+frontend/shell.js

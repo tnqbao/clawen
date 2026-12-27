@@ -1,0 +1,10 @@
+Package: clawen
+Version: 0.0.1
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Gauas
+Depends: libgtk-3-0, libwebkit2gtk-4.1-0
+Description: Clawen AI workspace desktop UI preview
+ Local desktop prototype with mock chat panels and office animation.
+ No model provider or agent engine is connected.
