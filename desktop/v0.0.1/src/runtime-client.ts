@@ -1,10 +1,12 @@
 export const AGENT_IDS = ['black', 'orange', 'cat4', 'calico', 'cat5', 'cat6'] as const;
-export type AgentID = typeof AGENT_IDS[number];
+export type AvatarID = typeof AGENT_IDS[number];
+export type AgentID = string;
 
 export interface AgentIdentity {
     id: AgentID;
     name: string;
     role: string;
+    avatar?: AvatarID;
 }
 
 export interface Provider {

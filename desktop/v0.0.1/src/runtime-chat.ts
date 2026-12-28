@@ -256,7 +256,7 @@ export class RuntimeChat {
     }
 
     private pickAgent(pane: ChatPane, id: AgentID): void {
-        if (!AGENT_IDS.includes(id)) return;
+        if (!this.agents.some(agent => agent.id === id)) return;
 
         const tab = this.workspace.active(pane);
         if (tab.sessionID) return;
@@ -745,7 +745,7 @@ export class RuntimeChat {
     }
 
     private onRunEvent(event: RunEvent): void {
-        if (!event || !AGENT_IDS.includes(event.agentId) || !event.sessionId || !event.turnId) return;
+        if (!event || !this.agents.some(agent => agent.id === event.agentId) || !event.sessionId || !event.turnId) return;
 
         const pending = this.pendingSends.get(event.sessionId);
         if (pending) pending.events.push(event);

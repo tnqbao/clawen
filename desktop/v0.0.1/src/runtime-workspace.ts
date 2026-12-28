@@ -1,4 +1,4 @@
-import { AGENT_IDS, type AgentID, type ChatSession } from './runtime-client.js';
+import { type AgentID, type ChatSession } from './runtime-client.js';
 
 export type SplitDirection = 'horizontal' | 'vertical';
 
@@ -8,6 +8,7 @@ export interface ChatTab {
     agentId: AgentID;
     provider: string;
     workingDir: string;
+    placeholder: boolean;
 }
 
 export interface ChatPane {
@@ -25,14 +26,13 @@ interface WorkspaceSnapshot {
 const STORAGE_KEY = 'clawen.ui.panes.v1';
 const DRAFTS_KEY = 'clawen.ui.pane-drafts.v1';
 export const MAX_PANES = 3;
-const DEFAULT_AGENT: AgentID = 'black';
 
 function id(prefix: string): string {
     return prefix + '-' + Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-');
 }
 
-function newTab(agentId: AgentID): ChatTab {
-    return { id: id('tab'), agentId, provider: '', workingDir: '' };
+function newTab(agentId: AgentID, placeholder = true): ChatTab {
+    return { id: id('tab'), agentId, provider: '', workingDir: '', placeholder };
 }
 
 function sessionTab(session: ChatSession): ChatTab {
@@ -42,6 +42,7 @@ function sessionTab(session: ChatSession): ChatTab {
         agentId: session.agentId,
         provider: session.provider,
         workingDir: session.workingDir,
+        placeholder: false,
     };
 }
 
@@ -66,11 +67,54 @@ function writeStorage(key: string, value: unknown): void {
 }
 
 export class PaneWorkspace {
-    panes: ChatPane[] = [newPane(newTab(DEFAULT_AGENT))];
+    panes: ChatPane[] = [newPane(newTab(''))];
     focusedPaneID = this.panes[0].id;
     direction: SplitDirection = 'horizontal';
     private drafts = new Map<string, string>();
     private restored = false;
+    private agentIDs = new Set<AgentID>();
+
+    private get defaultAgent(): AgentID {
+        return this.agentIDs.values().next().value ?? '';
+    }
+
+    setRoster(ids: AgentID[]): void {
+        this.agentIDs = new Set(ids);
+
+        for (const pane of this.panes) {
+            for (const tab of pane.tabs) {
+                if (tab.sessionID || this.agentIDs.has(tab.agentId)) continue;
+
+                tab.agentId = this.defaultAgent;
+                tab.placeholder = true;
+                tab.provider = '';
+                tab.workingDir = '';
+            }
+        }
+
+        if (this.restored) this.save();
+    }
+
+    openAgentCounts(): Map<AgentID, number> {
+        const counts = new Map<AgentID, number>();
+
+        for (const pane of this.panes) {
+            for (const tab of pane.tabs) {
+                if (tab.placeholder || !this.agentIDs.has(tab.agentId)) continue;
+
+                counts.set(tab.agentId, (counts.get(tab.agentId) || 0) + 1);
+            }
+        }
+
+        return counts;
+    }
+
+    markOpen(tab: ChatTab): void {
+        if (!tab.placeholder || !this.agentIDs.has(tab.agentId)) return;
+
+        tab.placeholder = false;
+        this.save();
+    }
 
     private draftKey(tab: ChatTab): string {
         return tab.sessionID ? 'session:' + tab.sessionID : 'tab:' + tab.id;
@@ -82,8 +126,12 @@ export class PaneWorkspace {
 
     setDraft(tab: ChatTab, value: string): void {
         const key = this.draftKey(tab);
-        if (value) this.drafts.set(key, value);
-        else this.drafts.delete(key);
+        if (value) {
+            this.drafts.set(key, value);
+            this.markOpen(tab);
+        } else {
+            this.drafts.delete(key);
+        }
 
         writeStorage(DRAFTS_KEY, Object.fromEntries(this.drafts));
     }
@@ -96,6 +144,7 @@ export class PaneWorkspace {
             agentId: session.agentId,
             provider: session.provider,
             workingDir: session.workingDir,
+            placeholder: false,
         });
         this.setDraft(tab, draft);
         this.save();
@@ -124,7 +173,7 @@ export class PaneWorkspace {
 
                 const tabs: ChatTab[] = [];
                 for (const tab of pane.tabs) {
-                    if (typeof tab?.id !== 'string' || !tab.id || seenTabs.has(tab.id) || !AGENT_IDS.includes(tab.agentId)) continue;
+                    if (typeof tab?.id !== 'string' || !tab.id || seenTabs.has(tab.id) || (tab.agentId !== '' && !this.agentIDs.has(tab.agentId))) continue;
 
                     if (tab.sessionID) {
                         const session = known.get(tab.sessionID);
@@ -134,13 +183,17 @@ export class PaneWorkspace {
                         seenSessions.add(session.id);
                     } else {
                         // A new session must obtain explicit native directory approval again.
-                        tabs.push({ ...newTab(tab.agentId), id: tab.id, provider: typeof tab.provider === 'string' ? tab.provider : '' });
+                        const explicit = tab.placeholder === false || Boolean(this.drafts.get('tab:' + tab.id));
+                        tabs.push({
+                            ...newTab(this.agentIDs.has(tab.agentId) ? tab.agentId : this.defaultAgent, !explicit),
+                            id: tab.id, provider: typeof tab.provider === 'string' ? tab.provider : '',
+                        });
                     }
 
                     seenTabs.add(tab.id);
                 }
 
-                if (!tabs.length) tabs.push(newTab(DEFAULT_AGENT));
+                if (!tabs.length) tabs.push(newTab(this.defaultAgent));
 
                 restored.push({
                     id: pane.id,
@@ -213,7 +266,7 @@ export class PaneWorkspace {
     }
 
     openNew(agentId: AgentID = this.active().agentId, target: ChatPane = this.focused()): ChatTab {
-        const tab = newTab(agentId);
+        const tab = newTab(agentId, false);
         target.tabs.push(tab);
         this.activate(target, tab.id);
         return tab;
@@ -269,7 +322,7 @@ export class PaneWorkspace {
 
         writeStorage(DRAFTS_KEY, Object.fromEntries(this.drafts));
         if (this.panes.length === 1) {
-            const tab = newTab(this.active(pane)?.agentId || DEFAULT_AGENT);
+            const tab = newTab(this.defaultAgent);
             pane.tabs = [tab];
             pane.activeTabID = tab.id;
         } else {
