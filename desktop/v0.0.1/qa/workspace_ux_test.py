@@ -67,11 +67,12 @@ def ready(page):
     page.wait_for_function("document.body.classList.contains('runtime-live')")
     page.wait_for_function("document.querySelectorAll('.chat-pane').length > 0")
     page.wait_for_function("window.__runtimeReady?.ready === true")
+    if page.locator("#onboardingDialog[open]").is_visible(): page.locator("#onboardingSkip").click()
     page.evaluate("""
         () => {
             const badge=document.createElement('div');
             badge.textContent='QA FIXTURE · DỮ LIỆU MINH HỌA';
-            badge.style.cssText='position:fixed;top:43px;right:9px;z-index:200;padding:4px 7px;font:10px sans-serif;background:#e1c792;color:#594624;border-radius:4px;pointer-events:none';
+            badge.style.cssText='position:fixed;top:5px;right:9px;z-index:200;padding:4px 7px;font:10px sans-serif;background:#e1c792;color:#594624;border-radius:4px;pointer-events:none';
             document.body.append(badge);
         }
     """)
@@ -157,19 +158,23 @@ def run():
             page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='domcontentloaded')
             ready(page)
             page.wait_for_selector('.runtime-code-block')
-            assert page.locator('.workspace-group').count() == 2
+            assert page.locator('.agent-group').count() == 6
             assert page.locator('[data-session]').count() == 5
             screenshot(page,'pane-populated-1440.png',(1440,850))
             page.locator('[data-action=split-horizontal]').click()
+            page.locator('[data-agent-toggle=orange]').click()
             page.locator('[data-session=qa-api]').click()
             page.wait_for_function("document.querySelectorAll('.chat-pane').length === 2 && document.querySelectorAll('.runtime-code-block').length === 2")
             assert page.locator('.chat-pane').nth(0).locator('.pane-transcript').inner_text().find('luồng đăng nhập') >= 0
             assert 'dashboard' in page.locator('.chat-pane').nth(1).locator('.pane-transcript').inner_text()
             assert page.locator('.chat-pane').nth(0).bounding_box()['x'] < page.locator('.chat-pane').nth(1).bounding_box()['x']
+            assert not page.locator('body').evaluate("node => node.classList.contains('dark')")
+            page.locator('#themeButton').click()
             screenshot(page,'pane-split-dark-1440.png',(1440,850))
             screenshot(page,'pane-split-dark-1000.png',(1000,650))
             page.set_viewport_size({'width':1440,'height':850})
             page.locator('.chat-pane').nth(1).locator('[data-action=add-pane]').click()
+            page.locator('[data-agent-toggle=black]').click()
             page.locator('[data-session=qa-bug]').click()
             page.wait_for_function("document.querySelectorAll('.chat-pane').length===3 && document.querySelectorAll('.pane-transcript')[2].textContent.includes('Phân tích báo cáo')")
             screenshot(page,'pane-three-dark-1440.png',(1440,850))
@@ -185,7 +190,7 @@ def run():
             page.close()
             browser.close()
             assert not errors,errors
-            print('PASS: native dark default, no CLI, actual project sessions, split chat, light/compact, optional office, Settings event.')
+            print('PASS: native light default, no CLI, actual agent sessions, split chat, light/compact, optional office, Settings event.')
     finally:
         server.shutdown()
 

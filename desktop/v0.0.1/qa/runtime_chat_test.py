@@ -86,9 +86,13 @@ FIXTURE = r"""
             return '/fixture/workspace';
         },
         CreateSession: async input => {
-            if (input.workingDir !== '/fixture/workspace' || input.provider !== 'codex')
+            if (!['','/fixture/workspace'].includes(input.workingDir) || input.provider !== 'codex')
                 throw new Error('Workspace/provider mismatch');
             const item = session('session-'+(++data.count),input.agentId,input.title || 'Hội thoại mới');
+            item.personal = !input.workingDir;
+            item.workingDir = item.personal ? '/fixture/personal' : input.workingDir;
+            item.workspaceId = input.workspaceId || '';
+            item.projectId = '';
             data.sessions.push(item);
             data.messages[item.id]=[];
             save();
@@ -216,6 +220,7 @@ def run():
 
             # Open an independent real conversation alongside the first.
             pane(page,0).locator('[data-action=split-horizontal]').click()
+            page.locator('[data-agent-toggle=orange]').click()
             page.locator('[data-session=cam-1]').click()
             assert page.locator('.chat-pane').count()==2
             draft(page,0).fill('draft minh')
@@ -277,13 +282,14 @@ def run():
 
             # Third real conversation opens into a third pane, without duplicate sessions.
             pane(page,1).locator('[data-action=add-pane]').click()
+            page.locator('[data-agent-toggle=cat6]').click()
             page.locator('[data-session=trang-1]').click()
             assert page.locator('.chat-pane').count()==3
             wait_pane(page,2,'Third response')
             assert page.evaluate("document.querySelectorAll('.chat-pane')[1].getBoundingClientRect().x === document.querySelectorAll('.chat-pane')[2].getBoundingClientRect().x")
             assert page.evaluate("document.querySelectorAll('.chat-pane')[1].getBoundingClientRect().y < document.querySelectorAll('.chat-pane')[2].getBoundingClientRect().y")
 
-            # New session is created only when Send has a CLI and a native directory.
+            # A new personal chat needs a CLI, not an explicit project folder.
             pane(page,2).locator('[data-action=new-tab]').click()
             pane(page,2).locator('[data-part=agent-choice]').click()
             pane(page,2).locator('[data-action=pick-agent][data-value=cat4]').click()
@@ -291,13 +297,15 @@ def run():
             assert pane(page,2).locator('[data-action=pick-provider][data-value=claude]').is_disabled()
             pane(page,2).locator('[data-action=pick-provider][data-value=codex]').click()
             draft(page,2).fill('Review mới')
-            assert pane(page,2).locator('[data-action=send]').is_disabled()
-            pane(page,2).locator('[data-action=pick-workspace]').click()
-            page.wait_for_function("document.querySelectorAll('[data-part=workspace-label]')[2].textContent==='workspace'")
+            assert pane(page,2).locator('[data-action=send]').is_enabled()
+            assert pane(page,2).locator('[data-part=workspace-label]').inner_text()=='Cá nhân'
+            assert page.evaluate('window.__testCounters.picks')==0
             pane(page,2).locator('[data-action=send]').click()
             page.wait_for_function("document.querySelectorAll('[data-session]').length===4")
             wait_pane(page,2,'Review mới')
             wait_pane_status(page,2,'Hoàn thành')
+            assert page.evaluate("JSON.parse(localStorage.getItem('clawen-test-store')).sessions.at(-1).personal")
+            assert '/fixture/personal' not in pane(page,2).locator('[data-part=footer]').inner_text()
 
             # Disabled provider preserves the transcript and blocks new sends, then refresh restores it.
             page.evaluate("window.__disabledProviders=['codex'];window.dispatchEvent(new CustomEvent('clawen:providers-changed'))")
@@ -327,7 +335,7 @@ def run():
             page.set_viewport_size({'width':1000,'height':650})
             assert page.evaluate("document.querySelector('#workspace').scrollWidth <= document.querySelector('#workspace').clientWidth+2")
             assert not errors,errors
-            print('PASS: independent sessions/panes, concurrent streams/cancel, 96-delta batch, fast completion, native picker, CLI enable refresh, 3-pane restore, persistent drafts, zero HTTP/JS errors.')
+            print('PASS: independent sessions/panes, concurrent streams/cancel, 96-delta batch, fast completion, personal first-send, CLI enable refresh, 3-pane restore, persistent drafts, zero HTTP/JS errors.')
             browser.close()
     finally:
         server.shutdown()

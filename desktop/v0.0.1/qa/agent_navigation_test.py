@@ -53,12 +53,14 @@ def run():
             expect(page.locator(".pane-focused [data-action=send]")).to_be_visible()
             page.screenshot(path=str(ROOT/"qa/refinement-compact.png"))
             assert page.evaluate("__testCounters.sends")==0
-            # Current branch still requires explicit picker; root integrates personal default.
-            page.locator(".pane-focused [data-action=pick-workspace]").click()
-            expect(page.locator(".pane-focused [data-part=workspace-label]")).to_contain_text("workspace")
+            # Personal chat sends without a folder picker and promotes the draft into history.
+            expect(page.locator(".pane-focused [data-action=send]")).to_be_enabled()
+            expect(page.locator(".pane-focused [data-part=workspace-label]")).to_have_text("Cá nhân")
             page.locator(".pane-focused [data-action=send]").click()
             expect(page.locator(".pane-focused .pane-transcript")).to_contain_text("Bản nháp của Mướp")
             assert page.evaluate("__testCounters.sends")==1
+            assert page.evaluate("__testCounters.picks")==0
+            expect(page.locator('[data-agent-group="cat4"] [data-session]').filter(has_text="Bản nháp của Mướp")).to_be_visible()
             assert not errors,errors
             page.close()
             empty,errors = open_page(browser,server,True)
