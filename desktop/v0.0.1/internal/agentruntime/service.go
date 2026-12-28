@@ -71,16 +71,20 @@ const (
 	EventDelta  EventKind = "delta"
 	EventStatus EventKind = "status"
 	EventError  EventKind = "error"
+	EventTool   EventKind = "tool"
 )
 
 type Event struct {
-	AgentID   string           `json:"agentId"`
-	SessionID string           `json:"sessionId"`
-	TurnID    string           `json:"turnId"`
-	Kind      EventKind        `json:"kind"`
-	Delta     string           `json:"delta,omitempty"`
-	Status    chatstore.Status `json:"status,omitempty"`
-	Error     string           `json:"error,omitempty"`
+	AgentID      string                `json:"agentId"`
+	SessionID    string                `json:"sessionId"`
+	TurnID       string                `json:"turnId"`
+	Kind         EventKind             `json:"kind"`
+	Delta        string                `json:"delta,omitempty"`
+	Status       chatstore.Status      `json:"status,omitempty"`
+	Error        string                `json:"error,omitempty"`
+	ToolID       string                `json:"toolId,omitempty"`
+	ToolCategory agentcli.ToolCategory `json:"toolCategory,omitempty"`
+	ToolStatus   agentcli.ToolStatus   `json:"toolStatus,omitempty"`
 }
 
 type Service struct {

@@ -17,8 +17,10 @@ const (
 )
 
 type runState struct {
-	bytes   int
-	failure string
+	bytes     int
+	failure   string
+	tools     map[string]agentcli.Event
+	toolOrder []string
 }
 
 func (s *Service) execute(
@@ -48,6 +50,8 @@ func (s *Service) execute(
 			state.failure = s.persistDelta(base, event.Text, &state)
 		case agentcli.SessionStarted:
 			state.failure = s.persistProviderSession(turn.ID, event.SessionID)
+		case agentcli.ToolActivity:
+			state.failure = state.forwardTool(s, base, event, true)
 		}
 
 		if state.failure != "" {
@@ -55,7 +59,7 @@ func (s *Service) execute(
 		}
 	})
 
-	s.finish(ctx, base, state.failure, err)
+	s.finish(ctx, base, &state, err)
 }
 
 func (s *Service) persistDelta(base Event, delta string, state *runState) string {
@@ -124,12 +128,12 @@ func statusEvent(base Event, status chatstore.Status, message string) Event {
 	return base
 }
 
-func (s *Service) finish(ctx context.Context, base Event, failure string, runErr error) {
+func (s *Service) finish(ctx context.Context, base Event, state *runState, runErr error) {
 	// Linearize cancellation with final persistence. A racing Stop before this
 	// lock wins; after it the durable terminal state owns the result.
 	s.runsMu.Lock()
 
-	status, message := finalStatus(ctx, failure, runErr)
+	status, message := finalStatus(ctx, state.failure, runErr)
 
 	writeCtx, cancel := operationContext()
 	err := s.store.FinishTurn(writeCtx, base.TurnID, status, message)
@@ -137,6 +141,8 @@ func (s *Service) finish(ctx context.Context, base Event, failure string, runErr
 
 	delete(s.runs, base.SessionID)
 	s.runsMu.Unlock()
+
+	state.closeTools(s, base, status)
 
 	if err != nil {
 		// A storage failure cannot be advertised as a durable terminal state.

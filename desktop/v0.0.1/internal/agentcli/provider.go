@@ -44,12 +44,16 @@ const (
 	TextDelta      EventKind = "text_delta"
 	Completed      EventKind = "completed"
 	Failed         EventKind = "failed"
+	ToolActivity   EventKind = "tool_activity"
 )
 
 type Event struct {
-	Kind      EventKind `json:"kind"`
-	Text      string    `json:"text,omitempty"`
-	SessionID string    `json:"sessionId,omitempty"`
+	Kind         EventKind    `json:"kind"`
+	Text         string       `json:"text,omitempty"`
+	SessionID    string       `json:"sessionId,omitempty"`
+	ToolID       string       `json:"toolId,omitempty"`
+	ToolCategory ToolCategory `json:"toolCategory,omitempty"`
+	ToolStatus   ToolStatus   `json:"toolStatus,omitempty"`
 }
 
 var (
@@ -186,6 +190,8 @@ func (r *Registry) Prepare(req Request) (RunFunc, error) {
 		state := &streamState{emit: emit, expectedSessionID: req.SessionID}
 
 		err := runProcess(ctx, launcher.executable, args, req, a.parser(), state)
+		state.finishTools(err)
+
 		if err != nil {
 			state.send(Event{Kind: Failed, Text: err.Error(), SessionID: state.sessionID})
 			return err

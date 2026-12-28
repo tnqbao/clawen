@@ -1,6 +1,10 @@
 package agentcli
 
-import "strings"
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+)
 
 type claudeAdapter struct{}
 
@@ -34,13 +38,30 @@ func (claudeAdapter) parser() eventParser {
 }
 
 type claudeContent struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
+	Type      string `json:"type"`
+	Text      string `json:"text"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	ToolUseID string `json:"tool_use_id"`
+	IsError   bool   `json:"is_error"`
+}
+
+type claudeContents []claudeContent
+
+func (c *claudeContents) UnmarshalJSON(data []byte) error {
+	// User messages may contain a plain prompt string. Only structured
+	// content blocks are relevant to display or tool lifecycle handling.
+	if bytes.HasPrefix(bytes.TrimSpace(data), []byte{'"'}) {
+		*c = nil
+		return nil
+	}
+
+	return json.Unmarshal(data, (*[]claudeContent)(c))
 }
 
 type claudeMessage struct {
-	ID      string          `json:"id"`
-	Content []claudeContent `json:"content"`
+	ID      string         `json:"id"`
+	Content claudeContents `json:"content"`
 }
 
 type claudeEvent struct {
@@ -88,6 +109,8 @@ func (p *claudeParser) parse(line []byte, s *streamState) error {
 		return p.partial(event, s)
 	case "assistant":
 		return p.assistant(event, s)
+	case "user":
+		p.toolResults(event, s)
 	case "result":
 		return p.result(event, s)
 	}
@@ -107,8 +130,11 @@ func (p *claudeParser) partial(event claudeEvent, s *streamState) error {
 		p.blockActive = true
 		p.blockText.Reset()
 
-		if part.Content.Type == "text" {
+		switch part.Content.Type {
+		case "text":
 			return p.appendBlock(part.Index, part.Content.Text, s)
+		case "tool_use":
+			s.tool(part.Content.ID, claudeToolCategory(part.Content.Name), ToolRunning)
 		}
 	case "content_block_delta":
 		if part.Delta.Type == "text_delta" {
@@ -148,7 +174,12 @@ func (p *claudeParser) assistant(event claudeEvent, s *streamState) error {
 	// even when several blocks share the same message ID. With partial
 	// streaming this complete block precedes content_block_stop.
 	for index, content := range message.Content {
-		if content.Type != "text" {
+		switch content.Type {
+		case "tool_use":
+			s.tool(content.ID, claudeToolCategory(content.Name), ToolRunning)
+			continue
+		case "text":
+		default:
 			continue
 		}
 
@@ -172,6 +203,23 @@ func (p *claudeParser) assistant(event claudeEvent, s *streamState) error {
 	}
 
 	return nil
+}
+
+func (p *claudeParser) toolResults(event claudeEvent, s *streamState) {
+	for _, content := range event.Message.Content {
+		if content.Type != "tool_result" {
+			continue
+		}
+
+		status := ToolCompleted
+		if content.IsError {
+			status = ToolFailed
+		}
+
+		// A result without a known start may belong to history. It is not
+		// sufficient evidence to create a new tool activity row.
+		s.tool(content.ToolUseID, "", status)
+	}
 }
 
 func (p *claudeParser) result(event claudeEvent, s *streamState) error {
