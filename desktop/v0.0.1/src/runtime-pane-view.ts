@@ -28,6 +28,7 @@ export interface PaneView {
     cancel: HTMLButtonElement;
     closePane: HTMLButtonElement;
     addPane: HTMLButtonElement;
+    switchPane: HTMLButtonElement;
 }
 
 interface PaneContext {
@@ -65,6 +66,7 @@ export function createPaneView(pane: ChatPane): PaneView {
         <div class="pane-tabbar">
             <div data-part="tabs" class="pane-tabs" role="tablist" aria-label="Phiên đang mở"></div>
             <div class="pane-actions">
+                <button type="button" data-action="next-pane" data-part="switch-pane" class="pane-icon pane-switch" title="Chuyển khung hội thoại" aria-label="Chuyển khung hội thoại">Khung</button>
                 <button type="button" data-action="new-tab" class="pane-icon" title="Hội thoại mới" aria-label="Hội thoại mới"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
                 <button type="button" data-action="split-horizontal" class="pane-icon" title="Tách cạnh nhau" aria-label="Tách cạnh nhau"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M10 4v12"/></svg></button>
                 <button type="button" data-action="split-vertical" class="pane-icon" title="Tách trên dưới" aria-label="Tách trên dưới"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M3 10h14"/></svg></button>
@@ -127,6 +129,7 @@ export function createPaneView(pane: ChatPane): PaneView {
         cancel: find(root, 'cancel'),
         closePane: find(root, 'close-pane'),
         addPane: find(root, 'add-pane'),
+        switchPane: find(root, 'switch-pane'),
     };
 }
 
@@ -137,6 +140,8 @@ export function renderTabs(
     view.root.classList.toggle('pane-focused', focused);
     view.closePane.hidden = paneCount === 1;
     view.addPane.hidden = paneCount < 2 || paneCount >= MAX_PANES;
+    view.switchPane.hidden = paneCount === 1;
+    view.switchPane.textContent = paneCount + ' khung';
 
     const nodes = pane.tabs.map(tab => {
         const session = tab.sessionID ? sessions.get(tab.sessionID) : undefined;
@@ -228,7 +233,9 @@ export function updateComposer(view: PaneView, state: ComposerState): void {
     view.workspaceButton.disabled = state.pending || state.picking;
     view.refresh.disabled = state.refreshing;
     view.refresh.textContent = state.refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại';
-    view.status.hidden = state.status === 'Sẵn sàng';
+    const transcriptOwnsStatus = !!state.session && !state.pending && !state.picking
+        && state.session.status !== 'idle' && !!view.transcript.querySelector('.runtime-message-status');
+    view.status.hidden = !state.canCallAgent && (state.status === 'Sẵn sàng' || transcriptOwnsStatus);
     view.status.replaceChildren(
         statusDot(state.working ? 'running' : state.session?.status || 'idle'),
         create('span', '', state.status),

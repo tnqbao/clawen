@@ -1,5 +1,6 @@
-import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolCategory, type ToolStatus } from './runtime-client.js';
+import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
+import { toolActionLabel } from './tool-display.js';
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
     document.getElementById(id) as T;
@@ -81,7 +82,7 @@ function sessionRow(session: ChatSession, selected: string, openSessions: Set<st
     row.classList.toggle('selected', session.id === selected);
     row.classList.toggle('session-open', openSessions.has(session.id));
     row.setAttribute('aria-current', String(session.id === selected));
-    row.title = session.title + ' · ' + statusLabel(session.status) + ' · Shift + click để mở cạnh nhau';
+    row.title = [session.title, session.personal ? 'Cá nhân' : projectName(session.workingDir), statusLabel(session.status), 'Shift + click để mở cạnh nhau'].join(' · ');
 
     const info = create('span', 'agent-session-info');
     info.append(create('strong', '', session.title || 'Hội thoại mới'));
@@ -161,7 +162,7 @@ export function renderSidebar(
         const expanded = !!query || preference === 'false' || (preference !== 'true'
             && (active || pending.length > 0 || chats.some(chat => openSessions.has(chat.id))));
         const current = allChats.find(session => session.status === 'running');
-        const header = create('div', 'agent-group-header' + (active ? ' agent-current' : ''));
+        const header = create('div', 'agent-group-header' + (active ? ' agent-current' : '') + (current ? ' agent-running' : ''));
         const toggle = create('button', 'agent-fold', '›');
         toggle.type = 'button';
         toggle.dataset.agentToggle = agent.id;
@@ -173,7 +174,7 @@ export function renderSidebar(
         open.type = 'button';
         open.dataset.agent = agent.id;
         open.setAttribute('aria-current', String(active));
-        open.title = 'Mở hội thoại của ' + agent.name;
+        open.title = [agent.name, agent.role, providerNames.get(agent.provider || ''), current ? 'Đang làm việc' : 'Mở hội thoại'].filter(Boolean).join(' · ');
         const info = create('span', 'agent-row-info');
         info.append(create('strong', '', agent.name), create('small', '', current
             ? 'Đang làm việc' : agent.role || providerNames.get(agent.provider || '') || 'AI agent'));
@@ -207,29 +208,55 @@ export function renderSidebar(
     list.replaceChildren(...groups);
 }
 
-const toolLabels: Record<ToolCategory, string> = {
-    command: 'Lệnh', file: 'Tệp', search: 'Tìm kiếm', web: 'Web', mcp: 'MCP', tool: 'Công cụ',
+const toolStatusLabels: Record<ToolStatus, string> = {
+    running: 'Đang chạy', completed: 'Xong', failed: 'Không hoàn tất', cancelled: 'Đã dừng',
 };
 
-const toolStatusLabels: Record<ToolStatus, string> = {
-    running: 'Đang chạy', completed: 'Hoàn thành', failed: 'Không hoàn tất', cancelled: 'Đã dừng',
-};
+function durationLabel(startedAt?: number, updatedAt?: number): string {
+    if (!Number.isFinite(startedAt) || !Number.isFinite(updatedAt)) return '';
+
+    const seconds = Math.max(0, Math.floor((updatedAt! - startedAt!) / 1000));
+    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'p ' + (seconds % 60) + 's';
+}
+
+function toolDuration(tool: ToolActivity): HTMLElement {
+    const duration = create('span', 'runtime-tool-duration',
+        durationLabel(tool.startedAt, tool.status === 'running' ? Date.now() : tool.updatedAt));
+    if (tool.status === 'running' && Number.isFinite(tool.startedAt)) duration.dataset.toolStarted = String(tool.startedAt);
+    return duration;
+}
+
+function runningToolLabel(tool: ToolActivity): string {
+    const label = toolActionLabel(tool.action, tool.category);
+    return 'Đang ' + (label.startsWith('Công cụ') ? 'dùng ' : '') + label.charAt(0).toLocaleLowerCase('vi-VN') + label.slice(1);
+}
 
 function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean): HTMLElement {
     const details = create('details', 'runtime-tools');
     details.dataset.toolTurn = turnId;
     details.open = open;
-    const running = tools.filter(tool => tool.status === 'running').length;
+
+    // The runtime provides normalized start order, not exact transcript interleaving.
+    const ordered = tools.every(tool => Number.isFinite(tool.startedAt))
+        ? [...tools].sort((left, right) => left.startedAt! - right.startedAt!) : tools;
+    const active = ordered.filter(tool => tool.status === 'running');
+    const completed = ordered.filter(tool => tool.status === 'completed').length;
+    const remaining = ordered.length - completed - active.length;
     const summary = create('summary', 'runtime-tool-summary');
-    summary.append(create('span', '', 'Hoạt động công cụ'), create('span', 'runtime-tool-count', String(tools.length)),
-        create('span', 'runtime-tool-state', running ? running + ' đang chạy' : ''));
+    const text = active.length ? runningToolLabel(active[0]) : 'Hoạt động công cụ';
+    const count = active.length > 1 ? active.length + ' đang chạy'
+        : active.length ? ordered.length + ' bước'
+            : ordered.length + ' bước' + (remaining ? ' · ' + remaining + ' chưa hoàn tất' : '');
+    if (active.length) summary.append(statusDot('running'));
+    summary.append(create('span', 'runtime-tool-label', text), create('span', 'runtime-tool-count', count));
+    if (active.length) summary.append(toolDuration(active[0]));
     const rows = create('ul', 'runtime-tool-rows');
 
-    for (const tool of tools) {
+    for (const tool of ordered) {
         const row = create('li', 'runtime-tool-row');
         row.dataset.toolStatus = tool.status;
-        row.append(statusDot(tool.status), create('span', '', toolLabels[tool.category]),
-            create('span', 'runtime-tool-state', toolStatusLabels[tool.status]));
+        row.append(statusDot(tool.status), create('span', 'runtime-tool-label', toolActionLabel(tool.action, tool.category)),
+            create('span', 'runtime-tool-state', toolStatusLabels[tool.status]), toolDuration(tool));
         rows.append(row);
     }
 
@@ -242,6 +269,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
     bubble.dataset.messageId = message.id;
     bubble.dataset.role = message.role;
+    bubble.title = timeLabel(message.createdAt);
 
     const header = create('header', 'message-header');
     if (!user) header.append(avatar(agent));
@@ -254,8 +282,8 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     else if (message.content) renderMarkdown(content, message.content);
     else if (message.status === 'running') content.append(create('p', 'message-wait', 'Đang chờ phản hồi…'));
 
-    bubble.append(content);
     if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded));
+    bubble.append(content);
 
     if (!user && message.error) {
         const details = create('details', 'runtime-run-details');
@@ -333,6 +361,9 @@ export function updateVisibleMessage(transcript: HTMLElement, message: ChatMessa
 }
 
 export function updateRunningDuration(transcript: HTMLElement, message: ChatMessage | undefined): void {
+    for (const node of transcript.querySelectorAll<HTMLElement>('[data-tool-started]')) {
+        node.textContent = durationLabel(Number(node.dataset.toolStarted), Date.now());
+    }
     if (!message || message.status !== 'running') return;
 
     const label = transcript.querySelector<HTMLElement>(
