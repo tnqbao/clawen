@@ -1,5 +1,7 @@
 import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
+import { projectSidebar } from './runtime-projects-view.js';
+import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { toolActionLabel } from './tool-display.js';
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
@@ -120,6 +122,9 @@ export function renderSidebar(
     providers: Provider[],
     query: string,
     drafts: SidebarDraft[],
+    projects: StoredProject[] = [],
+    workspaces: StoredWorkspace[] = [],
+    selectedWorkspace = '',
 ): void {
     const list = element('conversationList');
     const previous = new Map([...list.querySelectorAll<HTMLElement>('[data-agent-group]')].map(group => [
@@ -205,7 +210,10 @@ export function renderSidebar(
         groups.push(empty);
     }
 
-    list.replaceChildren(...groups);
+    const projectPreferences = new Map([...list.querySelectorAll<HTMLDetailsElement>('[data-project-id]')].map(group => [group.dataset.projectId || '', group.open]));
+    list.replaceChildren(...groups, projectSidebar({
+        projects, workspaces, selectedWorkspace, query, previous: projectPreferences,
+    }));
 }
 
 const toolStatusLabels: Record<ToolStatus, string> = {
@@ -380,9 +388,7 @@ export function configureRuntimeChrome(): void {
     element('previewNavigation').hidden = true;
     element('runtimeRosterControls').hidden = false;
     element('conversationLabel').hidden = true;
-    element('runtimeProjectControls').hidden = false;
     element('manageAgents').addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-agents')));
-    element('manageProjects').addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-projects')));
     element('previewChat').hidden = true;
     element('paneWorkspace').hidden = false;
     element('officeMetaLabel').textContent = 'Không gian làm việc';

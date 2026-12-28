@@ -9,6 +9,7 @@ import {
 } from './runtime-chat-view.js';
 import { ToolActivityIndex } from './runtime-tools.js';
 import { toolActionDisplay } from './tool-display.js';
+import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
 import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent, type OfficeWork } from './runtime-roster.js';
@@ -39,6 +40,9 @@ export class RuntimeChat {
     private readonly scrollPositions = new Map<string, number>();
     private sessions = new Map<string, ChatSession>();
     private providers: Provider[] = [];
+    private projects: StoredProject[] = [];
+    private workspaces: StoredWorkspace[] = [];
+    private folderPicking = false;
     private messages = new Map<string, ChatMessage[]>();
     private pendingSends = new Map<string, PendingSend>();
     private localTurns = new Map<string, string>();
@@ -269,6 +273,19 @@ export class RuntimeChat {
             const targetButton = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
             if (!targetButton) return;
 
+            if (targetButton.dataset.action === 'manage-projects') {
+                window.dispatchEvent(new CustomEvent('clawen:manage-projects'));
+                return;
+            }
+            if (targetButton.dataset.action === 'project-add-folder') {
+                void this.addWorkspaceFolder();
+                return;
+            }
+            if (targetButton.dataset.workspaceId) {
+                const workspace = this.workspaces.find(item => item.id === targetButton.dataset.workspaceId);
+                if (workspace) this.openRegisteredWorkspace(workspace);
+                return;
+            }
             if (targetButton.dataset.action === 'manage-agents') {
                 window.dispatchEvent(new CustomEvent('clawen:manage-agents'));
                 return;
@@ -417,7 +434,11 @@ export class RuntimeChat {
     }
 
     private async refreshRoster(render = true): Promise<void> {
-        const roster = await loadRoster(this.binding);
+        const [roster, projects, workspaces] = await Promise.all([
+            loadRoster(this.binding), this.binding.ListProjects(), this.binding.ListWorkspaces(''),
+        ]);
+        this.projects = projects || [];
+        this.workspaces = workspaces || [];
         this.agents.splice(0, this.agents.length, ...roster);
         this.workspace.setRoster(roster.map(agent => agent.id));
         if (render) {
@@ -457,7 +478,7 @@ export class RuntimeChat {
             id: tab.id, agentId: tab.agentId, title: this.workspace.draft(tab).trim().slice(0, 54), selected: tab.id === active.id,
         }));
         renderSidebar(this.agents, active.sessionID || '', active.agentId, open,
-            this.allSessions(), this.providers, query, drafts);
+            this.allSessions(), this.providers, query, drafts, this.projects, this.workspaces, this.workspace.active().workspaceId || '');
     }
 
     private renderCurrentRoster(): void {
@@ -660,6 +681,31 @@ export class RuntimeChat {
         element('activityText').textContent = active.length
             ? active.map(agent => agent.name + ' · ' + agent.activityLabel).join(', ')
             : 'Không có tác vụ đang chạy';
+    }
+
+    private openRegisteredWorkspace(workspace: StoredWorkspace): void {
+        window.dispatchEvent(new CustomEvent('clawen:workspace-open', {
+            detail: { id: workspace.id, path: workspace.path, projectId: workspace.projectId },
+        }));
+    }
+
+    private async addWorkspaceFolder(): Promise<void> {
+        if (this.folderPicking) return;
+
+        this.folderPicking = true;
+        try {
+            const path = await this.binding.PickWorkspace();
+            if (!path) return;
+
+            const existing = this.workspaces.find(workspace => !workspace.projectId && workspace.path === path);
+            const workspace = existing || await this.binding.CreateWorkspace({ name: '', projectId: '', path });
+            await this.refreshRoster();
+            this.openRegisteredWorkspace(workspace);
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        } finally {
+            this.folderPicking = false;
+        }
     }
 
     private async chooseWorkspace(pane: ChatPane): Promise<void> {

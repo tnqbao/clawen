@@ -39,3 +39,5 @@ frontend/roster-dialog.js
 frontend/runtime-summon.js
 
 frontend/tool-display.js
+
+frontend/runtime-projects-view.js
