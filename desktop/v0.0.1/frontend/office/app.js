@@ -63,11 +63,21 @@ let screenCatalog={};const screenPlayers=new Map(),pendingScreenPlayers=new Map(
 const isGameKey=k=>typeof k==='string'&&/^game-(0[1-9]|1[0-6])$/.test(k);
 const gameKey=i=>'game-'+String(i).padStart(2,'0');
 function screenKeyFor(a){
- if(runtimeControlled&&a.mode==='seatPeek')return a.peekFromScreen||null;
+ if(runtimeControlled){
+  if(a.mode==='typing'&&a.record?.status==='running')return a.record.screenKey||'work-main';
+  if(a.desired!==PRESENCE.leisure)return null;
+  if(a.mode==='game')return isGameKey(a.screenKey)?a.screenKey:'game-01';
+  if(a.mode==='seatPeek'&&isGameKey(a.peekFromScreen))return a.peekFromScreen;
+  return null;
+ }
  if(a.mode==='seatPeek'||a.mode==='receiveDocumentSeated'||(seated(a)&&transferBusy(a)))return a.screenKey||a.workKey||'work-main'; // Keep previous content during glance.
  if(a.mode==='game')return isGameKey(a.screenKey)?a.screenKey:'game-01';
  if(a.mode==='typing')return String(a.screenKey||'').startsWith('work-')?a.screenKey:(a.workKey||'work-main');
  return null;
+}
+function standbyScreenFor(a){
+ return runtimeControlled&&a.desk===a.home&&a.desired!==PRESENCE.absent&&
+  ['seatedIdle','typing','seatPeek'].includes(a.mode)&&!screenKeyFor(a);
 }
 // Wails' local asset handler does not reliably provide media byte ranges to
 // WebKit. Fetch each small approved clip once, then use its local Blob URL.
@@ -146,7 +156,7 @@ function preloadScreen(a,key){
 function playerFor(a){
  const key=screenKeyFor(a), item=screenCatalog[key];let player=screenPlayers.get(a.id);
  if(!item||a.desk==null){
-   if(player&&!player.video.paused)player.video.pause();
+   if(player)disposeScreenPlayer(a.id);
    return null;
  }
  if(!player||player.key!==key){
@@ -164,30 +174,108 @@ function playerFor(a){
  }
  return player;
 }
-function paintMonitor(cat,r){
- const player=playerFor(cat),v=player?.video;
+// Work clips are small approved illustrations, not captures of the user's
+// files or command output. Center the task-specific window and use a quiet
+// category stripe so the difference is legible even at dock scale.
+const WORK_SCREEN_VISUALS={
+ 'work-main':{accent:'#547f76',focus:1.22,background:'#28343c'},
+ 'work-file':{accent:'#b18d58',focus:1.37,background:'#e2e8eb'},
+ 'work-browser':{accent:'#6687ae',focus:1.30,background:'#dce6ed'},
+ 'work-app':{accent:'#887da5',focus:1.12,background:'#dfe3e9'},
+ 'work-windows':{accent:'#568e99',focus:1.24,background:'#dce9ea'},
+};
+function normalizedMonitor(r,paint){
  ctx.save();ctx.beginPath();ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();
- if(v&&v.readyState>=2&&v.videoWidth){
-   // Fit the clip to the display; keep the actual aspect and bezel untouched.
-   const scale=Math.max(r.w/v.videoWidth,r.h/v.videoHeight),w=v.videoWidth*scale,h=v.videoHeight*scale;
-   ctx.drawImage(v,r.x+(r.w-w)/2,r.y+(r.h-h)/2,w,h);
- }else{
-   ctx.fillStyle='#208be1';ctx.fillRect(r.x,r.y,r.w,r.h);
-   // Readable fallback during first video decode. Not an extra entertainment clip.
-   ctx.fillStyle='rgba(255,255,255,.82)';ctx.fillRect(r.x+3,r.y+3,r.w-6,4);
-   ctx.fillStyle='rgba(255,255,255,.42)';for(let i=0;i<3;i++)ctx.fillRect(r.x+5,r.y+11+i*5,r.w*(.5+i*.08),2);
-   if(!itemFor(cat)&&cat.mode==='game'){
-     ctx.fillStyle='#475561';ctx.fillRect(r.x+r.w*.24,r.y,r.w*.52,r.h);
-     ctx.fillStyle='#ffdf64';ctx.fillRect(r.x+r.w*.42,r.y+r.h*.63,7,8);
+ ctx.translate(r.x,r.y);ctx.scale(r.w/100,r.h/52);paint();ctx.restore();
+}
+function monitorRect(fill,x,y,w,h){
+ ctx.fillStyle=fill;ctx.fillRect(x,y,w,h);
+}
+function monitorLines(color,x,y,widths,spacing=4){
+ widths.forEach((w,i)=>monitorRect(color,x,y+i*spacing,w,1.35));
+}
+function paintStandby(r){
+ normalizedMonitor(r,()=>{
+  const gradient=ctx.createLinearGradient(0,0,100,52);
+  gradient.addColorStop(0,'#c7d4d8');gradient.addColorStop(1,'#829ba6');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,100,52);
+  monitorRect('#dfebee',7,7,9,6);monitorRect('#8ba4ae',9,9,5,2);
+  monitorRect('#445b66',0,46,100,6);
+  ['#e1e9ea','#9fbcc2','#e0d4bb'].forEach((color,i)=>monitorRect(color,43+i*6,48,3,2));
+ });
+}
+function paintTaskPlaceholder(r,key){
+ const profile=WORK_SCREEN_VISUALS[key];
+ if(!profile){paintStandby(r);return;}
+ normalizedMonitor(r,()=>{
+  monitorRect(profile.background,0,0,100,52);
+  if(key==='work-main'){
+   monitorRect('#172229',5,5,90,39);monitorRect('#42555b',5,5,90,5);
+   monitorLines('#abc5bd',11,15,[24,38,21,48,34,28],4);
+   monitorLines('#718f88',68,15,[17,13,20,15],5);
+  }else if(key==='work-file'){
+   monitorRect('#fafafb',6,5,88,40);monitorRect('#d6e0e4',6,5,22,40);
+   for(let i=0;i<5;i++){
+    monitorRect('#c2a36d',33,12+i*6,6,4);
+    monitorRect('#89989e',43,13+i*6,25+(i%3)*7,1.5);
    }
+  }else if(key==='work-browser'){
+   monitorRect('#fdfdfd',6,5,88,40);monitorRect('#bccbd4',6,5,88,7);
+   monitorRect('#ffffff',19,7,62,3);
+   monitorRect('#d5e3ed',24,18,52,5);
+   monitorLines('#94a6b7',21,29,[54,43,50,33],4);
+  }else if(key==='work-app'){
+   monitorRect('#f9f9fa',5,5,90,41);monitorRect('#c9c8d6',5,5,20,41);
+   for(let row=0;row<2;row++)for(let col=0;col<3;col++){
+    monitorRect(['#a8b2c5','#bfa9bf','#afd0ca'][col],30+col*20,12+row*15,16,9);
+    monitorRect('#bac1c8',30+col*20,23+row*15,12,1.4);
+   }
+  }else{
+   monitorRect('#fbfbfc',7,5,86,40);monitorRect('#cee0e3',7,5,86,6);
+   monitorRect('#e1e9ea',7,11,23,34);
+   monitorLines('#99adb3',13,16,[11,12,9,10,13],5);
+   monitorLines('#8d9ca2',36,16,[42,37,47,31,44,38],4);
+  }
+  monitorRect(profile.accent,0,48,100,4);
+ });
+}
+function paintMonitor(cat,r){
+ const key=screenKeyFor(cat);
+ if(!key){if(standbyScreenFor(cat))paintStandby(r);return;}
+ const player=playerFor(cat),v=player?.video;
+ const profile=runtimeControlled?WORK_SCREEN_VISUALS[key]:null;
+ if(!v||v.readyState<2||!v.videoWidth){
+  if(runtimeControlled){paintTaskPlaceholder(r,key);return;}
+  ctx.save();ctx.beginPath();ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();
+  monitorRect('#208be1',r.x,r.y,r.w,r.h);
+  monitorRect('rgba(255,255,255,.82)',r.x+3,r.y+3,r.w-6,4);
+  for(let i=0;i<3;i++)monitorRect('rgba(255,255,255,.42)',r.x+5,r.y+11+i*5,r.w*(.5+i*.08),2);
+  if(!screenCatalog[key]&&cat.mode==='game'){
+   monitorRect('#475561',r.x+r.w*.24,r.y,r.w*.52,r.h);
+   monitorRect('#ffdf64',r.x+r.w*.42,r.y+r.h*.63,7,8);
+  }
+  ctx.restore();return;
  }
+ ctx.save();ctx.beginPath();ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();
+ const scale=Math.max(r.w/v.videoWidth,r.h/v.videoHeight)*(profile?.focus||1);
+ const w=v.videoWidth*scale,h=v.videoHeight*scale;
+ ctx.drawImage(v,r.x+(r.w-w)/2,r.y+(r.h-h)/2,w,h);
+ if(profile)monitorRect(profile.accent,r.x,r.y+r.h*.94,r.w,r.h*.06);
  ctx.restore();
 }
-const itemFor=a=>screenCatalog[screenKeyFor(a)];
 function stopScreenPlayers(){
  for(const [id,p] of screenPlayers){
-   const a=actor(id);
-   if(!a||a.desk==null||!screenKeyFor(a)){if(p.wanted){p.video.pause();p.wanted=false;}}
+  const a=actor(id),key=a&&screenKeyFor(a);
+  if(!a||a.desk==null||!key||key!==p.key){
+   if(runtimeControlled)disposeScreenPlayer(id);
+   else if(p.wanted){p.video.pause();p.wanted=false;}
+   continue;
+  }
+  const d=desks[a.desk],display=d&&stationLayout(d).display;
+  if(runtimeControlled&&display&&!cameraVisible(display.x,display.y,display.w,display.h,8)){
+   if(!p.video.paused)p.video.pause();
+   p.wanted=false;
+  }
  }
 }
 const loadImage=url=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('Không tải được '+url));im.src=url;});
@@ -226,19 +314,19 @@ const occupancy=id=>actors.find(a=>a.desk===id||a.targetDesk===id||a.departureDe
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const modeText=m=>({transferReady:'Chờ trao hồ sơ',giveDocument:'Đang trao hồ sơ',giveDocumentSeated:'Đang trao hồ sơ bên ghế',receiveDocumentSeated:'Nhận hồ sơ bên ghế',receiveDocument:'Đang nhận tài liệu',leaving:'Đang rời văn phòng',returning:'Đang quay lại',offstage:'Ngoài văn phòng',ticket:'Đang nhận nhiệm vụ',seatPeek:'Đang nhìn quanh',talkSeated:'Trò chuyện tại bàn',talkStanding:'Trò chuyện',salute:'Đang chào',peek:'Nhìn quanh',sigh:'Thở dài',sorry:'Xin lỗi',highPress:'Căng thẳng',fallDown:'Gục xuống',fallen:'Nằm gục',recover:'Đứng dậy',cheerMain:'Ăn mừng',cheerSub1:'Ăn mừng nhóm',cheerSub2:'Ăn mừng nhóm',groupReady:'Chờ cả nhóm',typing:'Đang gõ phím',seatedIdle:'Ngồi nghỉ',chairSleep:'Ngủ gục tại bàn',coffeeSeated:'Cà phê tại bàn',standingUp:'Rời ghế',sittingDown:'Đang ngồi xuống',toilet:'Đi vệ sinh',toiletSit:'Đang ngồi xuống',toiletRise:'Đang đứng dậy',pickCoffee:'Nhận ly cà phê',putCoffee:'Đặt ly xuống',walking:'Đang đi',idle:'Đứng nghỉ',coffee:'Uống cà phê',run:'Chạy bộ',rest:'Đang ngủ',climbing:'Đang leo lên',bedwalk:'Lên giường',settling:'Kéo mền',waking:'Đang thức dậy',bedwalkOut:'Ra mép giường',descending:'Đang leo xuống',game:'Chơi game'}[m]||m);
-const actorMode=a=>a.mode==='walking'?(a.documentCarry?(transferState?.kind==='report'?'Đang mang báo cáo':'Đang mang nhiệm vụ'):a.carrying?'Đang mang cà phê':a.running?'Đang chạy':'Đang đi'):
+const actorMode=a=>runtimeControlled&&a.mode==='typing'?(a.record?.status==='running'?(a.record.activityLabel||SCREEN_LABELS[screenKeyFor(a)]||'Đang làm việc'):'Đang chờ nhiệm vụ'):a.mode==='walking'?(a.documentCarry?(transferState?.kind==='report'?'Đang mang báo cáo':'Đang mang nhiệm vụ'):a.carrying?'Đang mang cà phê':a.running?'Đang chạy':'Đang đi'):
  groupState?.type==='cheer'&&a.groupToken===groupState.id&&CHEER_ROLES.includes(a.mode)?
- ({cheerMain:'Dẫn nhịp ăn mừng',cheerSub1:'Phụ họa 1',cheerSub2:'Phụ họa 2'}[a.mode]):a.mode==='typing'&&a.screenKey&&a.screenKey!=='work-main'?(SCREEN_LABELS[a.screenKey]||modeText(a.mode)):modeText(a.mode);
+ ({cheerMain:'Dẫn nhịp ăn mừng',cheerSub1:'Phụ họa 1',cheerSub2:'Phụ họa 2'}[a.mode]):!runtimeControlled&&a.mode==='typing'&&a.screenKey&&a.screenKey!=='work-main'?(SCREEN_LABELS[a.screenKey]||modeText(a.mode)):modeText(a.mode);
 const num=n=>String(n+1).padStart(2,'0');
 // A compact dock is a viewport into the actual world, not a scaled bitmap.
 // In portrait mode the automatically framed view omits unused floor; the
 // user can always pan, zoom, or switch to a complete 100% overview.
 let camera={zoom:1,x:W/2,y:H/2},cameraRaster=1,prevRasterBucket=0,zoomSuppressUntil=0;
-let cameraAuto=true,compactDock=false,lastCompactTarget=null;
+let cameraAuto=true,compactDock=false,lastCompactTarget=null,cameraFitZoom=1;
 const CAMERA_MAX=4,PIXEL_CAP=4500000,MAX_DIM=4096;
 const COMPACT_RATIO=.78,COMPACT_WORLD_WIDTH=616,COMPACT_MARGIN=76;
 
-const compactFooter=(width,height)=>compactDock?Math.min(height*.17,width*.39):0;
+const compactFooter=(width,height)=>compactDock?Math.min(height*.10,width*.15):0;
 
 function viewportGeometry(width,height,zoom=camera.zoom){
  // Keep live scene content above the dock's own status and camera controls.
@@ -246,7 +334,7 @@ function viewportGeometry(width,height,zoom=camera.zoom){
  const usableHeight=height-footer;
  const scale=Math.min(width/W,usableHeight/H)*zoom;
  const worldWidth=Math.min(W,width/scale),worldHeight=Math.min(H,usableHeight/scale);
- return {scale,worldWidth,worldHeight,x:(width-worldWidth*scale)/2,y:(usableHeight-worldHeight*scale)/2};
+ return {scale,worldWidth,worldHeight,x:(width-worldWidth*scale)/2,y:(usableHeight-worldHeight*scale)*(compactDock?.30:.5)};
 }
 const cameraLeft=()=>camera.x-viewportGeometry(room.width,room.height).worldWidth/2;
 const cameraTop=()=>camera.y-viewportGeometry(room.width,room.height).worldHeight/2;
@@ -278,6 +366,12 @@ function automaticFrame(width,height,force=false){
   document.body.classList.toggle('compact-office',compactDock);
  }
 
+ const widthLimit=desks.length?COMPACT_WORLD_WIDTH:390;
+ const baseScale=viewportGeometry(width,height,1).scale;
+ const contentZoom=width/widthLimit/baseScale;
+ const usableHeight=height-compactFooter(width,height);
+ cameraFitZoom=compactDock?clamp(desks.length?contentZoom:Math.min(contentZoom,usableHeight/(H*baseScale)),1,CAMERA_MAX):1;
+
  if(!cameraAuto){
   storeCamera(clampedCamera(camera.zoom,camera.x,camera.y,width,height));
   return;
@@ -286,11 +380,7 @@ function automaticFrame(width,height,force=false){
 
  const picked=actor(selected);
  const target=picked&&picked.mode!=='offstage'?picked:actors.find(a=>a.mode!=='offstage')||picked||actors[0];
- const widthLimit=desks.length?COMPACT_WORLD_WIDTH:390;
- const baseScale=viewportGeometry(width,height,1).scale;
- const contentZoom=width/widthLimit/baseScale;
- const usableHeight=height-compactFooter(width,height);
- const zoom=clamp(desks.length?contentZoom:Math.min(contentZoom,usableHeight/(H*baseScale)),1,CAMERA_MAX);
+ const zoom=cameraFitZoom;
  const view=viewportGeometry(width,height,zoom);
  const focus=target?.mode!=='offstage'?target:desks[target?.home];
  const keep=lastCompactTarget===target?.id&&!force;
@@ -320,7 +410,9 @@ function clipCamera(c=ctx){
  c.beginPath();c.rect(cameraLeft(),cameraTop(),view.worldWidth,view.worldHeight);c.clip();
 }
 function syncZoomUI(){
- const z=$('zoomReset');if(!z)return;z.textContent=Math.round(camera.zoom*100)+'%';
+ const z=$('zoomReset');if(!z)return;
+ z.textContent=Math.round(camera.zoom*100/cameraFitZoom)+'%';
+ z.title=compactDock?'Tỷ lệ so với khung vừa; bấm để xem toàn cảnh':'Đặt lại zoom';
  $('zoomOut').disabled=camera.zoom<=1.001;$('zoomIn').disabled=camera.zoom>=CAMERA_MAX-.001;
  $('officeStage').dataset.zoomed=String(camera.zoom>1.001);
  $('compactFit')?.setAttribute('aria-pressed',String(cameraAuto));
@@ -491,7 +583,8 @@ function stationProps(d,cat,hasCup=false){
  drawProp('screen',g.mon.x,g.mon.y,g.mon.w,g.mon.h);
  drawProp(g.pcName,g.pc.x,g.pc.y,g.pc.w,g.pc.h);
  if(hasCup)drawTakeawayCup(d.x+29,d.y+9.5);
- if(cat&&screenKeyFor(cat))paintMonitor(cat,g.display);
+ if(cat&&(screenKeyFor(cat)||standbyScreenFor(cat))&&
+  (!runtimeControlled||cameraVisible(g.display.x,g.display.y,g.display.w,g.display.h,8)))paintMonitor(cat,g.display);
  return g.display;
 }
 
@@ -1781,8 +1874,9 @@ function setupCameraUI(){
  $('zoomIn').addEventListener('click',()=>{if(camera.zoom===1)cameraButtonFocus=selectedCenter();const p=cameraButtonFocus||camera;setCamera(Math.min(CAMERA_MAX,camera.zoom*1.5),p.x,p.y);});
  $('zoomOut').addEventListener('click',()=>{const p=cameraButtonFocus||camera;setCamera(Math.max(1,camera.zoom/1.5),p.x,p.y);});
  $('zoomReset').addEventListener('click',()=>{cameraButtonFocus=null;setCamera(1,W/2,H/2);});
- const fit=document.createElement('button');fit.id='compactFit';fit.type='button';fit.textContent='Gọn';
- fit.title='Khung gọn tự động';fit.setAttribute('aria-label','Khung gọn tự động');
+ const fit=document.createElement('button');fit.id='compactFit';fit.type='button';
+ fit.innerHTML='<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 2H2v4m8-4h4v4M2 10v4h4m8-4v4h-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="5.25" y="5.25" width="5.5" height="5.5" rx=".7" stroke="currentColor" stroke-width="1.2"/></svg>';
+ fit.title='Tự động vừa khung';fit.setAttribute('aria-label','Tự động vừa khung');
  fit.addEventListener('click',fitCompact);$('zoomReset').parentElement.append(fit);
  room.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();cameraButtonFocus=null;const f=fraction(point(e),rect());zoomAt(camera.zoom*Math.exp(-e.deltaY*.003),worldPoint(e),f.x,f.y);},{passive:false});
  room.addEventListener('pointerdown',e=>{
@@ -1873,7 +1967,7 @@ const IDLE_BREAKS=['coffee','game','rest','toilet','run'];
 const PRESENCE_CHECK_MS=220,IDLE_WAIT_MS=1800,BREAK_DWELL_MS=5800,GAME_DWELL_MS=8000;
 
 function runtimeActor(record,index,initial){
- const model=theme.find(c=>c.id===record.avatar),desired=effectivePresence(record);
+ const desired=effectivePresence(record);
  const home=desks[index],seat=seatRoot(home),present=initial&&desired!==PRESENCE.absent;
  return {
   id:record.id,skin:record.avatar,label:record.name,home:index,desk:present?index:null,
@@ -1883,7 +1977,7 @@ function runtimeActor(record,index,initial){
   travelClip:null,actionStart:simTime,access:null,running:false,longTrip:false,
   x:present?seat.x:GATE_X+D*.25,y:present?seat.y:GATE_Y,
   mode:present?(desired===PRESENCE.work?'typing':'seatedIdle'):'offstage',
-  screenKey:model.work,workKey:model.work,screenPhase:(index*.173)%1,
+  screenKey:record.screenKey,workKey:record.screenKey,screenPhase:(index*.173)%1,
   screenNext:null,t:0,facing:'left',route:[],
  };
 }
@@ -1912,9 +2006,14 @@ function renderPresenceUI(){
  const player=target?screenPlayers.get(target.id):null;
  const activeScreen=target&&screenKeyFor(target);
  const monitor=player&&activeScreen&&player.video.readyState>=2&&!player.video.paused;
- const monitorStatus=monitor?'Màn hình đang phát':activeScreen?'Màn hình đang tải':'Màn hình tắt';
+ const monitorStatus=monitor?'Màn hình đang phát':activeScreen?'Màn hình đang tải':target&&standbyScreenFor(target)?'Màn hình chờ':'Màn hình tắt';
  $('compactOfficeCount').textContent=desks.length+' agent · '+working+' đang làm việc'+(waiting?' · '+waiting+' sẵn sàng':'')+(leisure?' · '+leisure+' nghỉ':'');
- $('compactOfficeState').textContent=target?(actorMode(target)+' · '+monitorStatus):'Chưa có hoạt động';
+ const activity=target?.record?.status==='running'&&target.mode==='typing'?
+  target.record.activityLabel||SCREEN_LABELS[activeScreen]||'Đang làm việc':target?actorMode(target):'Chưa có hoạt động';
+ $('compactOfficeState').textContent=activity;
+ summary.dataset.state=target?.desired||'absent';
+ summary.title=[ $('compactOfficeCount').textContent, activity, monitorStatus ].join(' · ');
+ $('compactOfficeState').setAttribute('aria-label',activity+' · '+monitorStatus);
  $('occupancy').textContent=actors.filter(a=>a.desk!=null).length+' / '+desks.length+' bàn';
  $('liveStatus').textContent=actors.filter(a=>a.desired===PRESENCE.work).length+' agent đang làm việc';
 }
@@ -1987,11 +2086,11 @@ function applyRoster(roster){
   const next=effectivePresence(record);
   if(current.desired!==next)current.intent=null;
   if(current.skin!==record.avatar){
-   const model=theme.find(c=>c.id===record.avatar);
-   current.skin=record.avatar;current.workKey=model.work;current.screenKey=model.work;
+   current.skin=record.avatar;
    disposeScreenPlayer(current.id);clearPendingVideo(current.id);
   }
-
+  current.workKey=record.screenKey;
+  if(record.status==='running'&&current.mode==='typing')current.screenKey=record.screenKey;
   current.label=record.name;current.record=record;current.desired=next;
   return current;
  });
@@ -2003,6 +2102,7 @@ function applyRoster(roster){
  if(structureChanged){fitCanvas();syncZoomUI();}
  lastPresenceCheck=-Infinity;
  updatePresence();
+ stopScreenPlayers();
  renderPresenceUI();
 }
 
@@ -2068,7 +2168,8 @@ function presenceSnapshot(){
   summon:focusedSummon?{...focusedSummon}:null,visible:isOfficeVisible(),
   agents:actors.map(a=>({id:a.id,name:a.label,avatar:a.skin||a.id,desk:a.desk,home:a.home,
     x:a.x,y:a.y,mode:a.mode,desired:a.desired,openChats:a.record?.openChats||0,
-    status:a.record?.status||'idle',assigned:a.record?.assigned===true})),
+    status:a.record?.status||'idle',assigned:a.record?.assigned===true,
+    screenKey:screenKeyFor(a),standby:standbyScreenFor(a),activityLabel:a.record?.activityLabel||''})),
   screens:[...screenPlayers.entries()].map(([id,p])=>({id,key:p.key,ready:p.video.readyState,
     paused:p.video.paused,time:p.video.currentTime,blob:p.video.src.startsWith('blob:')})),
  };
