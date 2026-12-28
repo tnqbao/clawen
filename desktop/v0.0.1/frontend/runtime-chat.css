@@ -877,3 +877,9 @@
     .welcome-avatar, .welcome-logo { width: 42px; height: 42px; margin-bottom: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .runtime-welcome { animation: none; } }
+
+/* A new conversation brings the composer toward the greeting; history uses the normal bottom dock. */
+.chat-pane:has(.runtime-welcome) .pane-transcript { flex: 0 1 auto; margin-top: auto; padding-bottom: 0; }
+.chat-pane:has(.runtime-welcome) .pane-bottom { margin-bottom: auto; }
+.chat-pane:has(.runtime-welcome) .transcript-inner { min-height: 0; }
+.runtime-welcome { padding-bottom: 20px; }
