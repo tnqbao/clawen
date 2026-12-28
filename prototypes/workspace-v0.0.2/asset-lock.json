@@ -1,0 +1,913 @@
+{
+  "runtimeCommit": "98c8750",
+  "files": {
+    "avatars/black.png": {
+      "sha256": "db7131f3a68d519965f46d7211869bee0d68811245a18c0da97dfd8a82b03d38",
+      "bytes": 125951,
+      "source": "avatars/black.png"
+    },
+    "avatars/calico.png": {
+      "sha256": "37ae6d30b3d296d74439801ff3c21438e66cbf400d497b85969974caf86ed761",
+      "bytes": 78672,
+      "source": "avatars/calico.png"
+    },
+    "avatars/cat4.png": {
+      "sha256": "614925c4900e5b2831ba05037ce59a076a4fe8ae332823b5fae3668ee9584772",
+      "bytes": 70240,
+      "source": "avatars/cat4.png"
+    },
+    "avatars/cat5.png": {
+      "sha256": "0d8d7ee4d650b21658f5e1df932b9a039e1bbe7d4abc6547ebb1602b29602021",
+      "bytes": 135171,
+      "source": "avatars/cat5.png"
+    },
+    "avatars/cat6.png": {
+      "sha256": "1126b4496f4111d58aec4e9b4db97b33f433f7ff1f35819f9c91020d8ac74726",
+      "bytes": 79995,
+      "source": "avatars/cat6.png"
+    },
+    "avatars/orange.png": {
+      "sha256": "90017782625a63c50f5e0bf65bf8221ede34b8d5115b2f8ea51cbf67a5e40362",
+      "bytes": 80501,
+      "source": "avatars/orange.png"
+    },
+    "icon.png": {
+      "sha256": "391ccf360395ef0e3ac71238424eba31301e617a42bf8cd5fcacd4137286f095",
+      "bytes": 43119,
+      "source": "icon.png"
+    },
+    "office-assets/cats/black-climb.webp": {
+      "sha256": "21b139a8933d9dbd14b6005ddf8c51be18bca10cddd5d95e60547e6ad6b4ac4c",
+      "bytes": 190378,
+      "source": "office/cats/black-climb.webp"
+    },
+    "office-assets/cats/black-coffee.webp": {
+      "sha256": "a7d218ae19988bde3a78245fb17a37d033e3dcb5407d1c316f3e70d3642ad1a5",
+      "bytes": 211928,
+      "source": "office/cats/black-coffee.webp"
+    },
+    "office-assets/cats/black-descend.webp": {
+      "sha256": "ddd17f2e5d9f86f21dba13825b942c59aeea042a930cfe196f6e4ac2aa1a5b2d",
+      "bytes": 180790,
+      "source": "office/cats/black-descend.webp"
+    },
+    "office-assets/cats/black-leaving.webp": {
+      "sha256": "cfde878fd58f3b83fa2dfbd166947ce3bfcadcd954a9de21fbbd8444687eb4aa",
+      "bytes": 112634,
+      "source": "office/cats/black-leaving.webp"
+    },
+    "office-assets/cats/black-returning.webp": {
+      "sha256": "d92989d83b148593dc38815aa0647a4877c1474a88d62cb165ef7c08a6f558d2",
+      "bytes": 137072,
+      "source": "office/cats/black-returning.webp"
+    },
+    "office-assets/cats/black-run.webp": {
+      "sha256": "53fd1857738fb1a62e87fd56303d13b5212c6dc16e256170ca8591cdd1cd56d8",
+      "bytes": 81782,
+      "source": "office/cats/black-run.webp"
+    },
+    "office-assets/cats/black-runDown.webp": {
+      "sha256": "6219ee01480df907b8df2d5af3c65d0665a3ed697c19ed24eddf638ee0bebfd8",
+      "bytes": 70166,
+      "source": "office/cats/black-runDown.webp"
+    },
+    "office-assets/cats/black-runUp.webp": {
+      "sha256": "5595774d584f9d05640aa0d8cf2c8cb70b9da78413c087cbdf9a1754d1bb5f88",
+      "bytes": 67744,
+      "source": "office/cats/black-runUp.webp"
+    },
+    "office-assets/cats/black-seatPeek.webp": {
+      "sha256": "93e834d80ff9d581daba277788066166a3a523ade1642e39b757825d4cfd8896",
+      "bytes": 45060,
+      "source": "office/cats/black-seatPeek.webp"
+    },
+    "office-assets/cats/black-seatedIdle.webp": {
+      "sha256": "1145f6fb1d2ba5a28e751a0b5ad4002363b62ec0fdfbc49d8f229d51e45c78bf",
+      "bytes": 135592,
+      "source": "office/cats/black-seatedIdle.webp"
+    },
+    "office-assets/cats/black-sitDown.webp": {
+      "sha256": "b8064a925aadcdb2d8163dae9b4ed57840547aa1df3ca19a8f0c694e86670bb9",
+      "bytes": 112122,
+      "source": "office/cats/black-sitDown.webp"
+    },
+    "office-assets/cats/black-sleep.webp": {
+      "sha256": "3b8ece74bc9137b91ca65f7f47bb1302a5318c1440c91f0c3e5ce889726e7c4f",
+      "bytes": 51020,
+      "source": "office/cats/black-sleep.webp"
+    },
+    "office-assets/cats/black-standUp.webp": {
+      "sha256": "a95e62d1d9510d58ebfbaa98ff63cf23e77e1900c32dcfe6d05c1dfa016b6c40",
+      "bytes": 96580,
+      "source": "office/cats/black-standUp.webp"
+    },
+    "office-assets/cats/black-toilet.webp": {
+      "sha256": "7f43236d7ebdea0b9d1c5c3fc4fc777c9c6644d4a29f92f1c32265f5bfb61df1",
+      "bytes": 282696,
+      "source": "office/cats/black-toilet.webp"
+    },
+    "office-assets/cats/black-toiletRise.webp": {
+      "sha256": "3b758f09078022a47db85525005e2445d281596579380cd098e2e332225bf706",
+      "bytes": 122988,
+      "source": "office/cats/black-toiletRise.webp"
+    },
+    "office-assets/cats/black-toiletSit.webp": {
+      "sha256": "620035f8a2265750c9c2c0252ff8acd9337bbd783885c825bed451eac7c4cca4",
+      "bytes": 105808,
+      "source": "office/cats/black-toiletSit.webp"
+    },
+    "office-assets/cats/black-typing.webp": {
+      "sha256": "9c050aa0d979f2bb7d5d77c3221aa94b66d4c1c0788ce07b123ea7331f1337ec",
+      "bytes": 56820,
+      "source": "office/cats/black-typing.webp"
+    },
+    "office-assets/cats/black-walk.webp": {
+      "sha256": "d54589396c8c7ffbdd36ca749b3512134ba702a98c7db315cbc1809cfaba70c2",
+      "bytes": 117688,
+      "source": "office/cats/black-walk.webp"
+    },
+    "office-assets/cats/black-walkDown.webp": {
+      "sha256": "777d9ce2aafb4c5b1d991750497a457c0996fdd60e9b1c147dc279ba16284c57",
+      "bytes": 89908,
+      "source": "office/cats/black-walkDown.webp"
+    },
+    "office-assets/cats/black-walkUp.webp": {
+      "sha256": "bba39ce02e74bcbeac31b2e178e7baa4306db24b9511fdc4a80547b524ab87f1",
+      "bytes": 88534,
+      "source": "office/cats/black-walkUp.webp"
+    },
+    "office-assets/cats/calico-climb.webp": {
+      "sha256": "dc833328e26ef4ef75a3598ed1c1003a0cbd1f32dd07fcc7d1f79465069f32df",
+      "bytes": 229586,
+      "source": "office/cats/calico-climb.webp"
+    },
+    "office-assets/cats/calico-coffee.webp": {
+      "sha256": "772807733631fc4ce1c06c4173ff87b82706c94169deadb6609e148091645f66",
+      "bytes": 249182,
+      "source": "office/cats/calico-coffee.webp"
+    },
+    "office-assets/cats/calico-descend.webp": {
+      "sha256": "abc64fcf39f2dfb829edcf400bc944712a2aad9e6ec41a231089991473809fff",
+      "bytes": 217568,
+      "source": "office/cats/calico-descend.webp"
+    },
+    "office-assets/cats/calico-leaving.webp": {
+      "sha256": "577051628f372acdaf917ce03aaa9d45878fe81665a7f4200c5578ea7bb773e2",
+      "bytes": 156374,
+      "source": "office/cats/calico-leaving.webp"
+    },
+    "office-assets/cats/calico-returning.webp": {
+      "sha256": "39ff2b99e28b0c4ee43fda1f298b2e368f25340c179ce40ae9d49f589247fced",
+      "bytes": 186280,
+      "source": "office/cats/calico-returning.webp"
+    },
+    "office-assets/cats/calico-run.webp": {
+      "sha256": "35937da3627638250c6ec71e2cab66bc133386d91fe2b481e9721c1f68565eee",
+      "bytes": 101120,
+      "source": "office/cats/calico-run.webp"
+    },
+    "office-assets/cats/calico-runDown.webp": {
+      "sha256": "84914a35ea1cd90699dd76281315ae4e05900c3dfea5d7b65f0d8043f3ac55e2",
+      "bytes": 103038,
+      "source": "office/cats/calico-runDown.webp"
+    },
+    "office-assets/cats/calico-runUp.webp": {
+      "sha256": "aa831c1a076f3a6cdc20b7d311ddae00917161f819da592b81309e193d096507",
+      "bytes": 97130,
+      "source": "office/cats/calico-runUp.webp"
+    },
+    "office-assets/cats/calico-seatPeek.webp": {
+      "sha256": "ddc7a5086c0f0108f5bd16885f55b7249fae2b7343d29361b84211a6ab3ff094",
+      "bytes": 65064,
+      "source": "office/cats/calico-seatPeek.webp"
+    },
+    "office-assets/cats/calico-seatedIdle.webp": {
+      "sha256": "ec011368d7dfdb1603e3f88d1a5cc7aed4dafb66db84897cfae9e7630a7ec292",
+      "bytes": 164988,
+      "source": "office/cats/calico-seatedIdle.webp"
+    },
+    "office-assets/cats/calico-sitDown.webp": {
+      "sha256": "171625152fcfce2f896181f6b2b144da0e8c1b472a2b354237990cf9745cfb6a",
+      "bytes": 156318,
+      "source": "office/cats/calico-sitDown.webp"
+    },
+    "office-assets/cats/calico-sleep.webp": {
+      "sha256": "963b3710bf56f80947ff3b9c5cb8ad9971d23d8bd15c8661984c773f850892b5",
+      "bytes": 60292,
+      "source": "office/cats/calico-sleep.webp"
+    },
+    "office-assets/cats/calico-standUp.webp": {
+      "sha256": "264741ba83031fcfd094145094bdc53ad719f5ed938c8eed9fd9e5ef1cf06dcd",
+      "bytes": 132684,
+      "source": "office/cats/calico-standUp.webp"
+    },
+    "office-assets/cats/calico-toilet.webp": {
+      "sha256": "fb1ea311e40464b668b41a1131129cfd8c79da38c9b7b0b23903374fc1649b2d",
+      "bytes": 336612,
+      "source": "office/cats/calico-toilet.webp"
+    },
+    "office-assets/cats/calico-toiletRise.webp": {
+      "sha256": "1950a6e6d8604e98576b1f94103527a5f9b1c3ab83cf09bb16eea493899528b8",
+      "bytes": 152566,
+      "source": "office/cats/calico-toiletRise.webp"
+    },
+    "office-assets/cats/calico-toiletSit.webp": {
+      "sha256": "9fd761a75a21c36237263555c29f71b15d5a80c35fb0aa52f64dfcef775fb0aa",
+      "bytes": 133110,
+      "source": "office/cats/calico-toiletSit.webp"
+    },
+    "office-assets/cats/calico-typing.webp": {
+      "sha256": "55977bcc09e019afbb1f466b439c4d1b8d1dcb24938156a9f3308191e16ea21a",
+      "bytes": 62770,
+      "source": "office/cats/calico-typing.webp"
+    },
+    "office-assets/cats/calico-walk.webp": {
+      "sha256": "8bb220b485fc85aeb371dc4e32648ea254b5848c03483c763d11ec736bd3b7a0",
+      "bytes": 144306,
+      "source": "office/cats/calico-walk.webp"
+    },
+    "office-assets/cats/calico-walkDown.webp": {
+      "sha256": "a8ff6c7f823595660bdf8133dbe29a70a28e66f0f3746844d834c79779d15673",
+      "bytes": 134198,
+      "source": "office/cats/calico-walkDown.webp"
+    },
+    "office-assets/cats/calico-walkUp.webp": {
+      "sha256": "3342cb8ade4e3accdb82029f8275375d52e46534dc0b359ed557dddd439daf25",
+      "bytes": 127338,
+      "source": "office/cats/calico-walkUp.webp"
+    },
+    "office-assets/cats/cat4-climb.webp": {
+      "sha256": "93f8ebb348a71749fa31ad5aa028c8553077c0b94370ae8a3ce7f6e8dfe53d56",
+      "bytes": 202250,
+      "source": "office/cats/cat4-climb.webp"
+    },
+    "office-assets/cats/cat4-coffee.webp": {
+      "sha256": "4c098e9fb7ba5e95f184f1357083d779d6c4237928668e988d4a8eaa5c452d34",
+      "bytes": 225220,
+      "source": "office/cats/cat4-coffee.webp"
+    },
+    "office-assets/cats/cat4-descend.webp": {
+      "sha256": "b60aaf51735a3773c142083d13aa43243bc36af17d987f56b7082254a1d183a9",
+      "bytes": 191486,
+      "source": "office/cats/cat4-descend.webp"
+    },
+    "office-assets/cats/cat4-leaving.webp": {
+      "sha256": "95ed81af9925bc89bf3916c89491ac343c653f57ceff05536d361030bc761e0c",
+      "bytes": 139268,
+      "source": "office/cats/cat4-leaving.webp"
+    },
+    "office-assets/cats/cat4-returning.webp": {
+      "sha256": "724a007cce7e4990707a617f3c604f0ed1c77eeedb80a90f095246e29064e7bd",
+      "bytes": 167738,
+      "source": "office/cats/cat4-returning.webp"
+    },
+    "office-assets/cats/cat4-run.webp": {
+      "sha256": "713d0068c3927ab0d8664f470c7b86429f51fe3e2f479113acf1fcd76e9853cd",
+      "bytes": 88382,
+      "source": "office/cats/cat4-run.webp"
+    },
+    "office-assets/cats/cat4-runDown.webp": {
+      "sha256": "c446fa3048fa98c718d9af345ef5bae725565b99381d8617703058f50c02a293",
+      "bytes": 92926,
+      "source": "office/cats/cat4-runDown.webp"
+    },
+    "office-assets/cats/cat4-runUp.webp": {
+      "sha256": "f42884c6d1227d0a40b41b64b36a26db2fed2d34477a278197509a944866fafb",
+      "bytes": 81522,
+      "source": "office/cats/cat4-runUp.webp"
+    },
+    "office-assets/cats/cat4-seatPeek.webp": {
+      "sha256": "22e7a19b658141902d44aa238e9f1c362f59b0ac205a02d37d784ae5bbfa01d4",
+      "bytes": 69308,
+      "source": "office/cats/cat4-seatPeek.webp"
+    },
+    "office-assets/cats/cat4-seatedIdle.webp": {
+      "sha256": "8af4d6206be884d37eac1ee97d069d6b88dfb6c0aa455790b20010024e86a606",
+      "bytes": 140866,
+      "source": "office/cats/cat4-seatedIdle.webp"
+    },
+    "office-assets/cats/cat4-sitDown.webp": {
+      "sha256": "fff236387a90cfa980770437fc0d118762a6a75bcc1f8b1b808baba9fb0a808e",
+      "bytes": 133690,
+      "source": "office/cats/cat4-sitDown.webp"
+    },
+    "office-assets/cats/cat4-sleep.webp": {
+      "sha256": "bf195c660b7fb03f7289f9e87edd23f6fb6506359ed6ea63e07cfd3930d58444",
+      "bytes": 50814,
+      "source": "office/cats/cat4-sleep.webp"
+    },
+    "office-assets/cats/cat4-standUp.webp": {
+      "sha256": "74dc0ea1920edde50f43be9cc18f3439f5283ae0ec4bb10a33bcd996a61fc304",
+      "bytes": 113900,
+      "source": "office/cats/cat4-standUp.webp"
+    },
+    "office-assets/cats/cat4-toilet.webp": {
+      "sha256": "1a6a1f58df2961d4c15e7057cfcf578e6397ed1178f9346ba190760e257f498b",
+      "bytes": 310884,
+      "source": "office/cats/cat4-toilet.webp"
+    },
+    "office-assets/cats/cat4-toiletRise.webp": {
+      "sha256": "ffb1508587352e7ce29e004808d87a43cecae7b90ca4dd17dbeb52ad58fbd068",
+      "bytes": 131332,
+      "source": "office/cats/cat4-toiletRise.webp"
+    },
+    "office-assets/cats/cat4-toiletSit.webp": {
+      "sha256": "fad2aa609b169dae49f71c5a9a629a26d991ce959401e9683215b08de5d918d2",
+      "bytes": 112958,
+      "source": "office/cats/cat4-toiletSit.webp"
+    },
+    "office-assets/cats/cat4-typing.webp": {
+      "sha256": "2e7d00bfd7cb31c77575c8d8cf00dedf4b76ec91ddea647fe427f0b960d1ae1f",
+      "bytes": 59056,
+      "source": "office/cats/cat4-typing.webp"
+    },
+    "office-assets/cats/cat4-walk.webp": {
+      "sha256": "3658d4b10f3be341dfe287168f33204cb0c5044cb0b093339de64d413b365a95",
+      "bytes": 127100,
+      "source": "office/cats/cat4-walk.webp"
+    },
+    "office-assets/cats/cat4-walkDown.webp": {
+      "sha256": "7f78ff5cc8d0c68ccbac8c6799c7fa9004a875a47b890345a9d3784f42ac5de3",
+      "bytes": 121732,
+      "source": "office/cats/cat4-walkDown.webp"
+    },
+    "office-assets/cats/cat4-walkUp.webp": {
+      "sha256": "12be995ce3dfb041e6490d3b26dde4fee21d3c93152fd848b9fabad5fdd9f86a",
+      "bytes": 108474,
+      "source": "office/cats/cat4-walkUp.webp"
+    },
+    "office-assets/cats/cat5-climb.webp": {
+      "sha256": "07d7caaf578b7b03b8d2381902fd2e036ad40bdb6ca68d6f46fb338f71653528",
+      "bytes": 336644,
+      "source": "office/cats/cat5-climb.webp"
+    },
+    "office-assets/cats/cat5-coffee.webp": {
+      "sha256": "6415abf85ddb36e9ea9433c5bc41352ff7421f569ea7e2839caab5c738baac96",
+      "bytes": 400908,
+      "source": "office/cats/cat5-coffee.webp"
+    },
+    "office-assets/cats/cat5-descend.webp": {
+      "sha256": "a49d8fa4e91251262f7db1c5e6add0c9bfc62ebdf527b6b34e00675f5936a20f",
+      "bytes": 311812,
+      "source": "office/cats/cat5-descend.webp"
+    },
+    "office-assets/cats/cat5-leaving.webp": {
+      "sha256": "bee3d16579acdfa6c1fd72a09d6d5d8af295f5817f6467b1b05d7b21b27bc8df",
+      "bytes": 136608,
+      "source": "office/cats/cat5-leaving.webp"
+    },
+    "office-assets/cats/cat5-returning.webp": {
+      "sha256": "08e6d93a4f52cb401c67d139c8065872abf4b12356ceb2edda5994ad74517de2",
+      "bytes": 164966,
+      "source": "office/cats/cat5-returning.webp"
+    },
+    "office-assets/cats/cat5-run.webp": {
+      "sha256": "6e4aecc7817cbfd3cf1954be7082172fe8c2f13951db51bfb8ed5a85a46af2f4",
+      "bytes": 140516,
+      "source": "office/cats/cat5-run.webp"
+    },
+    "office-assets/cats/cat5-runDown.webp": {
+      "sha256": "19ec6a39c36c841b8f4c3d18e8db7e9e0905974ce6a456f11fa35ba512eb07e1",
+      "bytes": 140846,
+      "source": "office/cats/cat5-runDown.webp"
+    },
+    "office-assets/cats/cat5-runUp.webp": {
+      "sha256": "199659736bd525c206f2592feb48200cb4ffa3abe01389ce6404f944a182e8f2",
+      "bytes": 103840,
+      "source": "office/cats/cat5-runUp.webp"
+    },
+    "office-assets/cats/cat5-seatPeek.webp": {
+      "sha256": "9d0853b092aabdaebc5ab5996dfbd40f9845d390c1d3244da3545d61f9febb4a",
+      "bytes": 67016,
+      "source": "office/cats/cat5-seatPeek.webp"
+    },
+    "office-assets/cats/cat5-seatedIdle.webp": {
+      "sha256": "c411e23409925854355d5359f70b6f6490e52fa350ca42ec98fe88a887696ce1",
+      "bytes": 140504,
+      "source": "office/cats/cat5-seatedIdle.webp"
+    },
+    "office-assets/cats/cat5-sitDown.webp": {
+      "sha256": "e7cef3d17bba21be9849e4f354bf4f2efd80f7d0875fd2253f82226f76eb29e5",
+      "bytes": 140496,
+      "source": "office/cats/cat5-sitDown.webp"
+    },
+    "office-assets/cats/cat5-sleep.webp": {
+      "sha256": "15ed5ffdddd36b69cb9610cc1c0055a3390da65342826476dd53de6bf469d1b2",
+      "bytes": 60448,
+      "source": "office/cats/cat5-sleep.webp"
+    },
+    "office-assets/cats/cat5-standUp.webp": {
+      "sha256": "b6f4ef8343e464839b9555531435361337b3e5b7627b2e500c967346da856f4e",
+      "bytes": 121196,
+      "source": "office/cats/cat5-standUp.webp"
+    },
+    "office-assets/cats/cat5-toilet.webp": {
+      "sha256": "1807342aa6ea403e999c761b470b6eece76a84b1a59ed952a5327500d607647e",
+      "bytes": 535928,
+      "source": "office/cats/cat5-toilet.webp"
+    },
+    "office-assets/cats/cat5-toiletRise.webp": {
+      "sha256": "99e3e2d71bb391a3d064234c9bfaff8d1322efde34bb0a992f3994ed4e7b38df",
+      "bytes": 213762,
+      "source": "office/cats/cat5-toiletRise.webp"
+    },
+    "office-assets/cats/cat5-toiletSit.webp": {
+      "sha256": "c5d66dfe1a99228d46d1c6dea6aa87e09cfe38fedd9646099d8707944e039779",
+      "bytes": 189668,
+      "source": "office/cats/cat5-toiletSit.webp"
+    },
+    "office-assets/cats/cat5-typing.webp": {
+      "sha256": "12bb683fc154acedef69da6d8bde0a58d7da88612671d499f0dcc65553a766eb",
+      "bytes": 61642,
+      "source": "office/cats/cat5-typing.webp"
+    },
+    "office-assets/cats/cat5-walk.webp": {
+      "sha256": "45f4396e2ba44e2813ebca203b8d14008a0752da12c1d7c6fb1ff558b1ac9644",
+      "bytes": 207558,
+      "source": "office/cats/cat5-walk.webp"
+    },
+    "office-assets/cats/cat5-walkDown.webp": {
+      "sha256": "f579372d3156f3f03f4e205fdf60a071ab6d67598582757c24e9df995f9af57a",
+      "bytes": 192978,
+      "source": "office/cats/cat5-walkDown.webp"
+    },
+    "office-assets/cats/cat5-walkUp.webp": {
+      "sha256": "daaa9bb900005d37dfa01ae53aec48efe42dc58d69544c5b33c94e315a61dfac",
+      "bytes": 144612,
+      "source": "office/cats/cat5-walkUp.webp"
+    },
+    "office-assets/cats/cat6-climb.webp": {
+      "sha256": "e345f5ba007d16af9fa7393cbad79b5330361e55581e25d9076a648fc07e4478",
+      "bytes": 266342,
+      "source": "office/cats/cat6-climb.webp"
+    },
+    "office-assets/cats/cat6-coffee.webp": {
+      "sha256": "6dcf72d4d3cf982ffb066b862baa2f1d3f060580f97b6f52abc32e6cbd7cdd86",
+      "bytes": 288782,
+      "source": "office/cats/cat6-coffee.webp"
+    },
+    "office-assets/cats/cat6-descend.webp": {
+      "sha256": "ea7796ca87f26f5a3a67a47bdb65e013f12647baaca909c29616a086f2ae4a60",
+      "bytes": 252590,
+      "source": "office/cats/cat6-descend.webp"
+    },
+    "office-assets/cats/cat6-leaving.webp": {
+      "sha256": "79454fa185c512e857849f80ef7ea1cb7914c812d515414368b33cbb69b7b2f2",
+      "bytes": 273342,
+      "source": "office/cats/cat6-leaving.webp"
+    },
+    "office-assets/cats/cat6-returning.webp": {
+      "sha256": "341000aeb74530d0e4c3ecfbb0489b813b7c38acc2e8b65f49cca19527fc0794",
+      "bytes": 332556,
+      "source": "office/cats/cat6-returning.webp"
+    },
+    "office-assets/cats/cat6-run.webp": {
+      "sha256": "d1ca388ff4bec9863038fe64e0917329d1dcd5a17b79c1a94e26ed0f37e184e5",
+      "bytes": 116784,
+      "source": "office/cats/cat6-run.webp"
+    },
+    "office-assets/cats/cat6-runDown.webp": {
+      "sha256": "2dd30609db068929826fa231675483e3ae5910e8ce0fcc9977e1d714433c7565",
+      "bytes": 109568,
+      "source": "office/cats/cat6-runDown.webp"
+    },
+    "office-assets/cats/cat6-runUp.webp": {
+      "sha256": "dc7f359182bae39c02a38d014510ef3e6d8439ca6526c50b44e3b36e6d6e8a58",
+      "bytes": 101870,
+      "source": "office/cats/cat6-runUp.webp"
+    },
+    "office-assets/cats/cat6-seatPeek.webp": {
+      "sha256": "ef44cbd3a76338d241a025378b68b8f98c5a9736099d08427517adf4e338622c",
+      "bytes": 71490,
+      "source": "office/cats/cat6-seatPeek.webp"
+    },
+    "office-assets/cats/cat6-seatedIdle.webp": {
+      "sha256": "fd13a604f4d301faafb5854619e2e7ad4da5597f705c380c1a5b7fc0be78c853",
+      "bytes": 192940,
+      "source": "office/cats/cat6-seatedIdle.webp"
+    },
+    "office-assets/cats/cat6-sitDown.webp": {
+      "sha256": "3ebdf4c62ebe787759ec09668125870f37d58551a37f82a3eb88cae9f4bee2a0",
+      "bytes": 158834,
+      "source": "office/cats/cat6-sitDown.webp"
+    },
+    "office-assets/cats/cat6-sleep.webp": {
+      "sha256": "a2721930e258152d1033cc525e3ba46d246584eaaf2b6c0d0ab555302e949323",
+      "bytes": 70074,
+      "source": "office/cats/cat6-sleep.webp"
+    },
+    "office-assets/cats/cat6-standUp.webp": {
+      "sha256": "446d5366d19411cbd56a9b3f762b330806e5d8aaaae2622409f17501cdd5ea2c",
+      "bytes": 137468,
+      "source": "office/cats/cat6-standUp.webp"
+    },
+    "office-assets/cats/cat6-toilet.webp": {
+      "sha256": "1a96239f42fc10194b92264187cf0e9fe308d803909c1b1cbb84fe4804bd3ac2",
+      "bytes": 418830,
+      "source": "office/cats/cat6-toilet.webp"
+    },
+    "office-assets/cats/cat6-toiletRise.webp": {
+      "sha256": "5c3092d83b4c7a5b7ea2a7dd023d337ebdbd048060da5fe4c4a187988efdd4e6",
+      "bytes": 174970,
+      "source": "office/cats/cat6-toiletRise.webp"
+    },
+    "office-assets/cats/cat6-toiletSit.webp": {
+      "sha256": "90eb55ee12aeb18ea59f96405d750b4cf5679c788e6f44ff5136ab68d625a192",
+      "bytes": 150214,
+      "source": "office/cats/cat6-toiletSit.webp"
+    },
+    "office-assets/cats/cat6-typing.webp": {
+      "sha256": "409e9fb7980fb4c6d847d6dd20913754a9f17e37d6bc9b3e3dfc317e37daa934",
+      "bytes": 80770,
+      "source": "office/cats/cat6-typing.webp"
+    },
+    "office-assets/cats/cat6-walk.webp": {
+      "sha256": "880058ebcce212e5ada0211617bf071cb8597fb40678102aa32068c6cd3389f9",
+      "bytes": 165704,
+      "source": "office/cats/cat6-walk.webp"
+    },
+    "office-assets/cats/cat6-walkDown.webp": {
+      "sha256": "32e6e4a97149a14c27e41cd25ad4a45c42fcc1cb79a2af722415de2da3174f8b",
+      "bytes": 141588,
+      "source": "office/cats/cat6-walkDown.webp"
+    },
+    "office-assets/cats/cat6-walkUp.webp": {
+      "sha256": "f9e89f0276dcb6b61e5c130f79972a75bc8e8a292c100f8f1cf0fd560410d2ba",
+      "bytes": 132098,
+      "source": "office/cats/cat6-walkUp.webp"
+    },
+    "office-assets/cats/orange-climb.webp": {
+      "sha256": "49923f765099993abef44677325b6cdee5e730a61c556d04aba0730a744edb09",
+      "bytes": 229716,
+      "source": "office/cats/orange-climb.webp"
+    },
+    "office-assets/cats/orange-coffee.webp": {
+      "sha256": "4463d84824a95cacda339405223d41da64ba1d19ae823e014afd134ce36cf8ec",
+      "bytes": 238842,
+      "source": "office/cats/orange-coffee.webp"
+    },
+    "office-assets/cats/orange-descend.webp": {
+      "sha256": "133d71fc6f58266c66148f8817672a403eb77bba7255e0f17557008ef61de731",
+      "bytes": 216138,
+      "source": "office/cats/orange-descend.webp"
+    },
+    "office-assets/cats/orange-leaving.webp": {
+      "sha256": "3e16ee99bdb7bef578ddce9188a613d1a6bf6accb30267e0e18bd33bedb8e47d",
+      "bytes": 138412,
+      "source": "office/cats/orange-leaving.webp"
+    },
+    "office-assets/cats/orange-returning.webp": {
+      "sha256": "6f1eb38b9ece358677c080b36fc35b301447bf8f936fb899199cc3915420af12",
+      "bytes": 166122,
+      "source": "office/cats/orange-returning.webp"
+    },
+    "office-assets/cats/orange-run.webp": {
+      "sha256": "ecb2d9ed425b91f19c6ecff9cd7d582f0e7b1909ad5b6d2b9fba659ddfa74b70",
+      "bytes": 99150,
+      "source": "office/cats/orange-run.webp"
+    },
+    "office-assets/cats/orange-runDown.webp": {
+      "sha256": "b50914b48a7a7cde82d3402fcd831e911091cb0c4372563e24fcecff2981be69",
+      "bytes": 91732,
+      "source": "office/cats/orange-runDown.webp"
+    },
+    "office-assets/cats/orange-runUp.webp": {
+      "sha256": "2587304184cbb3a9132ad63fed9f7c41769afabcf269545c477f850d854042bc",
+      "bytes": 87080,
+      "source": "office/cats/orange-runUp.webp"
+    },
+    "office-assets/cats/orange-seatPeek.webp": {
+      "sha256": "fff462b87f7437a28527d480414451a56f13a0c940324902ca83d3f8e874780d",
+      "bytes": 58242,
+      "source": "office/cats/orange-seatPeek.webp"
+    },
+    "office-assets/cats/orange-seatedIdle.webp": {
+      "sha256": "d7baa3a01bfcd4444e578b69a3926acc5cd1a0102cb607d7cca91ebd57ebca27",
+      "bytes": 157116,
+      "source": "office/cats/orange-seatedIdle.webp"
+    },
+    "office-assets/cats/orange-sitDown.webp": {
+      "sha256": "3b2160d19210a9034d5717b0c04196452d4ce1c928bb7bc1e6e4dbb3101c6018",
+      "bytes": 139850,
+      "source": "office/cats/orange-sitDown.webp"
+    },
+    "office-assets/cats/orange-sleep.webp": {
+      "sha256": "6b92a27e418a113cbc2e41032bc2e647054097dde25e9888de1fd0e0ac1d8314",
+      "bytes": 49640,
+      "source": "office/cats/orange-sleep.webp"
+    },
+    "office-assets/cats/orange-standUp.webp": {
+      "sha256": "64509e225d0a0ae4dc7f88ea76b0df40fabd78d70de6cdd5cd4078d70576822b",
+      "bytes": 119056,
+      "source": "office/cats/orange-standUp.webp"
+    },
+    "office-assets/cats/orange-toilet.webp": {
+      "sha256": "5bc9dda76d05c9a98a82eb81e898aa8d82576fbd1d5a9a25ba4f0c4b5062a174",
+      "bytes": 329004,
+      "source": "office/cats/orange-toilet.webp"
+    },
+    "office-assets/cats/orange-toiletRise.webp": {
+      "sha256": "3abb760ec014d6f24ca1fb950aaee3a0396389d66cefc6cbdc69a6b444ecbd66",
+      "bytes": 148800,
+      "source": "office/cats/orange-toiletRise.webp"
+    },
+    "office-assets/cats/orange-toiletSit.webp": {
+      "sha256": "a003077d4f26ea5b38a342b9610afdc038499610d2688ceceddcb1f42643a778",
+      "bytes": 129002,
+      "source": "office/cats/orange-toiletSit.webp"
+    },
+    "office-assets/cats/orange-typing.webp": {
+      "sha256": "6a08d535afd6fbd1dedb6c4598ec604e396e04d09aa25c22e71228f4049c439f",
+      "bytes": 62274,
+      "source": "office/cats/orange-typing.webp"
+    },
+    "office-assets/cats/orange-walk.webp": {
+      "sha256": "645649ef061ad27a5383255d121074bea21b70dc3513aa82db728522d6b50875",
+      "bytes": 141246,
+      "source": "office/cats/orange-walk.webp"
+    },
+    "office-assets/cats/orange-walkDown.webp": {
+      "sha256": "4fbc7762ecda2cfe99889d9d7384641203c84de5e8148bcd067c537f5434a979",
+      "bytes": 119458,
+      "source": "office/cats/orange-walkDown.webp"
+    },
+    "office-assets/cats/orange-walkUp.webp": {
+      "sha256": "e1bf8d55961f92de7c31c0b23656f4ff724c6e363dd03b0eb5fdc1532d91cafe",
+      "bytes": 115428,
+      "source": "office/cats/orange-walkUp.webp"
+    },
+    "office-assets/extra/chair_boss_dark.webp": {
+      "sha256": "8c91ab32b19483f946d47bc28da2af6430fa39784c0287f87b25576e26bb9a99",
+      "bytes": 21396,
+      "source": "office/extra/chair_boss_dark.webp"
+    },
+    "office-assets/extra/chair_dark.webp": {
+      "sha256": "190f1c606bdf802f2fd5de6ec8821c120b3735ffd9ae0b0f12763f8be968785f",
+      "bytes": 20562,
+      "source": "office/extra/chair_dark.webp"
+    },
+    "office-assets/extra/desk_boss_dark.webp": {
+      "sha256": "bced55fcca91a87b8a01d340f46b2dffe38dc301a4975435425d152e2507987c",
+      "bytes": 20206,
+      "source": "office/extra/desk_boss_dark.webp"
+    },
+    "office-assets/extra/desk_dark.webp": {
+      "sha256": "889aef5dbefd69a173df875721c0f73d3d3fac77a8d3811fc8c3d1f31d7aab43",
+      "bytes": 19512,
+      "source": "office/extra/desk_dark.webp"
+    },
+    "office-assets/extra/ergonomic_chair_dark.webp": {
+      "sha256": "80e273d30b2e595e50158424f6cb5d7172767cf41ff91f6b409486bd40ff59ac",
+      "bytes": 24244,
+      "source": "office/extra/ergonomic_chair_dark.webp"
+    },
+    "office-assets/extra/pc_boss_dark.webp": {
+      "sha256": "2a00b384d75e280ee864fe17d196a2b7e3a451e5c9584516b67ab87bf9c6e9ca",
+      "bytes": 6316,
+      "source": "office/extra/pc_boss_dark.webp"
+    },
+    "office-assets/extra/pc_compact_dark.webp": {
+      "sha256": "2b4eeb742d12f889e63e26e9fafcd9878da948877fb9b5de711f647460d92aba",
+      "bytes": 5648,
+      "source": "office/extra/pc_compact_dark.webp"
+    },
+    "office-assets/extra/pc_dark.webp": {
+      "sha256": "5f6c2485a10a9008fc0bda722f35c14246f754b65f336de8d02bc72bf713e736",
+      "bytes": 9756,
+      "source": "office/extra/pc_dark.webp"
+    },
+    "office-assets/extra/screen_dark.webp": {
+      "sha256": "9a96f836f681ab74e8aab99bc917c75b127d82a359e53ce915e08cd17806af42",
+      "bytes": 6722,
+      "source": "office/extra/screen_dark.webp"
+    },
+    "office-assets/extra/shadow_boss_dark.webp": {
+      "sha256": "e625a168ab4652580de60d247aa938324b83e01fe658cccedc1b7bc0f6e429fd",
+      "bytes": 16962,
+      "source": "office/extra/shadow_boss_dark.webp"
+    },
+    "office-assets/extra/shadow_dark.webp": {
+      "sha256": "ddadafb4d57d40aefade1c7dfb674dc1e63463edeef5215a547e4a357761db78",
+      "bytes": 15966,
+      "source": "office/extra/shadow_dark.webp"
+    },
+    "office-assets/extra/toilet_dark.webp": {
+      "sha256": "3d0841af1734c132f5a73fa22f67decb80a28c62bf450329eb4f8e30c7b5f90a",
+      "bytes": 39384,
+      "source": "office/extra/toilet_dark.webp",
+      "sourceSha256": "47764a94a396b0a98f013e33db1d29b12efa3f985ea0a6ccc0856af81d5f9832",
+      "transform": "dark-matte"
+    },
+    "office-assets/extra/water_bar_dark.webp": {
+      "sha256": "77b715555f4a8734f7ee37a9039083dd61eefce5ab581fc42fb5ae1b0e587de8",
+      "bytes": 50554,
+      "source": "office/extra/water_bar_dark.webp",
+      "sourceSha256": "d5d539627bdc867d9e8db41bc2d82372f9c9bf4ff0d4bed58f381588138aae7a",
+      "transform": "dark-matte"
+    },
+    "office-assets/props/chair.webp": {
+      "sha256": "8fbbf002aad1e879e8a1e4e8aa087bf6196ecfe6b02b63cf24662b5e5be0df52",
+      "bytes": 22346,
+      "source": "office/props/chair.webp"
+    },
+    "office-assets/props/chair_boss.webp": {
+      "sha256": "2b4a331fb30cea41f7e3fde32eca6b50e4add821b86d6bf927c72eef3d10ebfd",
+      "bytes": 21454,
+      "source": "office/props/chair_boss.webp"
+    },
+    "office-assets/props/desk.webp": {
+      "sha256": "5a2dcf03c808992e66552b4e624c8d9208c4aa385b9e28f2f3032a2a96a3eea8",
+      "bytes": 20370,
+      "source": "office/props/desk.webp"
+    },
+    "office-assets/props/desk_boss.webp": {
+      "sha256": "abb720579d5bcd62f453e0f94291c686690dac8dec271d3f4411ead6641c1303",
+      "bytes": 21898,
+      "source": "office/props/desk_boss.webp"
+    },
+    "office-assets/props/ergonomic_chair.webp": {
+      "sha256": "8a678eb8e38a8278b8447ced5be78e17ba20f320365dd70fa40378be0e1dab9e",
+      "bytes": 24598,
+      "source": "office/props/ergonomic_chair.webp"
+    },
+    "office-assets/props/pc.webp": {
+      "sha256": "09d643dca93cfc76abe500a50d10fdf5eb8d3f2777b2e3d9f99dad7e9d6870c7",
+      "bytes": 10464,
+      "source": "office/props/pc.webp"
+    },
+    "office-assets/props/pc_boss.webp": {
+      "sha256": "b2059ee5a9640412115ac25e461ec660a1d89c04a428818d140da8de1823f9bd",
+      "bytes": 6928,
+      "source": "office/props/pc_boss.webp"
+    },
+    "office-assets/props/pc_compact.webp": {
+      "sha256": "9b94578f80d92d6e091e46bf190bb04b85055615b288914d33b748e411d00c60",
+      "bytes": 5936,
+      "source": "office/props/pc_compact.webp"
+    },
+    "office-assets/props/screen.webp": {
+      "sha256": "30eec19bc70e72a7572f9bef15c8e5d11588e684b797a1cbc2f0513ca6c2c158",
+      "bytes": 6496,
+      "source": "office/props/screen.webp"
+    },
+    "office-assets/props/shadow.webp": {
+      "sha256": "1fa3d4cbf5e03cbb93a2201803c1825dd5ea6efec327fec4f3374223bf6cd7a5",
+      "bytes": 14318,
+      "source": "office/props/shadow.webp"
+    },
+    "office-assets/props/shadow_boss.webp": {
+      "sha256": "173928653ca106b632c017f44e474faa5d417bcec480d0ddafbb2e630cec36d7",
+      "bytes": 15162,
+      "source": "office/props/shadow_boss.webp"
+    },
+    "office-assets/props/toilet.webp": {
+      "sha256": "0befab6c5fd2c547e94827ecb08c5dbda3e9fdff6dadf29384438e8fb5536427",
+      "bytes": 7388,
+      "source": "office/props/toilet.webp",
+      "sourceSha256": "a41ea8b6a28d34b3157ad3ef24c2c01279474b8bd0c8fbe5a7406a889b23062d",
+      "transform": "light-matte"
+    },
+    "office-assets/props/water_bar.webp": {
+      "sha256": "8b600404fc4ef614173bfca71b2a9487787d7b6aebdc3de9e52d58f32b3f351a",
+      "bytes": 17680,
+      "source": "office/props/water_bar.webp",
+      "sourceSha256": "4b38379a0abdcca5fa2cc175f6a95fe36dfd64b7a9c59e12fe82a5b0de6bfc8d",
+      "transform": "light-matte"
+    },
+    "office-assets/screens/previews/game-01.mp4": {
+      "sha256": "d4bfef8106c5305302abdcad5174c4ab4a3ae0943b8d369763d35971645d4424",
+      "bytes": 205996,
+      "source": "office/screens/previews/game-01.mp4"
+    },
+    "office-assets/screens/previews/game-02.mp4": {
+      "sha256": "3094a752bfe28b7645512cd6e9b693ae783a1188bdd4f9c062fa74d3a7f071e3",
+      "bytes": 215176,
+      "source": "office/screens/previews/game-02.mp4"
+    },
+    "office-assets/screens/previews/game-03.mp4": {
+      "sha256": "4ffc6d6fadc011229181eb79f0aecf2a300773a9be47886c10cee0c99cd510a7",
+      "bytes": 99180,
+      "source": "office/screens/previews/game-03.mp4"
+    },
+    "office-assets/screens/previews/game-04.mp4": {
+      "sha256": "83dba842a3a6cc00fa4ba7478bd3fd6c0e84aa29cce01a4788378a782fa45230",
+      "bytes": 210818,
+      "source": "office/screens/previews/game-04.mp4"
+    },
+    "office-assets/screens/previews/game-05.mp4": {
+      "sha256": "51d9af76f8bb5e3d75c9a3af9099d9e895cd7edbeb9cc9139454dcf9688a7080",
+      "bytes": 269280,
+      "source": "office/screens/previews/game-05.mp4"
+    },
+    "office-assets/screens/previews/game-06.mp4": {
+      "sha256": "03da0c7df9e177d3b2dab0215781938dfadd75ad62d7d3fa52aad975cb6f2e9a",
+      "bytes": 156214,
+      "source": "office/screens/previews/game-06.mp4"
+    },
+    "office-assets/screens/previews/game-07.mp4": {
+      "sha256": "0984581843e45194e9130b999cb9c61a625233724fd6099fe4794d126261a8f9",
+      "bytes": 134957,
+      "source": "office/screens/previews/game-07.mp4"
+    },
+    "office-assets/screens/previews/game-08.mp4": {
+      "sha256": "b35ea60fbcda64798748ae87aa5772ab3a43c46131ecfbe0bf10ea2db8aa48a6",
+      "bytes": 70989,
+      "source": "office/screens/previews/game-08.mp4"
+    },
+    "office-assets/screens/previews/game-09.mp4": {
+      "sha256": "4c0dfb1cc247b0a33d3708620251a59901bac9a3f57cc8dd9299572f9a69c82b",
+      "bytes": 119316,
+      "source": "office/screens/previews/game-09.mp4"
+    },
+    "office-assets/screens/previews/game-10.mp4": {
+      "sha256": "baf0e9f13c8f088e27f4411b7cf25f7130c7674634cf5cead29b26f9787e6972",
+      "bytes": 122514,
+      "source": "office/screens/previews/game-10.mp4"
+    },
+    "office-assets/screens/previews/game-11.mp4": {
+      "sha256": "69d4877c75743fcdc1761afb4ce1b3aa59d82d99245435349e67f6657756499d",
+      "bytes": 141756,
+      "source": "office/screens/previews/game-11.mp4"
+    },
+    "office-assets/screens/previews/game-12.mp4": {
+      "sha256": "8aeb219a138cce601521bf8f9e8ef922a9327d11ae284b4871c52bc53ad694bb",
+      "bytes": 156604,
+      "source": "office/screens/previews/game-12.mp4"
+    },
+    "office-assets/screens/previews/game-13.mp4": {
+      "sha256": "df3bc227e0e1ae01ee9007c7e97b10ac35588dc39d361d59e1a6bda92c6b297a",
+      "bytes": 76159,
+      "source": "office/screens/previews/game-13.mp4"
+    },
+    "office-assets/screens/previews/game-14.mp4": {
+      "sha256": "2c721ef915d42f9bd62029bc06c0b75aae5a21c0400b4802afefeea63406d487",
+      "bytes": 87468,
+      "source": "office/screens/previews/game-14.mp4"
+    },
+    "office-assets/screens/previews/game-15.mp4": {
+      "sha256": "dfcbf65923f06cf306aa135cd92b9c38912df1665aba5e51c097a028d0fef249",
+      "bytes": 95193,
+      "source": "office/screens/previews/game-15.mp4"
+    },
+    "office-assets/screens/previews/game-16.mp4": {
+      "sha256": "3526befe88f94a705d86f2d31c875a08284d728ce303c87c453f38ee4529c08f",
+      "bytes": 662794,
+      "source": "office/screens/previews/game-16.mp4"
+    },
+    "office-assets/screens/previews/work-app.mp4": {
+      "sha256": "8963999d6638a4da323b566fde66e486c97df061a83d9c73bd162e81d3e52b52",
+      "bytes": 153672,
+      "source": "office/screens/previews/work-app.mp4"
+    },
+    "office-assets/screens/previews/work-browser.mp4": {
+      "sha256": "0b5de34f95928480feabc6bda09d3728913a3ac6d08dc1ae9f392140dac663e7",
+      "bytes": 131109,
+      "source": "office/screens/previews/work-browser.mp4"
+    },
+    "office-assets/screens/previews/work-file.mp4": {
+      "sha256": "05b36f5754c872f1169e909af9bc118ab7593ec3bdd176e3b0e277c88174fc71",
+      "bytes": 104298,
+      "source": "office/screens/previews/work-file.mp4"
+    },
+    "office-assets/screens/previews/work-main.mp4": {
+      "sha256": "c695766cd210b38fa3a1e0c3802b466c7fe3208b75b633a4c457032bab65fb20",
+      "bytes": 102851,
+      "source": "office/screens/previews/work-main.mp4"
+    },
+    "office-assets/screens/previews/work-windows.mp4": {
+      "sha256": "66b0a849a13d390d2f86e8dea2c83d47cd5560736a7db0a81629400584bea82e",
+      "bytes": 98827,
+      "source": "office/screens/previews/work-windows.mp4"
+    },
+    "onboarding/black-action.webp": {
+      "sha256": "be16e438b399f91d645604414fcf3c9aee600de3579b2888dc76f09db60e9862",
+      "bytes": 3861844,
+      "source": "onboarding/black-action.webp"
+    },
+    "onboarding/calico-action.webp": {
+      "sha256": "be2e8f67fe125276049723b6b81b5dd7fb4970bb880c59fb079227b2c342bab5",
+      "bytes": 2235092,
+      "source": "onboarding/calico-action.webp"
+    },
+    "onboarding/cat4-action.webp": {
+      "sha256": "7190a0a516b86e5d17527621e7b924d2f03a5ad8ac92ea795b778a0656efd679",
+      "bytes": 2539250,
+      "source": "onboarding/cat4-action.webp"
+    },
+    "onboarding/cat5-action.webp": {
+      "sha256": "02aca5ab9cb82adb19db31e7d5dab4c206fb07a0d858aeaf4e376d2f8dc5327c",
+      "bytes": 2078578,
+      "source": "onboarding/cat5-action.webp"
+    },
+    "onboarding/cat6-action.webp": {
+      "sha256": "774ddd77e8574439fa8d7dd0f05468a3137ba3b4b651733d72ace3a1cc160403",
+      "bytes": 2336628,
+      "source": "onboarding/cat6-action.webp"
+    },
+    "onboarding/orange-action.webp": {
+      "sha256": "84c7efb31b3c8a67fd2003c84f48022d167ffd3a3c206555a126deb77ad986c1",
+      "bytes": 3066548,
+      "source": "onboarding/orange-action.webp"
+    }
+  }
+}
