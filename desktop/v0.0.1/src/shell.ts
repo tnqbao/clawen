@@ -338,7 +338,7 @@ function toggleTheme() {
 
 $('themeButton').addEventListener('click', toggleTheme);
 if (binding) {
-    try { document.body.classList.toggle('dark', localStorage.getItem('clawen.ui.theme') !== 'light'); } catch {}
+    try { document.body.classList.toggle('dark', localStorage.getItem('clawen.ui.theme') === 'dark'); } catch {}
 }
 $('layoutButton').addEventListener('click',()=>{const m=$('layoutMenu');m.hidden=!m.hidden;$('layoutButton').setAttribute('aria-expanded',String(!m.hidden))});
 $('layoutRows').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-move]');if(b)move(b.dataset.move as Panel,Number(b.dataset.delta))});

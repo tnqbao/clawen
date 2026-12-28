@@ -85,9 +85,28 @@ function sessionRow(session: ChatSession, selected: string, openSessions: Set<st
 
     const info = create('span', 'agent-session-info');
     info.append(create('strong', '', session.title || 'Hội thoại mới'));
-    if (session.workingDir) info.append(create('small', '', projectName(session.workingDir)));
+    if ('personal' in session && session.personal) info.append(create('small', '', 'Cá nhân'));
+    else if (session.workingDir) info.append(create('small', '', projectName(session.workingDir)));
 
     row.append(statusDot(session.status), info, create('time', '', timeLabel(session.updatedAt)));
+    return row;
+}
+
+export interface SidebarDraft {
+    id: string;
+    agentId: string;
+    title: string;
+    selected: boolean;
+}
+
+function draftRow(draft: SidebarDraft): HTMLElement {
+    const row = create('button', 'agent-session-row agent-draft-row' + (draft.selected ? ' selected' : ''));
+    row.type = 'button';
+    row.dataset.draftTab = draft.id;
+    row.setAttribute('aria-current', String(draft.selected));
+    const info = create('span', 'agent-session-info');
+    info.append(create('strong', '', draft.title || 'Hội thoại mới'));
+    row.append(create('span', 'draft-dot'), info, create('small', 'agent-draft-label', 'Bản nháp'));
     return row;
 }
 
@@ -99,6 +118,7 @@ export function renderSidebar(
     sessions: ChatSession[],
     providers: Provider[],
     query: string,
+    drafts: SidebarDraft[],
 ): void {
     const list = element('conversationList');
     const previous = new Map([...list.querySelectorAll<HTMLElement>('[data-agent-group]')].map(group => [
@@ -106,6 +126,13 @@ export function renderSidebar(
     ]));
     const providerNames = new Map(providers.map(provider => [provider.id, provider.name]));
     const byAgent = new Map<string, ChatSession[]>();
+    const draftsByAgent = new Map<string, SidebarDraft[]>();
+
+    for (const draft of drafts) {
+        const related = draftsByAgent.get(draft.agentId) || [];
+        related.push(draft);
+        draftsByAgent.set(draft.agentId, related);
+    }
 
     for (const session of sessions) {
         const related = byAgent.get(session.agentId) || [];
@@ -123,12 +150,13 @@ export function renderSidebar(
                 .join(' ').toLocaleLowerCase().includes(query))
             : allChats;
 
-        if (query && !identityMatches && !chats.length) continue;
+        const pending = (draftsByAgent.get(agent.id) || []).filter(draft => !query || identityMatches || draft.title.toLocaleLowerCase().includes(query));
+        if (query && !identityMatches && !chats.length && !pending.length) continue;
 
         const group = create('section', 'agent-group');
         group.dataset.agentGroup = agent.id;
         const active = agent.id === selectedAgent;
-        const expanded = !!query || (previous.get(agent.id) ?? (active || chats.some(chat => openSessions.has(chat.id))));
+        const expanded = !!query || (previous.get(agent.id) ?? (active || pending.length > 0 || chats.some(chat => openSessions.has(chat.id))));
         const current = allChats.find(session => session.status === 'running');
         const header = create('div', 'agent-group-header' + (active ? ' agent-current' : ''));
         const toggle = create('button', 'agent-fold', '›');
@@ -136,7 +164,7 @@ export function renderSidebar(
         toggle.dataset.agentToggle = agent.id;
         toggle.setAttribute('aria-label', 'Mở hoặc thu gọn hội thoại của ' + agent.name);
         toggle.setAttribute('aria-expanded', String(expanded));
-        toggle.disabled = !chats.length;
+        toggle.disabled = !chats.length && !pending.length;
 
         const open = create('button', 'agent-row');
         open.type = 'button';
@@ -157,6 +185,7 @@ export function renderSidebar(
         header.append(toggle, open, add);
         const children = create('div', 'agent-session-list');
         children.hidden = !expanded;
+        for (const draft of pending) children.append(draftRow(draft));
         for (const session of chats) children.append(sessionRow(session, selected, openSessions));
         group.append(header, children);
         groups.push(group);
@@ -265,10 +294,18 @@ export function renderMessages(
     const opened = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-turn][open]')].map(details => details.dataset.toolTurn));
     for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [], opened.has(message.turnId)));
 
-    if (!loading && !messages.length) {
-        container.append(create('p', 'runtime-empty', newSession
-            ? 'Gửi yêu cầu đầu tiên để tạo hội thoại.'
-            : 'Chưa có tin nhắn trong hội thoại này.'));
+    if (!loading && !messages.length && !error) {
+        const welcome = create('div', 'runtime-welcome');
+        if (agent.id) {
+            welcome.append(avatar(agent, 'welcome-avatar'), create('h2', '', 'Nhắn ' + agent.name),
+                create('p', '', newSession ? 'Bạn muốn cùng ' + agent.name + ' làm gì hôm nay?' : 'Bắt đầu hội thoại với yêu cầu của bạn.'));
+        } else {
+            welcome.append(create('img', 'welcome-logo'), create('h2', '', 'Bắt đầu cùng Clawen'),
+                create('p', '', 'Tạo một AI agent để bắt đầu không gian làm việc của bạn.'),
+                actionButton('manage-agents', 'Tạo AI agent', 'welcome-action'));
+            (welcome.firstChild as HTMLImageElement).src = 'icon.png';
+        }
+        container.append(welcome);
     }
 
     if (error) container.append(create('p', 'runtime-error', error));
@@ -320,7 +357,7 @@ export function configureRuntimeChrome(): void {
     element('officeActivityTime').hidden = true;
 
     element('railPrimary').prepend(element('sidebarToggle'));
-    element('railPrimary').append(element('terminalButton'));
+
     element('railUtilities').append(element('layoutButton'), element('themeButton'), element('settingsBottom'));
 
     for (const button of document.querySelectorAll<HTMLButtonElement>('.workspace-rail button')) {
