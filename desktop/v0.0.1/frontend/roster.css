@@ -120,3 +120,14 @@ body.dark .roster-error { color: #ffb2a5; }
     .roster-actions { margin-left: auto; }
     .roster-folder { align-items: stretch; flex-direction: column; }
 }
+
+/* The same real roster editor is embedded into the Settings route. */
+.roster-dialog.roster-inline {
+    width: 100%;
+    max-height: none;
+    display: flex;
+    flex-direction: column;
+    box-shadow: none;
+    overflow: visible;
+}
+.roster-inline .roster-body { overflow: visible; }

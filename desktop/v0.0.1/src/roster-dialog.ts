@@ -108,7 +108,8 @@ function changed(): void {
 }
 
 class RosterDialog {
-    private readonly dialog = element('dialog', 'roster-dialog');
+    private readonly dialog: HTMLElement;
+    private readonly modal?: HTMLDialogElement;
     private readonly title = element('h2');
     private readonly body = element('div', 'roster-body');
     private readonly error = element('p', 'roster-error');
@@ -116,26 +117,35 @@ class RosterDialog {
     private revision = 0;
     private busy = false;
 
-    constructor(private readonly binding: RosterBinding) {
+    constructor(private readonly binding: RosterBinding, host?: HTMLElement, private readonly leave?: () => void) {
+        this.modal = host ? undefined : element('dialog', 'roster-dialog');
+        this.dialog = this.modal || element('section', 'roster-dialog roster-inline');
         const header = element('header', 'roster-header');
-        header.append(this.title, iconButton('Đóng', 'close', () => this.dialog.close(), true));
+        header.append(this.title);
+        if (this.modal) header.append(iconButton('Đóng', 'close', () => this.close(), true));
+
         this.error.setAttribute('role', 'alert');
         this.dialog.append(header, this.error, this.body);
-        this.dialog.addEventListener('close', () => {
-            if (this.dialog.open) return;
+        this.modal?.addEventListener('close', () => {
+            if (this.modal?.open) return;
 
             this.revision++;
             this.body.replaceChildren();
         });
-        document.body.append(this.dialog);
+        (host || document.body).append(this.dialog);
     }
 
     open(mode: Mode): void {
         this.mode = mode;
         this.title.textContent = TITLES[mode];
         this.dialog.setAttribute('aria-label', TITLES[mode]);
-        if (!this.dialog.open) this.dialog.showModal();
+        if (this.modal && !this.modal.open) this.modal.showModal();
         void this.refresh();
+    }
+
+    private close(): void {
+        if (this.modal) this.modal.close();
+        else this.leave?.();
     }
 
     private async refresh(): Promise<void> {
@@ -189,12 +199,12 @@ class RosterDialog {
     }
 
     private openAgent(agent: StoredAgent): void {
-        this.dialog.close();
+        this.close();
         window.dispatchEvent(new CustomEvent('clawen:agent-open', { detail: { id: agent.id } }));
     }
 
     private openWorkspace(workspace: StoredWorkspace): void {
-        this.dialog.close();
+        this.close();
         window.dispatchEvent(new CustomEvent('clawen:workspace-open', {
             detail: { id: workspace.id, path: workspace.path, projectId: workspace.projectId },
         }));
@@ -425,12 +435,12 @@ class RosterDialog {
     }
 }
 
-let installed = false;
+let installedBinding: RosterBinding | undefined;
 
 export function installRosterControls(binding: RosterBinding): void {
-    if (installed) return;
+    if (installedBinding) return;
 
-    installed = true;
+    installedBinding = binding;
     const style = element('link');
     style.rel = 'stylesheet';
     style.href = 'roster.css';
@@ -440,4 +450,13 @@ export function installRosterControls(binding: RosterBinding): void {
     window.addEventListener('clawen:manage-agents', () => dialog.open('agents'));
     window.addEventListener('clawen:manage-projects', () => dialog.open('projects'));
     window.addEventListener('clawen:choose-workspace', () => dialog.open('choose'));
+}
+
+export function mountRosterSettings(host: HTMLElement, mode: 'agents' | 'projects', leave: () => void): void {
+    if (!installedBinding) {
+        host.append(element('p', 'roster-message', 'Mở Clawen desktop để quản lý dữ liệu cục bộ.'));
+        return;
+    }
+
+    new RosterDialog(installedBinding, host, leave).open(mode);
 }
