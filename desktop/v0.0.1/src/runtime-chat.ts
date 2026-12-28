@@ -442,9 +442,8 @@ export class RuntimeChat {
         const working = session?.status === 'running';
         const provider = this.provider(tab);
         const available = providerAvailable(provider);
-        const workspaceReady = !!session || !!tab.workingDir;
         const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working
-            && !!this.agent(tab).id && !this.loading.has(id) && available && workspaceReady && !!this.workspace.draft(tab).trim();
+            && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
 
         let status = 'Sẵn sàng';
         if (!this.initialized) status = 'Đang kết nối runtime…';
@@ -452,7 +451,6 @@ export class RuntimeChat {
         else if (pending || picking) status = 'Đang chuẩn bị…';
         else if (!this.agent(tab).id) status = 'Tạo hoặc chọn AI agent';
         else if (!available) status = 'CLI chưa khả dụng';
-        else if (!workspaceReady) status = 'Chọn thư mục làm việc';
         else if (session) status = statusLabel(session.status);
 
         updateComposer(view, {
@@ -514,6 +512,7 @@ export class RuntimeChat {
         const roster = officeRoster(this.agents, this.workspace.openAgentCounts(), running);
 
         this.hooks.syncOffice(roster);
+        document.querySelector<HTMLElement>('.office-caption')!.textContent = roster.length + ' agent';
         const active = roster.filter(agent => agent.status === 'running');
         const present = roster.filter(agent => agent.status === 'running' || agent.openChats > 0);
         element('officeStatus').textContent = active.length ? active.length + ' đang làm việc' : present.length + ' đang có mặt';
@@ -579,7 +578,7 @@ export class RuntimeChat {
 
         let session = this.session(tab);
         if (!session) {
-            if (!tab.workingDir || this.creating.has(tab.id) || this.picking.has(tab.id)) return;
+            if (this.creating.has(tab.id) || this.picking.has(tab.id)) return;
 
             session = await this.createForPrompt(pane, tab, prompt);
             if (!session) return;

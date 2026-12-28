@@ -289,7 +289,7 @@ export function configureRuntimeChrome(): void {
     element('previewChat').hidden = true;
     element('paneWorkspace').hidden = false;
     element('officeMetaLabel').textContent = 'Không gian làm việc';
-    document.querySelector<HTMLElement>('.office-caption')!.textContent = '6 agent';
+    document.querySelector<HTMLElement>('.office-caption')!.textContent = '0 agent';
     document.querySelector<HTMLElement>('.office-footer .section-label')!.textContent = 'Hoạt động';
     element('officeActivityTime').hidden = true;
 
