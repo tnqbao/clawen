@@ -4,11 +4,11 @@ from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parent.parent
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
-server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=root/'frontend'))
+server=http.server.HTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=root/'frontend'))
 threading.Thread(target=server.serve_forever,daemon=True).start()
 errors=[]
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(headless=True,args=['--no-sandbox'])
+    browser=pw.chromium.launch(headless=True,args=['--no-sandbox','--renderer-process-limit=1','--disable-gpu'])
     page=browser.new_page(viewport={'width':1440,'height':850},device_scale_factor=1)
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('response',lambda r: errors.append(str(r.status)+' '+r.url) if r.status>=400 else None)
@@ -29,6 +29,7 @@ with sync_playwright() as pw:
     page.locator('#draft').fill('Unsent coder draft')
     page.locator('[data-agent=black]').click();assert page.locator('#draft').input_value()=='Unsent planner draft'
     # Explicit office selection must bind the agent, not cause a reload.
+    page.wait_for_function("document.querySelector('#officeFrame').contentWindow.clawenDemo.getState().length===6")
     page.evaluate("document.querySelector('#officeFrame').contentWindow.clawenDemo.select('cat4')")
     page.wait_for_function("document.querySelector('#chatName').textContent.includes('Mướp')")
     page.locator('[data-agent=black]').click();assert page.locator('#draft').input_value()=='Unsent planner draft'

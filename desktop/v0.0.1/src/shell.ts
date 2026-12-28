@@ -82,7 +82,7 @@ function loadLayout(): Layout {
     return defaultLayout();
 }
 
-let layout=loadLayout(),selected:Skin='black',drafts:Partial<Record<Skin,string>>={},fresh=false,teamFilter='',officeReady=false,restorable:Layout|null=null,ignoreOfficeEcho:Skin|null=null;
+let layout=loadLayout(),selected:Skin='black',drafts:Partial<Record<Skin,string>>={},fresh=false,teamFilter='',officeReady=false,restorable:Layout|null=null;
 const panels:Record<Panel,HTMLElement>={conversations:$('panel-conversations'),office:$('panel-office'),chat:$('panel-chat')};
 const splitters=[0,1].map(i=>{const d=document.createElement('div');d.className='splitter';d.setAttribute('role','separator');d.setAttribute('aria-orientation','vertical');d.setAttribute('aria-label','Đổi kích thước panel');d.tabIndex=0;d.id='splitter-'+i;$('workspace').append(d);return d});
 const frame=$<HTMLIFrameElement>('officeFrame');
@@ -325,7 +325,6 @@ function focusLiveAgent(id: Skin, revealChat = true): void {
     }
 
     if (changed && officeReady) {
-        ignoreOfficeEcho = id;
         frame.contentWindow?.postMessage({type: 'clawen-shell-select', id}, '*');
     }
 }
@@ -346,7 +345,7 @@ function selectAgent(id:Skin,fromOffice=false){
     renderChat();
 
     if(!layout.visible.chat){layout.visible.chat=true;applyLayout()}
-    if(!fromOffice&&officeReady){ignoreOfficeEcho=id;frame.contentWindow?.postMessage({type:'clawen-shell-select',id},'*')}
+    if(!fromOffice&&officeReady){frame.contentWindow?.postMessage({type:'clawen-shell-select',id},'*')}
 }
 function updateDraft(){
     if (liveChat) return;
@@ -478,7 +477,19 @@ window.addEventListener('message',e=>{
         liveChat.officeAvailable();
         frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark:document.body.classList.contains('dark')},'*');
     }
-    else $('officeStatus').textContent='Mô phỏng';
+    else {
+        // The disconnected mock is explicitly simulated; native rosters always
+        // come from actual persistent agent records, never from these fixtures.
+        $('officeStatus').textContent = 'Mô phỏng';
+        frame.contentWindow?.postMessage({
+            type: 'clawen-runtime-presence',
+            agents: agents.map(agent => ({
+                id: agent.id, name: agent.name, avatar: agent.id,
+                openChats: 1, status: agent.active ? 'running' : 'idle',
+                activityLabel: agent.activity,
+            })),
+        }, '*');
+    }
 
     $('officeDot').classList.add('ready');
     notifyNative('office');
@@ -488,7 +499,7 @@ window.addEventListener('message',e=>{
  if(e.data.type==='clawen-agent-ready' && typeof e.data.id === 'string' && Number.isSafeInteger(e.data.token)) {
     liveChat?.officeAgentReady(e.data.id, e.data.token);
  }
- if(e.data.type==='clawen-office-select'&&(liveChat ? liveAgents : agents).some(a=>a.id===e.data.id)){if(ignoreOfficeEcho===e.data.id){ignoreOfficeEcho=null;return}selectAgent(e.data.id,true)}
+ if(e.data.type==='clawen-office-select'&&(liveChat ? liveAgents : agents).some(a=>a.id===e.data.id)){selectAgent(e.data.id,true)}
 });
 if (binding) installRosterControls(binding);
 const providerSettings = installProviderSettings();
