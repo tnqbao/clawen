@@ -42,8 +42,8 @@ esac
 test ! -f sessions.sqlite3
 prompt="$(/bin/cat)"
 case "$prompt" in
-  'xin chào') case "$*" in *"exec resume"*) exit 11 ;; esac ;;
-  'follow-up') case "$*" in *"exec resume"*"550e8400-e29b-41d4-a716-446655440000"*) ;; *) exit 12 ;; esac ;;
+  'xin chào') case "$*" in *"exec --color never resume"*) exit 11 ;; esac ;;
+  'follow-up') case "$*" in *"exec --color never resume"*"550e8400-e29b-41d4-a716-446655440000"*) ;; *) exit 12 ;; esac ;;
   *) exit 10 ;;
 esac
 printf '%s\n' '{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}'

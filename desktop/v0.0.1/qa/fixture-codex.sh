@@ -17,7 +17,7 @@ if [[ "$prompt" == "$context"* ]]; then
     prompt="${prompt#"$context"}"
     printf '%s\n' 'Planner purpose forwarded' >> "$fixture_log/fixture-context.log"
 fi
-if [[ "$*" == *"exec resume"* ]]; then
+if [[ "$*" == *"exec --color never resume"* ]]; then
     mode=resume
     [[ "$*" == *"$session"* ]] || exit 93
 else

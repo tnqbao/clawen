@@ -11,13 +11,15 @@ func (codexAdapter) provider() Provider {
 func (codexAdapter) args(req Request) []string {
 	// The global options are also available on the resume path; do not ask
 	// for approval or grant wider permissions to a resumed thread.
-	args := []string{"--sandbox", "read-only", "--ask-for-approval", "never", "exec"}
+	// Color belongs to the exec parent command. Codex 0.180.0 rejects
+	// --color after the resume subcommand, before any model request.
+	args := []string{"--sandbox", "read-only", "--ask-for-approval", "never", "exec", "--color", "never"}
 	if req.SessionID != "" {
 		args = append(args, "resume")
 	}
 
 	args = append(args,
-		"--json", "--color", "never", "--skip-git-repo-check", "--ignore-user-config",
+		"--json", "--skip-git-repo-check", "--ignore-user-config",
 		"-c", `approval_policy="never"`,
 		"-c", `sandbox_mode="read-only"`,
 		"-c", `web_search="disabled"`,

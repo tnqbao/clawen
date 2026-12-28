@@ -95,7 +95,7 @@ func TestRunCodexResumeAndPromptStdin(t *testing.T) {
 	script := `
 args="$*"
 case "$args" in
-  *"read-only"*"never"*"exec resume"*"--json"*"550e8400-e29b-41d4-a716-446655440000 -"*) ;;
+  *"read-only"*"never"*"exec --color never resume"*"--json"*"550e8400-e29b-41d4-a716-446655440000 -"*) ;;
   *) exit 8 ;;
 esac
 test -f expected.cwd

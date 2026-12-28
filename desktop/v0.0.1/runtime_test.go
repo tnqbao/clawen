@@ -31,7 +31,7 @@ func TestRuntimeBindingWithFakeCLI(t *testing.T) {
 set -eu
 prompt="$(/bin/cat)"
 case "$*" in
-  *"exec resume"*"550e8400-e29b-41d4-a716-446655440000"*)
+  *"exec --color never resume"*"550e8400-e29b-41d4-a716-446655440000"*)
     test "$prompt" = 'follow-up'
     ;;
   *"exec"*"--json"*)
