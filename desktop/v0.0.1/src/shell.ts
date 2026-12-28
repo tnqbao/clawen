@@ -1,4 +1,4 @@
-import { runtimeBinding, type AgentID } from './runtime-client.js';
+import { runtimeBinding, type AgentID, type AgentIdentity } from './runtime-client.js';
 import { RuntimeChat } from './runtime-chat.js';
 import { installProviderSettings } from './provider-settings.js';
 import { installOnboarding } from './onboarding.js';
@@ -75,14 +75,15 @@ const panels:Record<Panel,HTMLElement>={conversations:$('panel-conversations'),o
 const splitters=[0,1].map(i=>{const d=document.createElement('div');d.className='splitter';d.setAttribute('role','separator');d.setAttribute('aria-orientation','vertical');d.setAttribute('aria-label','Đổi kích thước panel');d.tabIndex=0;d.id='splitter-'+i;$('workspace').append(d);return d});
 const frame=$<HTMLIFrameElement>('officeFrame');
 
-const liveChat = binding ? new RuntimeChat(binding, agents, {
+const liveAgents: AgentIdentity[] = [];
+const liveChat = binding ? new RuntimeChat(binding, liveAgents, {
     toast,
     openDialog,
     focusAgent: focusLiveAgent,
-    syncOffice(runningAgents) {
+    syncOffice(roster) {
         if (!officeReady) return;
 
-        frame.contentWindow?.postMessage({type:'clawen-shell-runtime-state', running:runningAgents}, '*');
+        frame.contentWindow?.postMessage({type:'clawen-runtime-presence', agents:roster}, '*');
     },
 }) : null;
 
@@ -224,7 +225,7 @@ function focusLiveAgent(id: Skin, revealChat = true): void {
 }
 
 function selectAgent(id:Skin,fromOffice=false){
-    if(!agents.some(a=>a.id===id))return;
+    if(!(liveChat ? liveAgents : agents).some(a=>a.id===id))return;
 
     if (liveChat) {
         if (fromOffice) selected = id;
@@ -355,7 +356,7 @@ window.addEventListener('message',e=>{
 
     if(selected!=='black')frame.contentWindow?.postMessage({type:'clawen-shell-select',id:selected},'*');
  }
- if(e.data.type==='clawen-office-select'&&agents.some(a=>a.id===e.data.id)){if(ignoreOfficeEcho===e.data.id){ignoreOfficeEcho=null;return}selectAgent(e.data.id,true)}
+ if(e.data.type==='clawen-office-select'&&(liveChat ? liveAgents : agents).some(a=>a.id===e.data.id)){if(ignoreOfficeEcho===e.data.id){ignoreOfficeEcho=null;return}selectAgent(e.data.id,true)}
 });
 const providerSettings = installProviderSettings();
 installOnboarding(providerSettings, agents);

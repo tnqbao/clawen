@@ -85,7 +85,7 @@ export class PaneWorkspace {
             for (const tab of pane.tabs) {
                 if (tab.sessionID || this.agentIDs.has(tab.agentId)) continue;
 
-                tab.agentId = this.defaultAgent;
+                tab.agentId = tab.placeholder ? this.defaultAgent : '';
                 tab.placeholder = true;
                 tab.provider = '';
                 tab.workingDir = '';

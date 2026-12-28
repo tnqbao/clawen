@@ -1,4 +1,5 @@
 import { providerAvailable, type AgentIdentity, type ChatSession, type Provider } from './runtime-client.js';
+import { EMPTY_AGENT } from './runtime-roster.js';
 import { MAX_PANES, type ChatPane, type ChatTab } from './runtime-workspace.js';
 import { actionButton, avatar, create, projectName, statusDot, statusLabel } from './runtime-chat-view.js';
 
@@ -136,7 +137,7 @@ export function renderTabs(
 
     const nodes = pane.tabs.map(tab => {
         const session = tab.sessionID ? sessions.get(tab.sessionID) : undefined;
-        const agent = agents.find(item => item.id === tab.agentId)!;
+        const agent = agents.find(item => item.id === tab.agentId) || EMPTY_AGENT;
         const group = create('div', 'pane-tab');
         const active = tab.id === pane.activeTabID;
         group.classList.toggle('tab-active', active);

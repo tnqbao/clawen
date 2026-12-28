@@ -1,3 +1,5 @@
+import type { StoredAgent } from './runtime-roster.js';
+
 export const AGENT_IDS = ['black', 'orange', 'cat4', 'calico', 'cat5', 'cat6'] as const;
 export type AvatarID = typeof AGENT_IDS[number];
 export type AgentID = string;
@@ -7,6 +9,7 @@ export interface AgentIdentity {
     name: string;
     role: string;
     avatar?: AvatarID;
+    provider?: string;
 }
 
 export interface Provider {
@@ -76,6 +79,7 @@ export interface RunEvent {
 }
 
 export interface RuntimeBinding {
+    ListAgents(): Promise<StoredAgent[]>;
     ListProviders(): Promise<Provider[]>;
     ListProviderSettings?(): Promise<ProviderSetting[]>;
     ConfigureProvider?(input: ProviderConfiguration): Promise<ProviderSetting>;

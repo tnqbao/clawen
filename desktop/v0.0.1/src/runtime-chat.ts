@@ -1,5 +1,5 @@
 import {
-    AGENT_IDS, errorText, isTerminal, providerAvailable, subscribeToRuns,
+    errorText, isTerminal, providerAvailable, subscribeToRuns,
     type AgentID, type AgentIdentity, type ChatMessage, type ChatSession,
     type Provider, type RunEvent, type RunStatus, type RuntimeBinding,
 } from './runtime-client.js';
@@ -8,12 +8,13 @@ import {
     updateVisibleMessage, updateRunningDuration,
 } from './runtime-chat-view.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
+import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent } from './runtime-roster.js';
 import { createPaneView, renderPaneContext, renderTabs, updateComposer, type PaneView } from './runtime-pane-view.js';
 
 interface ChatHooks {
     toast(message: string): void;
     openDialog(title: string, html: string): void;
-    syncOffice(runningAgents: AgentID[]): void;
+    syncOffice(agents: OfficeAgent[]): void;
     focusAgent(id: AgentID, revealChat?: boolean): void;
 }
 
@@ -64,11 +65,13 @@ export class RuntimeChat {
 
         if (!this.eventsConnected) this.initializationError = 'Không thể kết nối luồng sự kiện của runtime.';
 
+        this.workspace.setRoster(this.agents.map(agent => agent.id));
         this.bindUI();
         this.renderChat();
         this.syncOffice();
 
         try {
+            await this.refreshRoster(false);
             await Promise.all([this.refreshProviders(), this.refreshSessions()]);
         } catch (error) {
             this.initializationError = errorText(error);
@@ -110,6 +113,7 @@ export class RuntimeChat {
 
             this.workspace.setDraft(this.workspace.active(pane), target.value);
             this.renderComposer(pane);
+            this.syncOffice();
         });
 
         host.addEventListener('keydown', event => {
@@ -205,6 +209,9 @@ export class RuntimeChat {
 
         document.addEventListener('pointerdown', event => this.closeMenus(event.target as Node));
         window.addEventListener('clawen:providers-changed', () => void this.checkProviders());
+        window.addEventListener('clawen:roster-changed', () => {
+            void this.refreshRoster().catch(error => this.hooks.toast(errorText(error)));
+        });
 
         window.setInterval(() => {
             for (const pane of this.workspace.panes) {
@@ -247,6 +254,7 @@ export class RuntimeChat {
         this.renderAllTabs();
         this.renderCurrentRoster();
         void this.loadPaneHistory(pane);
+        this.syncOffice();
     }
 
     private split(direction: SplitDirection): void {
@@ -262,10 +270,23 @@ export class RuntimeChat {
         if (tab.sessionID) return;
 
         tab.agentId = id;
+        tab.provider = '';
+        this.workspace.markOpen(tab);
         this.workspace.save();
         this.hooks.focusAgent(id);
         this.closeMenus();
         this.renderPane(pane);
+        this.syncOffice();
+    }
+
+    private async refreshRoster(render = true): Promise<void> {
+        const roster = await loadRoster(this.binding);
+        this.agents.splice(0, this.agents.length, ...roster);
+        this.workspace.setRoster(roster.map(agent => agent.id));
+        if (render) {
+            this.renderChat();
+            this.syncOffice();
+        }
     }
 
     private allSessions(): ChatSession[] {
@@ -277,7 +298,7 @@ export class RuntimeChat {
     }
 
     private agent(tab: ChatTab): AgentIdentity {
-        return this.agents.find(item => item.id === tab.agentId)!;
+        return this.agents.find(item => item.id === tab.agentId) || EMPTY_AGENT;
     }
 
     private provider(tab: ChatTab): Provider | undefined {
@@ -286,7 +307,8 @@ export class RuntimeChat {
 
     private defaultProvider(tab: ChatTab): void {
         if (!tab.provider && !tab.sessionID) {
-            tab.provider = this.providers.find(providerAvailable)?.id || '';
+            const preferred = this.agent(tab).provider;
+            tab.provider = preferred || this.providers.find(providerAvailable)?.id || '';
         }
     }
 
@@ -395,12 +417,13 @@ export class RuntimeChat {
         const available = providerAvailable(provider);
         const workspaceReady = !!session || !!tab.workingDir;
         const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working
-            && !this.loading.has(id) && available && workspaceReady && !!this.workspace.draft(tab).trim();
+            && !!this.agent(tab).id && !this.loading.has(id) && available && workspaceReady && !!this.workspace.draft(tab).trim();
 
         let status = 'Sẵn sàng';
         if (!this.initialized) status = 'Đang kết nối runtime…';
         else if (!this.eventsConnected) status = 'Không thể nhận sự kiện runtime';
         else if (pending || picking) status = 'Đang chuẩn bị…';
+        else if (!this.agent(tab).id) status = 'Tạo hoặc chọn AI agent';
         else if (!available) status = 'CLI chưa khả dụng';
         else if (!workspaceReady) status = 'Chọn thư mục làm việc';
         else if (session) status = statusLabel(session.status);
@@ -435,8 +458,12 @@ export class RuntimeChat {
 
     openNewSession(agentId: AgentID = this.workspace.active().agentId, pane: ChatPane = this.workspace.focused()): void {
         const active = this.workspace.active(pane);
+        if (!this.agents.some(agent => agent.id === agentId)) return;
+
         if (!active.sessionID && !this.workspace.draft(active) && !active.workingDir) {
+            if (active.agentId !== agentId) active.provider = '';
             active.agentId = agentId;
+            this.workspace.markOpen(active);
             this.workspace.save();
         } else {
             this.workspace.openNew(agentId, pane);
@@ -454,13 +481,15 @@ export class RuntimeChat {
         const running = new Set(
             [...this.sessions.values()].filter(session => session.status === 'running').map(session => session.agentId),
         );
-        const ids = AGENT_IDS.filter(id => running.has(id));
+        const roster = officeRoster(this.agents, this.workspace.openAgentCounts(), running);
 
-        this.hooks.syncOffice(ids);
-        element('officeStatus').textContent = ids.length ? ids.length + ' đang làm việc' : 'Không có tác vụ đang chạy';
-        element('activityText').textContent = ids.length
-            ? this.agents.filter(agent => running.has(agent.id)).map(agent => agent.name).join(', ')
-            : 'Sẵn sàng nhận việc';
+        this.hooks.syncOffice(roster);
+        const active = roster.filter(agent => agent.status === 'running');
+        const present = roster.filter(agent => agent.status === 'running' || agent.openChats > 0);
+        element('officeStatus').textContent = active.length ? active.length + ' đang làm việc' : present.length + ' đang có mặt';
+        element('activityText').textContent = active.length
+            ? active.map(agent => agent.name).join(', ')
+            : 'Không có tác vụ đang chạy';
     }
 
     private async pickWorkspace(pane: ChatPane): Promise<void> {
@@ -472,7 +501,11 @@ export class RuntimeChat {
 
         try {
             const path = await this.binding.PickWorkspace();
-            if (path) tab.workingDir = path;
+            if (path) {
+                tab.workingDir = path;
+                this.workspace.markOpen(tab);
+                this.syncOffice();
+            }
             this.workspace.save();
         } catch (error) {
             this.hooks.toast(errorText(error));
@@ -489,7 +522,7 @@ export class RuntimeChat {
     async send(pane: ChatPane = this.workspace.focused()): Promise<void> {
         const tab = this.workspace.active(pane);
         const prompt = this.workspace.draft(tab).trim();
-        if (!this.initialized || !this.eventsConnected || !prompt || !providerAvailable(this.provider(tab))) return;
+        if (!this.initialized || !this.eventsConnected || !this.agent(tab).id || !prompt || !providerAvailable(this.provider(tab))) return;
 
         let session = this.session(tab);
         if (!session) {

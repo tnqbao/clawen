@@ -53,7 +53,8 @@ export function create<K extends keyof HTMLElementTagNameMap>(
 
 export function avatar(agent: AgentIdentity, className = ''): HTMLImageElement {
     const image = create('img', className);
-    image.src = 'avatars/' + agent.id + '.png';
+    if (agent.avatar) image.src = 'avatars/' + agent.avatar + '.png';
+    else image.hidden = true;
     image.alt = '';
     return image;
 }
