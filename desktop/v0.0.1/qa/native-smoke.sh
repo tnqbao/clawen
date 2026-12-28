@@ -70,7 +70,7 @@ run_phase() {
                 handled=$picks
             fi
 
-            for screenshot in onboarding streamed terminal terminal-closed restart; do
+            for screenshot in onboarding sidebar-before-send streamed office terminal terminal-closed restart; do
                 if grep -q "CLAWEN_NATIVE_QA SCREEN $screenshot$" "$log" && [[ ! -f "$fixture/proof/$screenshot.png" ]]; then
                     xwd -root -silent -out "$fixture/proof/$screenshot.xwd"
                     ffmpeg -v error -y -i "$fixture/proof/$screenshot.xwd" -frames:v 1 -threads 1 "$fixture/proof/$screenshot.png"

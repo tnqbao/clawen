@@ -1,8 +1,12 @@
 #!/bin/bash
 # Local-only CLI protocol fixture. No network or external provider calls.
 set -euo pipefail
-[[ -f .clawen-native-qa ]] || exit 90
-[[ "$PWD" == /tmp/clawen-nativeqa-*/workspace ]] || exit 91
+# Allow only the isolated fixture's explicitly chosen directory or its
+# app-managed personal agent workspace; never an arbitrary real project.
+[[ "$PWD" =~ ^(/tmp/clawen-nativeqa-[[:alnum:]]+)/(workspace|data/clawen/personal-chat/[0-9a-f]{64})$ ]] || exit 91
+fixture_root="${BASH_REMATCH[1]}"
+[[ -f "$fixture_root/workspace/.clawen-native-qa" ]] || exit 90
+fixture_log="$fixture_root/workspace"
 [[ "$*" == *"--json"* ]] || exit 92
 session=550e8400-e29b-41d4-a716-446655440000
 prompt="$(/bin/cat)"
@@ -11,7 +15,7 @@ prompt="$(/bin/cat)"
 context=$'User-authored agent configuration:\n\nPurpose: Planner\n\nUser request:\n'
 if [[ "$prompt" == "$context"* ]]; then
     prompt="${prompt#"$context"}"
-    printf '%s\n' 'Planner purpose forwarded' >> fixture-context.log
+    printf '%s\n' 'Planner purpose forwarded' >> "$fixture_log/fixture-context.log"
 fi
 if [[ "$*" == *"exec resume"* ]]; then
     mode=resume
@@ -19,7 +23,7 @@ if [[ "$*" == *"exec resume"* ]]; then
 else
     mode=new
 fi
-printf '%s %s\n' "$mode" "$prompt" >> fixture-events.log
+printf '%s %s\n' "$mode" "$prompt" >> "$fixture_log/fixture-events.log"
 printf '%s\n' '{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}'
 case "$prompt" in
     fixture-success)

@@ -76,16 +76,20 @@
             await until(() => qs('[data-part=agent-choice]')?.innerText.includes('Fixture planner'), 'selected real agent');
         }
 
-        await until(() => qs('[data-action=pick-workspace]'), 'workspace picker button');
-        if (fixture.realPicker) report('PICK workspace');
-        else report('fixture picker seam workspace');
-        await click('[data-action=pick-workspace]');
-        await until(() => qs('[data-part=workspace-button]')?.title === fixture.workspace, 'picked workspace', 25000);
-
-        await send('fixture-success');
+        // A generic conversation must be directly sendable without
+        // selecting a user project folder, even on first launch.
+        assert((await getSessions()).length === 0, 'fresh profile already contains sessions');
+        await setDraft('fixture-success');
+        await until(() => !qs('[data-action=send]').disabled, 'personal chat send enabled without picker');
+        report('SCREEN sidebar-before-send');
+        await click('[data-action=send]');
         const session = await until(async () => (await getSessions()).at(0), 'durable session');
         if (agent) assert(session.agentId === agent.id, 'real roster agent not used');
-        assert(session.workingDir === fixture.workspace, 'unexpected workspace');
+        assert(session.personal && !session.workspaceId && !session.projectId, 'generic chat should be personal');
+        assert(session.workingDir.startsWith(fixture.root + '/data/clawen/personal-chat/'), 'unexpected personal workspace');
+        assert(!qs('.chat-pane').innerText.includes(session.workingDir), 'private app workspace path leaked into composer');
+        report('first personal chat sent without selecting a folder');
+
         assert(session.provider === 'codex', 'unexpected provider');
 
         await status(session.id, 'completed');
@@ -213,6 +217,7 @@
         assert(messages.some(m => m.status === 'failed'), 'failed turn not restored');
         assert(messages.some(m => m.content === 'fixture-retry-complete'), 'retry lost');
         assert(messages.some(m => m.content === 'fixture-resume-complete'), 'resume lost');
+        assert(session.personal, 'personal context lost after restart');
         assert(session.providerSessionId === '550e8400-e29b-41d4-a716-446655440000', 'resume ID lost after restart');
         report('SCREEN restart');
         report('PASS restart');
