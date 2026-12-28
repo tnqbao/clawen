@@ -1,4 +1,4 @@
-import type { Terminal as Xterm, ITerminalOptions } from "@xterm/xterm";
+import type { Terminal as Xterm, ITerminalOptions, ITheme } from "@xterm/xterm";
 import type { FitAddon as Fit } from "@xterm/addon-fit";
 
 interface TerminalSession {
@@ -42,6 +42,28 @@ const MAX_PENDING_OUTPUT_BYTES = 1024 * 1024;
 const MIN_DIMENSION = 2;
 const MAX_DIMENSION = 500;
 const RESIZE_DELAY_MS = 100;
+
+function theme(dark: boolean): ITheme {
+  return dark ? {
+    background: "#202020", foreground: "#dededc", cursor: "#d6d6d3",
+    selectionBackground: "#414141", black: "#202020", brightBlack: "#8d8d89"
+  } : {
+    background: "#ffffff", foreground: "#292929", cursor: "#525250",
+    selectionBackground: "#e5e5e3", black: "#222222", brightBlack: "#777773",
+    red: "#a1343c", green: "#357244", yellow: "#856100", blue: "#315eaa",
+    magenta: "#8a4a99", cyan: "#2c7378", white: "#ededeb",
+    brightRed: "#ba4047", brightGreen: "#258249", brightYellow: "#8c6d11",
+    brightBlue: "#326ac4", brightMagenta: "#a05bb0", brightCyan: "#337e83", brightWhite: "#ffffff"
+  };
+}
+
+function embeddedParent(): Window | null {
+  try {
+    return window.parent !== window && window.parent.location.origin === location.origin ? window.parent : null;
+  } catch {
+    return null;
+  }
+}
 
 function element<T extends HTMLElement>(id: string): T {
   const result = document.getElementById(id);
@@ -93,6 +115,12 @@ class TerminalView {
   private readonly openButton = element<HTMLButtonElement>("openTerminal");
   private readonly closeButton = element<HTMLButtonElement>("closeTerminal");
   private readonly pathLabel = element("workspacePath");
+  private readonly clearButton = element<HTMLButtonElement>("clearTerminal");
+  private readonly expandButton = element<HTMLButtonElement>("expandTerminal");
+  private readonly hideButton = element<HTMLButtonElement>("hideTerminal");
+  private readonly emptyTitle = element("terminalEmptyTitle");
+  private readonly emptyText = element("terminalEmptyText");
+  private readonly parent = embeddedParent();
   private readonly statusLabel = element("terminalStatus");
   private readonly container = element("terminalContainer");
   private readonly terminal: Xterm;
@@ -119,11 +147,12 @@ class TerminalView {
     const webview = window as unknown as TerminalWindow;
     const options: ITerminalOptions = {
       fontFamily: "monospace",
-      fontSize: 13,
+      fontSize: 12,
+      lineHeight: 1.18,
       cursorBlink: true,
       disableStdin: true,
       scrollback: 2000,
-      theme: { background: "#171a20", foreground: "#e1e4eb" },
+      theme: theme(false),
       linkHandler: { activate: () => undefined },
     };
 
@@ -132,13 +161,22 @@ class TerminalView {
     this.terminal.loadAddon(this.fit);
     this.terminal.open(this.container);
 
-    this.observer = new ResizeObserver(() => this.fit.fit());
+    this.observer = new ResizeObserver(() => this.fitVisible());
     this.observer.observe(this.container);
-    this.fit.fit();
+    this.fitVisible();
 
     this.chooseButton.addEventListener("click", () => void this.choose());
     this.openButton.addEventListener("click", () => void this.open());
     this.closeButton.addEventListener("click", () => void this.close());
+    this.clearButton.addEventListener("click", () => this.terminal.clear());
+    this.hideButton.addEventListener("click", () => this.postToDock("clawen:terminal-dock-hide"));
+    this.expandButton.addEventListener("click", () => this.postToDock("clawen:terminal-dock-expand"));
+
+    window.addEventListener("message", event => {
+      if (event.source !== this.parent || event.origin !== location.origin || event.data?.type !== "clawen:terminal-dock-state") return;
+      this.applyDockState(event.data.dark === true, event.data.expanded === true);
+    });
+    this.postToDock("clawen:terminal-dock-ready");
 
     this.terminal.onData(data => this.write(data));
     this.terminal.onResize(() => this.scheduleResize());
@@ -146,6 +184,8 @@ class TerminalView {
     if (this.host) {
       this.unsubscribe = this.host.events.EventsOn(EVENT_TOPIC, event => this.receive(event));
     } else {
+      this.emptyTitle.textContent = "Terminal cục bộ";
+      this.emptyText.textContent = "Mở Clawen desktop để sử dụng terminal.";
       this.status("Terminal chỉ khả dụng trong ứng dụng desktop Clawen.");
     }
 
@@ -154,8 +194,28 @@ class TerminalView {
     window.addEventListener("pagehide", () => this.dispose(), { once: true });
   }
 
+  private postToDock(type: string): void {
+    this.parent?.postMessage({ type }, location.origin === "null" ? "*" : location.origin);
+  }
+
+  private fitVisible(): void {
+    if (this.container.clientWidth > 0 && this.container.clientHeight > 0) this.fit.fit();
+  }
+
+  private applyDockState(dark: boolean, expanded: boolean): void {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    this.terminal.options.theme = theme(dark);
+    this.hideButton.hidden = false;
+    this.expandButton.hidden = false;
+    const label = expanded ? "Thu nhỏ terminal" : "Mở rộng terminal";
+    this.expandButton.title = label;
+    this.expandButton.setAttribute("aria-label", label);
+    this.expandButton.setAttribute("aria-pressed", String(expanded));
+  }
+
   private status(text: string): void {
     this.statusLabel.textContent = text;
+    this.statusLabel.title = text;
   }
 
   private updateButtons(): void {
@@ -164,6 +224,10 @@ class TerminalView {
     this.chooseButton.disabled = !this.host || busy || active;
     this.openButton.disabled = !this.host || !this.directory || busy || active || this.pendingOutput > 0;
     this.closeButton.disabled = busy || !active;
+    this.openButton.hidden = active;
+    this.closeButton.hidden = !active;
+    this.clearButton.disabled = busy || !active;
+    document.body.dataset.terminalActive = String(active || this.opening);
     this.terminal.options.disableStdin = !active || busy;
   }
 
@@ -180,6 +244,8 @@ class TerminalView {
         this.directory = directory;
         this.pathLabel.textContent = directory;
         this.pathLabel.title = directory;
+        this.chooseButton.title = directory;
+        this.emptyText.textContent = "Workspace đã chọn. Nhấn Mở để bắt đầu phiên.";
         this.status("Workspace đã chọn. Nhấn Mở terminal để bắt đầu.");
       }
     } catch (error) {
@@ -198,9 +264,9 @@ class TerminalView {
     this.earlyBytes = 0;
     this.earlyOverflow = false;
 
-    this.terminal.reset();
-    this.fit.fit();
     this.updateButtons();
+    this.terminal.reset();
+    this.fitVisible();
     this.status("Đang mở terminal cục bộ…");
 
     try {
@@ -219,6 +285,8 @@ class TerminalView {
       this.sessionID = session.id;
       this.status("Terminal cục bộ · lệnh do bạn nhập");
       this.pathLabel.textContent = session.cwd;
+      this.pathLabel.title = session.cwd;
+      this.chooseButton.title = session.cwd;
 
       for (const event of this.earlyEvents) {
         this.receiveActive(event);
@@ -315,7 +383,7 @@ class TerminalView {
   private scheduleResize(): void {
     window.clearTimeout(this.resizeTimer);
 
-    if (!this.host || !this.sessionID || this.disposed) return;
+    if (!this.host || !this.sessionID || this.disposed || !this.container.clientWidth || !this.container.clientHeight) return;
 
     this.resizeTimer = window.setTimeout(() => void this.resize(), RESIZE_DELAY_MS);
   }

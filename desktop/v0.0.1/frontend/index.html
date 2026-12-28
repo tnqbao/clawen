@@ -19,7 +19,7 @@
   <button type="button" data-focus="chat" title="Tập trung hội thoại">Chat</button>
   <button type="button" data-focus="balanced" title="Chat và văn phòng">Cả hai</button>
   <button type="button" data-focus="office" title="Tập trung văn phòng">Office</button>
- </div><button class="layout-btn" id="terminalButton" type="button" aria-label="Mở terminal cục bộ"><svg viewBox="0 0 20 20"><rect x="2" y="3.5" width="16" height="13" rx="2"/><path d="m5 7 3 3-3 3m5 0h4"/></svg><span>Terminal</span></button><button class="layout-btn" id="layoutButton" aria-label="Tùy chỉnh bố cục" aria-expanded="false"><svg viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M7 4v12m6 0V4"/></svg><span>Bố cục</span><svg class="chevron" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></button><button class="icon-btn" id="settingsButton" aria-label="Cài đặt"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v2m0 11v2M2.5 10h2m11 0h2M4.7 4.7l1.4 1.4m7.8 7.8 1.4 1.4m0-10.6-1.4 1.4m-7.8 7.8-1.4 1.4"/></svg></button></div>
+ </div><button class="layout-btn" id="terminalButton" type="button" aria-label="Terminal cục bộ" aria-controls="terminalDock" aria-pressed="false"><svg viewBox="0 0 20 20"><rect x="2" y="3.5" width="16" height="13" rx="2"/><path d="m5 7 3 3-3 3m5 0h4"/></svg><span>Terminal</span></button><button class="layout-btn" id="layoutButton" aria-label="Tùy chỉnh bố cục" aria-expanded="false"><svg viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="2"/><path d="M7 4v12m6 0V4"/></svg><span>Bố cục</span><svg class="chevron" viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></button><button class="icon-btn" id="settingsButton" aria-label="Cài đặt"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v2m0 11v2M2.5 10h2m11 0h2M4.7 4.7l1.4 1.4m7.8 7.8 1.4 1.4m0-10.6-1.4 1.4m-7.8 7.8-1.4 1.4"/></svg></button></div>
 </header>
 <div class="layout-popover" id="layoutMenu" hidden><div class="menu-heading">Bố cục workspace</div><p>Hiện, ẩn hoặc đổi vị trí từng panel.</p><div id="layoutRows"></div><button id="resetLayout" class="reset-layout">Đặt lại mặc định</button></div>
 <main class="workspace" id="workspace">
@@ -28,6 +28,7 @@
   <div id="railPrimary" class="rail-actions">
    <button id="railChat" class="rail-button" type="button" title="Hội thoại" aria-label="Hội thoại"><svg viewBox="0 0 20 20"><path d="M3 3.5h14v10H8l-5 3z"/><path d="M6 7h8m-8 3h5"/></svg></button>
    <button id="railOffice" class="rail-button" type="button" title="Văn phòng" aria-label="Văn phòng"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M7 17v-5h6v5M6 7h1m6 0h1"/></svg></button>
+   <button id="railTerminal" class="rail-button" type="button" title="Terminal" aria-label="Terminal" aria-controls="terminalDock" aria-pressed="false"><svg viewBox="0 0 20 20"><rect x="2" y="3.5" width="16" height="13" rx="2"/><path d="m5 7 3 3-3 3m5 0h4"/></svg></button>
   </div>
   <div class="rail-spacer"></div>
   <div id="railUtilities" class="rail-actions"></div>
@@ -70,13 +71,14 @@
   <div class="chat-bottom"><div class="working-status"><i></i><span id="chatStatus">Đang theo dõi tiến độ nhóm…</span></div><div class="composer">
     <textarea id="draft" placeholder="Nhắn Minh · Planner…" aria-label="Nhập tin nhắn nháp"></textarea><div class="compose-tools"><button id="attachButton" class="round-btn" aria-label="Đính kèm tệp"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button><button id="modelSelect" class="compose-model">Claude Sonnet · Plan <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></button><button class="send-button" id="sendButton" aria-label="Gửi bản nháp minh họa"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button></div></div><p class="preview-note">V0.0.1 · Giao diện mô phỏng, chưa kết nối AI.</p></div>
   </div>
+  <section id="terminalDock" aria-label="Terminal cục bộ" hidden>
+   <div id="terminalResize" role="separator" aria-orientation="horizontal" aria-label="Thay đổi chiều cao terminal" tabindex="0"></div>
+   <iframe id="terminalFrame" title="Terminal tương tác"></iframe>
+  </section>
  </section>
 </main>
 <dialog id="settingsDialog"><header><strong id="dialogTitle">Cài đặt</strong><button id="closeDialog" class="icon-btn" aria-label="Đóng">×</button></header><div id="dialogBody"></div></dialog>
-<dialog id="terminalDialog" aria-label="Terminal cục bộ">
- <header><strong>Terminal cục bộ</strong><small>Ẩn khung không đóng phiên. Dùng Đóng terminal để dừng.</small><button class="icon-btn" id="hideTerminal" type="button" aria-label="Ẩn terminal">×</button></header>
- <iframe id="terminalFrame" title="Terminal tương tác"></iframe>
-</dialog>
+
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="shell.js"></script>
 <script type="module" src="terminal-dialog.js"></script>
