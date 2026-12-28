@@ -7,6 +7,7 @@ import {
     configureRuntimeChrome, element, renderMessages, renderSidebar, statusLabel,
     updateVisibleMessage, updateRunningDuration,
 } from './runtime-chat-view.js';
+import { ToolActivityIndex } from './runtime-tools.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
 import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent } from './runtime-roster.js';
 import { createPaneView, renderPaneContext, renderTabs, updateComposer, type PaneView } from './runtime-pane-view.js';
@@ -30,6 +31,7 @@ interface VisibleUpdate {
 export class RuntimeChat {
     private readonly workspace = new PaneWorkspace();
     private readonly views = new Map<string, PaneView>();
+    private readonly toolActivity = new ToolActivityIndex();
     private readonly scrollPositions = new Map<string, number>();
     private sessions = new Map<string, ChatSession>();
     private providers: Provider[] = [];
@@ -181,6 +183,9 @@ export class RuntimeChat {
                     break;
                 case 'refresh-provider':
                     void this.checkProviders();
+                    break;
+                case 'retry-turn':
+                    void this.retryTurn(pane, button.dataset.turn || '');
                     break;
                 case 'send':
                     void this.send(pane);
@@ -416,7 +421,7 @@ export class RuntimeChat {
         const id = tab.sessionID || '';
         this.cancelVisibleUpdate(id);
         renderMessages(view.transcript, this.messages.get(id) || [], this.agent(tab),
-            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id);
+            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id));
     }
 
     private renderComposer(pane: ChatPane): void {
@@ -539,9 +544,16 @@ export class RuntimeChat {
         }
     }
 
-    async send(pane: ChatPane = this.workspace.focused()): Promise<void> {
+    private async retryTurn(pane: ChatPane, turnId: string): Promise<void> {
         const tab = this.workspace.active(pane);
-        const prompt = this.workspace.draft(tab).trim();
+        const session = this.session(tab);
+        const message = session && this.messages.get(session.id)?.find(item => item.turnId === turnId && item.role === 'user');
+        if (message) await this.send(pane, message.content);
+    }
+
+    async send(pane: ChatPane = this.workspace.focused(), retryPrompt?: string): Promise<void> {
+        const tab = this.workspace.active(pane);
+        const prompt = (retryPrompt ?? this.workspace.draft(tab)).trim();
         if (!this.initialized || !this.eventsConnected || !this.agent(tab).id || !prompt || !providerAvailable(this.provider(tab))) return;
 
         let session = this.session(tab);
@@ -561,10 +573,10 @@ export class RuntimeChat {
 
         try {
             const turn = await this.binding.Send(session.id, prompt);
-            this.workspace.setDraft(tab, '');
+            if (retryPrompt === undefined) this.workspace.setDraft(tab, '');
             const visible = this.workspace.visibleSession(session.id);
             const view = visible && this.views.get(visible.id);
-            if (view) view.draft.value = '';
+            if (view && retryPrompt === undefined) view.draft.value = '';
 
             const events = pending.events.filter(event => event.turnId === turn.id);
             const terminal = events.some(event => isTerminal(event.status));
@@ -714,10 +726,14 @@ export class RuntimeChat {
         this.renderIfVisible(sessionID);
 
         try {
-            const messages = await this.binding.ListMessages(sessionID) || [];
+            const [messages, tools] = await Promise.all([
+                this.binding.ListMessages(sessionID),
+                this.binding.ListToolActivity?.(sessionID).catch(() => []) ?? Promise.resolve([]),
+            ]);
             if (this.historyRequests.get(sessionID) !== request) return;
 
-            this.messages.set(sessionID, messages.sort((left, right) => left.sequence - right.sequence));
+            this.toolActivity.hydrate(tools || []);
+            this.messages.set(sessionID, (messages || []).sort((left, right) => left.sequence - right.sequence));
             if (!this.sessionStatuses.get(sessionID)?.volatile) this.errors.delete(sessionID);
         } catch (failure) {
             if (this.historyRequests.get(sessionID) === request) this.errors.set(sessionID, errorText(failure));
@@ -805,6 +821,11 @@ export class RuntimeChat {
         if (event.status) this.setStatus(event.sessionId, event.status, event.kind === 'error');
         if (event.error) this.errors.set(event.sessionId, event.error);
 
+        if (event.kind === 'tool') {
+            if (this.toolActivity.accept(event)) this.renderIfVisible(event.sessionId);
+            return;
+        }
+
         if (event.kind === 'delta') {
             if (pending) return;
 
@@ -820,6 +841,7 @@ export class RuntimeChat {
         }
 
         if (isTerminal(event.status)) {
+            this.toolActivity.finish(event.sessionId, event.turnId);
             this.cancelVisibleUpdate(event.sessionId);
             this.localTurns.delete(event.sessionId);
             window.clearTimeout(this.historyTimers.get(event.sessionId));

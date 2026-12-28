@@ -21,3 +21,6 @@ frontend/provider-settings.js
 frontend/onboarding.js
 
 frontend/runtime-roster.js
+frontend/provider-mark.js
+
+frontend/runtime-tools.js
