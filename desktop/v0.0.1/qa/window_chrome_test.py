@@ -38,10 +38,14 @@ def run():
                 "node=>getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
             ) == "no-drag"
 
+            expect(page.locator("#windowMinimise")).to_have_attribute("aria-label", "Minimize window")
+            expect(page.locator("#windowMaximise")).to_have_attribute("aria-label", "Maximize window")
+            expect(page.locator("#windowClose")).to_have_attribute("aria-label", "Close Clawen")
             page.locator("#windowMinimise").click()
             assert page.evaluate("windowTest.minimized") == 1
             page.locator("#windowMaximise").click()
             expect(page.locator("#windowMaximise")).to_have_attribute("aria-pressed", "true")
+            expect(page.locator("#windowMaximise")).to_have_attribute("aria-label", "Restore window size")
             page.locator("#windowMaximise").click()
             expect(page.locator("#windowMaximise")).to_have_attribute("aria-pressed", "false")
 
@@ -60,6 +64,13 @@ def run():
             page.screenshot(path=str(ROOT / "qa/window-chrome.png"))
             page.locator("#windowClose").click()
             assert page.evaluate("windowTest.closed") == 1
+            page.evaluate("localStorage.setItem('clawen.ui.language.v1', 'vi')")
+            page.reload()
+            expect(page.locator("#windowMinimise")).to_have_attribute("aria-label", "Thu nhỏ cửa sổ")
+            expect(page.locator("#windowMaximise")).to_have_attribute("aria-label", "Phóng to cửa sổ")
+            expect(page.locator("#windowClose")).to_have_attribute("aria-label", "Đóng Clawen")
+            page.locator("#windowMaximise").click()
+            expect(page.locator("#windowMaximise")).to_have_attribute("aria-label", "Khôi phục kích thước cửa sổ")
             browser.close()
         server.shutdown()
 

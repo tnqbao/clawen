@@ -32,7 +32,7 @@ MOCK = """
       const id = "session-" + (++nextID);
       calls.open.push({ cwd, cols, rows, id });
       emit({ id, kind: "output", data: btoa("before open response") });
-      await new Promise(resolve => setTimeout(resolve, 40));
+      await new Promise(resolve => setTimeout(resolve, window.__terminalOpenDelay ?? 40));
       return { id, cwd };
     },
     async WriteTerminal(id, data) { calls.input.push({ id, data }); },
@@ -65,51 +65,57 @@ def run():
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(url)
             expect(page.locator("#chooseWorkspace")).to_be_disabled()
-            expect(page.locator("#terminalStatus")).to_contain_text("desktop Clawen")
+            expect(page.locator("#terminalStatus")).to_contain_text("Clawen desktop")
             assert not errors, errors
 
             page.close()
-            page = browser.new_page(viewport={"width": 900, "height": 600})
-            page.on("pageerror", lambda error: errors.append(str(error)))
-            page.add_init_script(f"({MOCK})();")
-            page.goto(url)
+            for language in ('en', 'vi'):
+                page = browser.new_page(viewport={"width": 900, "height": 600})
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.add_init_script(f"localStorage.setItem('clawen.ui.language.v1', '{language}'); ({MOCK})();")
+                page.goto(url)
 
-            expect(page.locator("#chooseWorkspace")).to_be_enabled()
-            expect(page.locator("#openTerminal")).to_be_disabled()
-            page.locator("#chooseWorkspace").click()
-            expect(page.locator("#workspacePath")).to_have_text("/tmp/user-chosen-workspace")
-            page.locator("#openTerminal").click()
-            expect(page.locator("#closeTerminal")).to_be_enabled()
+                expect(page.locator("html")).to_have_attribute("lang", language)
+                expect(page.locator("#chooseWorkspace")).to_have_attribute("aria-label", "Choose working directory" if language == "en" else "Chọn thư mục làm việc")
+                expect(page.locator("#workspacePath")).to_have_text("Choose directory" if language == "en" else "Chọn thư mục")
+                expect(page.locator("#terminalEmptyTitle")).to_have_text("No terminal session" if language == "en" else "Chưa có phiên terminal")
+                expect(page.locator("#chooseWorkspace")).to_be_enabled()
+                expect(page.locator("#openTerminal")).to_be_disabled()
+                page.locator("#chooseWorkspace").click()
+                expect(page.locator("#workspacePath")).to_have_text("/tmp/user-chosen-workspace")
+                page.locator("#openTerminal").click()
+                expect(page.locator("#closeTerminal")).to_be_enabled()
 
-            # The Go callback can emit output before the OpenTerminal RPC resolves.
-            expect(page.locator(".xterm-rows")).to_contain_text("before open response")
-            assert page.evaluate("terminalTestCalls.open[0].cwd") == "/tmp/user-chosen-workspace"
+                # The Go callback can emit output before the OpenTerminal RPC resolves.
+                expect(page.locator(".xterm-rows")).to_contain_text("before open response")
+                assert page.evaluate("terminalTestCalls.open[0].cwd") == "/tmp/user-chosen-workspace"
 
-            page.locator(".xterm-helper-textarea").focus()
-            page.keyboard.type("echo terminal")
-            page.keyboard.press("Enter")
-            page.wait_for_function("terminalTestCalls.input.map(c => c.data).join('') === 'echo terminal\\r'")
-            assert page.evaluate("terminalTestCalls.input.every(x => x.id === 'session-1')")
+                page.locator(".xterm-helper-textarea").focus()
+                page.keyboard.type("echo terminal")
+                page.keyboard.press("Enter")
+                page.wait_for_function("terminalTestCalls.input.map(c => c.data).join('') === 'echo terminal\\r'")
+                assert page.evaluate("terminalTestCalls.input.every(x => x.id === 'session-1')")
 
-            initial_resizes = page.evaluate("terminalTestCalls.resize.length")
-            page.set_viewport_size({"width": 1120, "height": 700})
-            page.wait_for_function(
-                "(count) => terminalTestCalls.resize.length > count",
-                arg=initial_resizes,
-            )
+                initial_resizes = page.evaluate("terminalTestCalls.resize.length")
+                page.set_viewport_size({"width": 1120, "height": 700})
+                page.wait_for_function(
+                    "(count) => terminalTestCalls.resize.length > count",
+                    arg=initial_resizes,
+                )
 
-            page.locator("#closeTerminal").click()
-            expect(page.locator("#terminalStatus")).to_contain_text("đã đóng")
-            expect(page.locator("#openTerminal")).to_be_enabled()
+                page.locator("#closeTerminal").click()
+                expect(page.locator("#terminalStatus")).to_contain_text("Terminal closed." if language == "en" else "Terminal đã đóng.")
+                expect(page.locator("#openTerminal")).to_be_enabled()
 
-            page.locator("#openTerminal").click()
-            expect(page.locator("#closeTerminal")).to_be_enabled()
-            page.evaluate("terminalTestEmit({id:'session-1',kind:'exit',exitCode:3})")
-            expect(page.locator("#closeTerminal")).to_be_enabled()
-            page.evaluate("terminalTestEmit({id:'session-2',kind:'exit',exitCode:7})")
-            expect(page.locator("#terminalStatus")).to_contain_text("mã 7")
-            expect(page.locator("#closeTerminal")).to_be_disabled()
-            assert not errors, errors
+                page.locator("#openTerminal").click()
+                expect(page.locator("#closeTerminal")).to_be_enabled()
+                page.evaluate("terminalTestEmit({id:'session-1',kind:'exit',exitCode:3})")
+                expect(page.locator("#closeTerminal")).to_be_enabled()
+                page.evaluate("terminalTestEmit({id:'session-2',kind:'exit',exitCode:7})")
+                expect(page.locator("#terminalStatus")).to_contain_text("exit code 7" if language == "en" else "mã 7")
+                expect(page.locator("#closeTerminal")).to_be_disabled()
+                assert not errors, errors
+                page.close()
 
             browser.close()
 
