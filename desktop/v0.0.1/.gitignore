@@ -15,3 +15,7 @@ frontend/terminal/vendor/
 frontend/terminal.js
 frontend/terminal-dialog.js
 frontend/runtime-markdown.js
+
+frontend/setup-elements.js
+frontend/provider-settings.js
+frontend/onboarding.js
