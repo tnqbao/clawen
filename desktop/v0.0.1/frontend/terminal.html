@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Clawen · Terminal</title>
+  <link rel="stylesheet" href="terminal/vendor/xterm.css">
+  <link rel="stylesheet" href="terminal/view.css">
+</head>
+<body>
+  <header class="toolbar" aria-label="Terminal cục bộ">
+    <strong>Terminal</strong>
+    <button id="chooseWorkspace" type="button">Chọn workspace</button>
+    <span id="workspacePath" class="workspace-path">Chưa chọn thư mục</span>
+    <button id="openTerminal" type="button" disabled>Mở terminal</button>
+    <button id="closeTerminal" type="button" disabled>Đóng terminal</button>
+  </header>
+  <main id="terminalContainer" aria-label="Terminal tương tác"></main>
+  <footer id="terminalStatus" role="status">Terminal chỉ chạy lệnh khi bạn nhập trực tiếp.</footer>
+  <script src="terminal/vendor/xterm.js"></script>
+  <script src="terminal/vendor/addon-fit.js"></script>
+  <script type="module" src="terminal.js"></script>
+</body>
+</html>

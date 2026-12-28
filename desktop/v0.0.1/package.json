@@ -1,1 +1,15 @@
-{"name":"clawen-desktop","version":"0.0.1","private":true,"scripts":{"build":"tsc -p tsconfig.json"},"devDependencies":{"typescript":"https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz"}}
+{
+  "name": "clawen-desktop",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json --moduleResolution bundler && node scripts/bundle-terminal.mjs"
+  },
+  "devDependencies": {
+    "typescript": "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0"
+  }
+}
