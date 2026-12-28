@@ -6,6 +6,13 @@ set -euo pipefail
 [[ "$*" == *"--json"* ]] || exit 92
 session=550e8400-e29b-41d4-a716-446655440000
 prompt="$(/bin/cat)"
+# The real roster wraps user-authored purpose/persona as explicit prompt
+# context. Recognize only this fixture's exact configured agent header.
+context=$'User-authored agent configuration:\n\nPurpose: Planner\n\nUser request:\n'
+if [[ "$prompt" == "$context"* ]]; then
+    prompt="${prompt#"$context"}"
+    printf '%s\n' 'Planner purpose forwarded' >> fixture-context.log
+fi
 if [[ "$*" == *"exec resume"* ]]; then
     mode=resume
     [[ "$*" == *"$session"* ]] || exit 93
