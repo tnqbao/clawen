@@ -66,6 +66,10 @@
         assert(window.wails.flags.enableResize === true, 'Wails native edge resizing disabled');
         assert(getComputedStyle(chrome).getPropertyValue('--wails-draggable').trim() === 'drag', 'native grip is not draggable');
         assert(getComputedStyle(qs('#windowClose')).getPropertyValue('--wails-draggable').trim() === 'no-drag', 'close is draggable');
+        const close = qs('#windowClose');
+        const closeBox = close.getBoundingClientRect();
+        assert(closeBox.right <= innerWidth - 4 && close.contains(document.elementFromPoint(closeBox.x + closeBox.width / 2, closeBox.y + closeBox.height / 2)),
+            'native close button clipped: ' + JSON.stringify({right: closeBox.right, viewport: innerWidth}));
         assert(typeof await window.runtime.WindowIsMaximised() === 'boolean', 'native window state unavailable');
         assert(qs('#nativeWindowChrome').parentElement.matches('.pane-tabbar, .panel-header, .native-window-fallback'),
             'window controls mounted outside existing chrome');
