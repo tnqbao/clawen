@@ -65,62 +65,87 @@ def open_dialog(page, name):
     return page.locator(".roster-dialog[open]")
 
 
-def test_dialog(page):
+def test_dialog(page, language):
+    def label(english, vietnamese):
+        return vietnamese if language == "vi" else english
+
+    if language == "vi":
+        page.evaluate("localStorage.setItem('clawen.ui.language.v1','vi')")
+
     page.evaluate(FIXTURE)
     dialog = open_dialog(page, "clawen:manage-agents")
-    expect(dialog.get_by_text("Chưa có AI agent.", exact=False)).to_be_visible()
-    dialog.get_by_role("button", name="Tạo AI agent", exact=True).click()
-    dialog.get_by_label("Tên AI agent").fill("Actual <bot>")
-    dialog.get_by_role("button", name="orange", exact=True).click()
-    dialog.get_by_label("Mục đích").fill("Code review")
-    dialog.get_by_label("Persona / phong cách làm việc").fill("Concise")
+    expect(dialog.get_by_text(label("No AI agents yet.", "Chưa có AI agent."), exact=False)).to_be_visible()
+    dialog.get_by_role("button", name=label("Create AI agent", "Tạo AI agent"), exact=True).click()
+    dialog.get_by_label(label("AI agent name", "Tên AI agent")).fill("Actual <bot>")
+    dialog.get_by_role("button", name=label("Orange cat", "Mèo cam"), exact=True).click()
+    dialog.get_by_label(label("Purpose", "Mục đích")).fill("Code review")
+    dialog.get_by_label(label("Persona / working style", "Persona / phong cách làm việc")).fill("Concise")
     dialog.get_by_label("Provider", exact=True).select_option("codex")
-    dialog.get_by_role("button", name="Lưu", exact=True).click()
+    dialog.get_by_role("button", name=label("Save", "Lưu"), exact=True).click()
     expect(dialog.get_by_text("Actual <bot>", exact=True)).to_be_visible()
     assert page.evaluate("rosterFixture.agents[0].avatar") == "orange"
     assert page.evaluate("rosterFixture.agents[0].permissionMode") == "read-only"
 
-    dialog.get_by_role("button", name="Sửa", exact=True).click()
-    dialog.get_by_label("Tên AI agent").fill("Renamed bot")
-    dialog.get_by_role("button", name="Lưu", exact=True).click()
+    dialog.get_by_role("button", name=label("Edit", "Sửa"), exact=True).click()
+    dialog.get_by_label(label("AI agent name", "Tên AI agent")).fill("Renamed bot")
+    dialog.get_by_role("button", name=label("Save", "Lưu"), exact=True).click()
     expect(dialog.get_by_text("Renamed bot", exact=True)).to_be_visible()
-    dialog.get_by_role("button", name="Mở hội thoại", exact=True).click()
+    dialog.get_by_role("button", name=label("Open conversation", "Mở hội thoại"), exact=True).click()
     expect(dialog).to_have_count(0)
     assert page.evaluate("rosterFixture['clawen:agent-open'].id") == "real-agent"
 
     dialog = open_dialog(page, "clawen:manage-projects")
-    dialog.get_by_role("button", name="Tạo dự án", exact=True).click()
-    dialog.get_by_label("Tên dự án").fill("Local project")
+    dialog.get_by_role("button", name=label("Create project", "Tạo dự án"), exact=True).click()
+    dialog.get_by_label(label("Project name", "Tên dự án")).fill("Local project")
     path = dialog.locator('input[readonly]')
     expect(path).to_have_value("")
-    dialog.get_by_role("button", name="Chọn thư mục…").click()
+    dialog.get_by_role("button", name=label("Save", "Lưu"), exact=True).click()
+    expect(dialog.get_by_role("alert")).to_have_text(label("Choose a project folder.", "Hãy chọn thư mục project."))
+    dialog.get_by_role("button", name=label("Choose folder…", "Chọn thư mục…")).click()
     expect(path).to_have_value("/fixture/folder-1")
-    dialog.get_by_role("button", name="Lưu", exact=True).click()
+    dialog.get_by_role("button", name=label("Save", "Lưu"), exact=True).click()
     expect(dialog.get_by_text("Local project", exact=True)).to_be_visible()
     expect(dialog.get_by_text("Root", exact=True)).to_be_visible()
-    dialog.get_by_role("button", name="Đóng", exact=True).click()
+    dialog.get_by_role("button", name=label("Close", "Đóng"), exact=True).click()
 
     dialog = open_dialog(page, "clawen:choose-workspace")
-    dialog.get_by_role("button", name="Mở", exact=True).click()
+    dialog.get_by_role("button", name=label("Open", "Mở"), exact=True).click()
     expect(dialog).to_have_count(0)
     assert page.evaluate("rosterFixture['clawen:workspace-open'].id") == "root-folder"
 
     dialog = open_dialog(page, "clawen:choose-workspace")
-    dialog.get_by_role("button", name="Thêm thư mục", exact=True).click()
-    dialog.get_by_label("Tên workspace").fill("Independent")
-    dialog.get_by_role("button", name="Chọn thư mục…").click()
+    dialog.get_by_role("button", name=label("Add folder", "Thêm thư mục"), exact=True).click()
+    dialog.get_by_label(label("Workspace name", "Tên workspace")).fill("Independent")
+    dialog.get_by_role("button", name=label("Choose folder…", "Chọn thư mục…")).click()
     expect(dialog.locator("input[readonly]")).to_have_value("/fixture/folder-2")
-    dialog.get_by_role("button", name="Lưu", exact=True).click()
+    dialog.get_by_role("button", name=label("Save", "Lưu"), exact=True).click()
     expect(dialog).to_have_count(0)
     selected = page.evaluate("rosterFixture['clawen:workspace-open']")
     assert selected == {"id": "standalone-folder", "path": "/fixture/folder-2", "projectId": ""}
 
     dialog = open_dialog(page, "clawen:manage-agents")
-    dialog.get_by_role("button", name="Xóa", exact=True).click()
-    expect(dialog.get_by_text("Tệp trên máy", exact=False)).to_be_visible()
-    dialog.get_by_role("button", name="Xác nhận xóa").click()
-    expect(dialog.get_by_text("Chưa có AI agent.", exact=False)).to_be_visible()
+    dialog.get_by_role("button", name=label("Delete", "Xóa"), exact=True).click()
+    expect(dialog.get_by_text(label("Local files", "Tệp trên máy"), exact=False)).to_be_visible()
+    dialog.get_by_role("button", name=label("Confirm deletion", "Xác nhận xóa")).click()
+    expect(dialog.get_by_text(label("No AI agents yet.", "Chưa có AI agent."), exact=False)).to_be_visible()
     assert page.evaluate("rosterFixture.changed") == 5
+
+    # Onboarding uses the same chosen locale, independent of provider settings.
+    page.evaluate("""async () => {
+        const {installOnboarding} = await import('/onboarding.js');
+        installOnboarding({connected: true, open() {}}, []);
+        dispatchEvent(new Event('clawen:runtime-starting'));
+    }""")
+    expect(page.locator(".setup-loading")).to_contain_text(label("Loading workspace…", "Đang tải workspace…"))
+    page.evaluate("""dispatchEvent(new CustomEvent('clawen:runtime-ready', {
+        detail: {ready: true, hasSessions: false}
+    }))""")
+    welcome = page.locator("#onboardingDialog")
+    expect(welcome.get_by_role("heading")).to_have_text(label("Welcome to Clawen", "Chào mừng đến Clawen"))
+    expect(welcome.locator("#onboardingConfigure")).to_have_text(label("Set up providers", "Thiết lập provider"))
+    welcome.get_by_role("button", name=label("Skip", "Bỏ qua")).click()
+    expect(welcome).to_have_count(0)
+    assert page.evaluate("localStorage.getItem('clawen.setup.completed.v1')") == "true"
 
 
 def main():
@@ -131,16 +156,18 @@ def main():
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
-            page = browser.new_page()
-            page.set_default_timeout(6000)
-            page.on("pageerror", lambda error: print("PAGE ERROR:", error, flush=True))
-            page.goto(f"http://127.0.0.1:{server.server_port}/__roster_test__")
-            test_dialog(page)
+            for language in ("en", "vi"):
+                page = browser.new_page()
+                page.set_default_timeout(6000)
+                page.on("pageerror", lambda error: print("PAGE ERROR:", error, flush=True))
+                page.goto(f"http://127.0.0.1:{server.server_port}/__roster_test__")
+                test_dialog(page, language)
+                page.close()
             browser.close()
     finally:
         server.shutdown()
         server.server_close()
-    print("ROSTER DIALOG PASS")
+    print("ROSTER DIALOG AND ONBOARDING EN/VI PASS")
 
 
 if __name__ == "__main__":
