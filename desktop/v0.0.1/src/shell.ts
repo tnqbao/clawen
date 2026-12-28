@@ -1,3 +1,4 @@
+import { handleComposerKey } from './composer-keyboard.js';
 import { runtimeBinding, type AgentID, type AgentIdentity } from './runtime-client.js';
 import { RuntimeChat } from './runtime-chat.js';
 import { installProviderSettings } from './provider-settings.js';
@@ -395,13 +396,7 @@ function sendPrompt() {
 }
 
 $('sendButton').addEventListener('click', sendPrompt);
-$('draft').addEventListener('keydown',e=>{
-    const key=e as KeyboardEvent;
-    if(key.key!=='Enter'||(!key.ctrlKey&&!key.metaKey))return;
-
-    key.preventDefault();
-    sendPrompt();
-});
+$('draft').addEventListener('keydown', event => handleComposerKey(event as KeyboardEvent, sendPrompt));
 $('attachButton').addEventListener('click',()=>toast('Tệp đính kèm sẽ có ở phiên bản sau.'));
 $('modelButton').addEventListener('click',openSettings);
 $('modelSelect').addEventListener('click',openSettings);

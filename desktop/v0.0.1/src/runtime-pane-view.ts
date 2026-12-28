@@ -95,9 +95,9 @@ export function createPaneView(pane: ChatPane): PaneView {
                         <button type="button" data-action="pick-workspace" data-part="workspace-button" class="pane-workspace-button"><svg viewBox="0 0 20 20"><path d="M2.5 5h6l2 2h7v9h-15z"/></svg><span data-part="workspace-label">Chọn thư mục</span></button>
                     </div>
                     <div class="pane-send-actions">
-                        <span class="pane-keyboard-hint">Ctrl+Enter</span>
+                        <span class="pane-keyboard-hint" title="Enter gửi, Shift/Ctrl+Enter xuống dòng">Enter ↵</span>
                         <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" hidden>Dừng</button>
-                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="Gửi yêu cầu" title="Gửi yêu cầu"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button>
+                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="Gửi yêu cầu" title="Gửi yêu cầu (Enter)"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button>
                     </div>
                 </div>
             </div>

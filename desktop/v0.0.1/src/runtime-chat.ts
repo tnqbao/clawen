@@ -1,3 +1,4 @@
+import { handleComposerKey } from './composer-keyboard.js';
 import {
     errorText, isTerminal, providerAvailable, subscribeToRuns,
     type AgentID, type AgentIdentity, type ChatMessage, type ChatSession,
@@ -180,12 +181,12 @@ export class RuntimeChat {
         });
 
         host.addEventListener('keydown', event => {
-            if ((event.target as HTMLElement).dataset.part !== 'draft'
-                || event.key !== 'Enter' || (!event.ctrlKey && !event.metaKey)) return;
+            if ((event.target as HTMLElement).dataset.part !== 'draft') return;
 
-            event.preventDefault();
-            const pane = this.paneFromEvent(event);
-            if (pane) void this.send(pane);
+            handleComposerKey(event, () => {
+                const pane = this.paneFromEvent(event);
+                if (pane) void this.send(pane);
+            });
         });
 
         host.addEventListener('click', event => {

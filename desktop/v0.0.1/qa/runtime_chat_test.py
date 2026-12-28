@@ -218,6 +218,21 @@ def run():
             wait_pane(page,0,'Historical answer')
             assert page.locator('#panel-office').is_hidden()
 
+            # Keyboard sends only on plain Enter; modifiers and IME keep the draft.
+            composer = draft(page,0)
+            composer.fill('keyboard')
+            composer.press('End')
+            composer.press('Shift+Enter')
+            composer.press('Control+Enter')
+            assert composer.input_value() == 'keyboard\n\n', repr(composer.input_value())
+            composer.evaluate("(el) => el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',isComposing:true,bubbles:true,cancelable:true}))")
+            assert page.evaluate('window.__testCounters.sends') == 0
+            page.wait_for_function("!document.querySelector('[data-action=send]').disabled", timeout=30000)
+            composer.press('Enter')
+            page.wait_for_function('window.__testCounters.sends === 1')
+            wait_pane(page,0,'keyboard')
+            wait_pane_status(page,0,'Hoàn thành')
+
             # Open an independent real conversation alongside the first.
             pane(page,0).locator('[data-action=split-horizontal]').click()
             page.locator('[data-agent-toggle=orange]').click()
