@@ -1,3 +1,4 @@
+import { mountLayoutSettings, type LayoutSettingsController } from './layout-settings.js';
 import { mountRosterSettings } from './roster-dialog.js';
 import { providerMark } from './provider-mark.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
@@ -99,7 +100,7 @@ export class ProviderSettings {
     private message = '';
     private error = false;
 
-    constructor() {
+    constructor(private readonly layoutSettings?: LayoutSettingsController) {
         this.page.id = 'providerSettingsPage';
         this.page.hidden = true;
         this.page.setAttribute('aria-labelledby', 'providerSettingsTitle');
@@ -352,10 +353,8 @@ export class ProviderSettings {
             theme.append(choice);
         }
 
-        const reset = button('Đặt lại');
-        reset.addEventListener('click', () => document.getElementById('resetLayout')?.click());
         this.settingGroup('Chủ đề', this.row('Giao diện ứng dụng', 'Áp dụng cho chat, workspace và văn phòng.', theme));
-        this.settingGroup('Bố cục', this.row('Bố cục mặc định', 'Khôi phục vị trí các panel, không xóa hội thoại.', reset));
+        if (this.layoutSettings) mountLayoutSettings(this.body, this.layoutSettings);
     }
 
     private renderAbout(): void {
@@ -641,7 +640,7 @@ export class ProviderSettings {
 
 let settings: ProviderSettings | undefined;
 
-export function installProviderSettings(): ProviderSettings {
-    settings ??= new ProviderSettings();
+export function installProviderSettings(layoutSettings?: LayoutSettingsController): ProviderSettings {
+    settings ??= new ProviderSettings(layoutSettings);
     return settings;
 }

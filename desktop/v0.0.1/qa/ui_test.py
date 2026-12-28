@@ -35,14 +35,23 @@ with sync_playwright() as pw:
     page.locator('[data-agent=black]').click();assert page.locator('#draft').input_value()=='Unsent planner draft'
     page.evaluate("document.querySelector('#officeFrame').contentWindow.clawenDemo.setZoom(2,480,143)")
     frames_before=stat()['frames']
-    page.locator('#layoutButton').click();page.locator('[data-move=office][data-delta=\"1\"]').click()
+    def appearance():
+        page.locator('#settingsButton').click()
+        page.locator('[data-section=appearance]').click()
+        page.locator('[data-layout-settings]').wait_for(state='visible')
+    def back():
+        page.locator('#settingsBack').click()
+    appearance();page.locator('[data-move=office][data-delta="1"]').click();back()
     assert layout()['chat']['x']<layout()['office']['x']
-    page.locator('[data-show=office]').uncheck(); assert layout()['office']['hidden']
-    page.locator('[data-show=office]').check(); assert not layout()['office']['hidden']
+    appearance();page.locator('[data-show=office]').uncheck();back()
+    assert layout()['office']['hidden']
+    appearance();page.locator('[data-show=office]').check();back()
+    assert not layout()['office']['hidden']
     page.wait_for_timeout(250)
     assert stat()['zoom']==2 and stat()['frames']>=frames_before
     assert page.locator('#draft').input_value()=='Unsent planner draft'
-    page.locator('#resetLayout').click();page.locator('#layoutButton').click();assert layout()['office']['x']<layout()['chat']['x']
+    appearance();page.locator('#resetLayout').click();back()
+    assert layout()['office']['x']<layout()['chat']['x']
     page.evaluate("document.querySelector('#officeFrame').contentWindow.clawenDemo.setZoom(1)")
     # Re-enable default and open settings (no credentials).
     page.locator('#modelButton').click();assert 'Chưa kết nối desktop' in page.locator('#providerSettingsPage').inner_text();page.keyboard.press('Escape')
