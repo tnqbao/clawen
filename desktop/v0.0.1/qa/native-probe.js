@@ -62,6 +62,15 @@
             await click('#onboardingSkip');
         }
 
+        const chrome = await until(() => qs('#nativeWindowChrome .window-drag-grip'), 'native window chrome');
+        assert(window.wails.flags.enableResize === true, 'Wails native edge resizing disabled');
+        assert(getComputedStyle(chrome).getPropertyValue('--wails-draggable').trim() === 'drag', 'native grip is not draggable');
+        assert(getComputedStyle(qs('#windowClose')).getPropertyValue('--wails-draggable').trim() === 'no-drag', 'close is draggable');
+        assert(typeof await window.runtime.WindowIsMaximised() === 'boolean', 'native window state unavailable');
+        assert(qs('#nativeWindowChrome').parentElement.matches('.pane-tabbar, .panel-header, .native-window-fallback'),
+            'window controls mounted outside existing chrome');
+        report('native frameless controls and drag/resize bridge verified');
+
         if (fixture.phase === 'restart') return restart();
 
         let agent;
