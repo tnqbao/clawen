@@ -1,0 +1,43 @@
+#!/bin/bash
+# Local-only CLI protocol fixture. No network or external provider calls.
+set -euo pipefail
+[[ -f .clawen-native-qa ]] || exit 90
+[[ "$PWD" == /tmp/clawen-nativeqa-*/workspace ]] || exit 91
+[[ "$*" == *"--json"* ]] || exit 92
+session=550e8400-e29b-41d4-a716-446655440000
+prompt="$(/bin/cat)"
+if [[ "$*" == *"exec resume"* ]]; then
+    mode=resume
+    [[ "$*" == *"$session"* ]] || exit 93
+else
+    mode=new
+fi
+printf '%s %s\n' "$mode" "$prompt" >> fixture-events.log
+printf '%s\n' '{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}'
+case "$prompt" in
+    fixture-success)
+        printf '%s\n' '{"type":"item.started","item":{"id":"QA_SENTINEL_RAW_ID","type":"command_execution","status":"in_progress","command":"QA_SENTINEL_RAW_COMMAND"}}'
+        printf '%s\n' '{"type":"item.completed","item":{"id":"QA_SENTINEL_RAW_ID","type":"command_execution","status":"completed","exit_code":0,"aggregated_output":"QA_SENTINEL_RAW_OUTPUT"}}'
+        printf '%s\n' '{"type":"item.updated","item":{"id":"ok","type":"agent_message","text":"fixture-stream"}}'
+        /bin/sleep 0.7
+        printf '%s\n' '{"type":"item.completed","item":{"id":"ok","type":"agent_message","text":"fixture-stream-complete"}}'
+        ;;
+    fixture-stop)
+        printf '%s\n' '{"type":"item.updated","item":{"id":"stop","type":"agent_message","text":"fixture-stop-partial"}}'
+        /bin/sleep 60
+        ;;
+    fixture-retry)
+        if [[ ! -f .retry-seen ]]; then
+            : > .retry-seen
+            printf '%s\n' '{"type":"turn.failed"}'
+            exit 7
+        fi
+        printf '%s\n' '{"type":"item.completed","item":{"id":"retry","type":"agent_message","text":"fixture-retry-complete"}}'
+        ;;
+    fixture-resume)
+        [[ "$mode" == resume ]] || exit 94
+        printf '%s\n' '{"type":"item.completed","item":{"id":"resume","type":"agent_message","text":"fixture-resume-complete"}}'
+        ;;
+    *) exit 95 ;;
+esac
+printf '%s\n' '{"type":"turn.completed"}'

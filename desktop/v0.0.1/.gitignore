@@ -24,3 +24,11 @@ frontend/runtime-roster.js
 frontend/provider-mark.js
 
 frontend/runtime-tools.js
+# Native QA fixture source (all generated evidence remains outside the repo).
+!qa/native-probe.js
+!qa/native-smoke.sh
+!qa/native-picker.py
+!qa/fixture-codex.sh
+!qa/fixture-claude.sh
+!qa/check-windows.sh
+!qa/NATIVE_QA.md

@@ -42,7 +42,7 @@ func main() {
 	}
 	preview := &Preview{}
 	runtime := &Runtime{}
-	if err = wails.Run(&options.App{
+	app := &options.App{
 		Title: "Clawen",
 		Width: 1440, Height: 850, MinWidth: 940, MinHeight: 640,
 		BackgroundColour: options.NewRGB(248, 249, 250),
@@ -56,7 +56,9 @@ func main() {
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) { runtime.restoreWindow() },
 		},
 		Linux: &linux.Options{ProgramName: "clawen", Icon: appIcon, WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
-	}); err != nil {
+	}
+	configureNativeQA(app, runtime)
+	if err = wails.Run(app); err != nil {
 		log.Fatal(fmt.Errorf("launch Clawen: %w", err))
 	}
 }
