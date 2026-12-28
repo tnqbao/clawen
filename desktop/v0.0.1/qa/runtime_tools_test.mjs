@@ -49,9 +49,14 @@ assert.deepEqual(toolActionDisplay('secret/raw/command', 'command'), { label: 'R
 assert.deepEqual(officeToolDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
 assert.equal(localizeActivityLabel('Đọc tệp'), 'Read file');
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => 'vi' }, configurable: true });
-assert.deepEqual(toolActionDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
-assert.deepEqual(officeToolDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
-assert.equal(localizeActivityLabel('Đọc tệp'), 'Đọc tệp');
+// Import a fresh document-equivalent locale instance, just as the app reloads
+// after changing language, rather than changing cached labels in place.
+const viLocaleURL = 'data:text/javascript;base64,' + Buffer.concat([i18nSource, Buffer.from('\n// Vietnamese locale fixture')]).toString('base64');
+const viDisplayURL = 'data:text/javascript;base64,' + Buffer.from(displaySource.replace(i18nURL, viLocaleURL)).toString('base64');
+const viDisplay = await import(viDisplayURL);
+assert.deepEqual(viDisplay.toolActionDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
+assert.deepEqual(viDisplay.officeToolDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
+assert.equal(viDisplay.localizeActivityLabel('Đọc tệp'), 'Đọc tệp');
 delete globalThis.localStorage;
 const started = Date.now();
 index.accept({ ...event('D', 'turn-3', 'tool-1', 'command', 'running'), toolAction:'read-file', startedAt:started });
