@@ -94,7 +94,13 @@ const liveChat = binding ? new RuntimeChat(binding, liveAgents, {
 
 function notifyNative(part:'workspace'|'office'){const w=window as typeof window&{go?:{main?:{Preview?:{Ready:(p:string)=>Promise<unknown>}}}};w.go?.main?.Preview?.Ready(part)?.catch(()=>undefined)}
 function saveLayout(){try{localStorage.setItem(layoutKey,JSON.stringify(layout))}catch{}}
-function fitOffice(){const box=$('officeFramebox');if(box.clientWidth<1||box.clientHeight<1)return;const scale=Math.min(box.clientWidth/1100,box.clientHeight/950);frame.style.width=Math.floor(scale*1100)+'px';frame.style.height=Math.floor(scale*950)+'px'}
+function fitOffice(): void {
+    const box = $('officeFramebox');
+    if (box.clientWidth < 1 || box.clientHeight < 1) return;
+
+    frame.style.width = box.clientWidth + 'px';
+    frame.style.height = box.clientHeight + 'px';
+}
 new ResizeObserver(fitOffice).observe($('officeFramebox'));
 function applyLayout(persist=true){
  const v=layout.order.filter(k=>layout.visible[k]);for(const k of all){const p=panels[k];p.hidden=!layout.visible[k];p.style.order=String(v.indexOf(k)*2);p.style.flex=binding ? (k==='chat'||v.length===1?'1 1 0':v.includes('chat')?'0 1 '+layout.weights[k]+'px':layout.weights[k]+' 1 0') : layout.weights[k]+' 1 0';p.classList.toggle('solo',v.length===1)}
