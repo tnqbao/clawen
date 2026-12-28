@@ -1,3 +1,4 @@
+import { providerMark } from './provider-mark.js';
 import { providerAvailable, type AgentIdentity, type ChatSession, type Provider } from './runtime-client.js';
 import { MAX_PANES, type ChatPane, type ChatTab } from './runtime-workspace.js';
 import { actionButton, avatar, create, projectName, statusDot, statusLabel } from './runtime-chat-view.js';
@@ -90,7 +91,7 @@ export function createPaneView(pane: ChatPane): PaneView {
                     </div>
                     <div class="pane-send-actions">
                         <span class="pane-keyboard-hint">Ctrl+Enter</span>
-                        <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" hidden>Hủy</button>
+                        <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" hidden>Dừng</button>
                         <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="Gửi yêu cầu" title="Gửi yêu cầu"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button>
                     </div>
                 </div>
@@ -180,7 +181,9 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
 
     const context = create('span', 'pane-footer-agent');
     context.append(avatar(agent), create('span', '', agent.name));
-    const providerLabel = create('span', '', provider?.name || (tab.provider || 'Chưa chọn CLI'));
+    const providerLabel = create('span', 'pane-footer-provider');
+    if (provider) providerLabel.append(providerMark(provider.id));
+    providerLabel.append(create('span', '', (provider?.name || tab.provider || 'Chưa chọn CLI') + (provider ? ' · CLI mặc định' : '')));
     const folder = create('span', 'pane-footer-path', tab.workingDir || 'Chưa chọn thư mục');
     folder.title = tab.workingDir;
     view.footer.replaceChildren(context, providerLabel, folder, create('span', 'pane-permission', 'Chỉ đọc'));
@@ -194,10 +197,13 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
         return button;
     }));
 
-    view.providerChoice.textContent = provider?.name || 'Chọn CLI';
+    view.providerChoice.replaceChildren();
+    if (provider) view.providerChoice.append(providerMark(provider.id));
+    view.providerChoice.append(create('span', '', provider?.name || 'Chọn CLI'));
     const items = providers.map(item => {
-        const detail = item.enabled === false ? 'Đã tắt trong Cài đặt' : item.installed ? 'Đã cài' : 'Chưa cài';
+        const detail = item.enabled === false ? 'Đã tắt trong Cài đặt' : item.installed ? 'Đã phát hiện CLI' : 'Chưa phát hiện CLI';
         const button = option('pick-provider', item.id, item.name, detail, item.id === tab.provider);
+        button.prepend(providerMark(item.id));
         button.disabled = !providerAvailable(item);
         return button;
     });

@@ -1,3 +1,4 @@
+import { providerMark } from './provider-mark.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import { runtimeBinding, errorText, type ProviderConfiguration, type ProviderSetting, type RuntimeBinding } from './runtime-client.js';
 
@@ -5,7 +6,7 @@ type ProviderSettingsBinding = Required<Pick<RuntimeBinding,
     'ListProviderSettings' | 'ConfigureProvider' | 'PickProviderExecutable'>>;
 
 type SettingsSection = 'providers' | 'about';
-type Operation = 'refresh' | 'pick' | 'save';
+type Operation = 'refresh' | 'pick' | 'save' | 'auth';
 
 const OPEN_SETTINGS = 'clawen:open-settings';
 const PROVIDERS_CHANGED = 'clawen:providers-changed';
@@ -23,13 +24,23 @@ function binding(): ProviderSettingsBinding | undefined {
 function stateLabel(provider: ProviderSetting): string {
     if (!provider.enabled) return provider.installed ? 'Đã tắt · CLI khả dụng' : 'Đã tắt · Thiếu CLI';
 
-    return provider.installed ? 'Sẵn sàng' : 'Chưa tìm thấy CLI';
+    return provider.installed ? 'Đã phát hiện CLI' : 'Chưa tìm thấy CLI';
 }
 
 function statusBadge(provider: ProviderSetting): HTMLElement {
     const badge = node('span', 'setup-badge', stateLabel(provider));
     badge.dataset.state = !provider.enabled ? 'disabled' : provider.installed ? 'ready' : 'missing';
     return badge;
+}
+
+function authenticationLabel(provider: ProviderSetting): string {
+    if (!provider.enabled || !provider.installed) return 'Chưa kiểm tra đăng nhập';
+
+    switch (provider.authStatus) {
+        case 'authenticated': return 'CLI báo đã đăng nhập';
+        case 'unauthenticated': return 'CLI báo chưa đăng nhập';
+        default: return 'Chưa kiểm tra đăng nhập';
+    }
 }
 
 function publishProvidersChanged(): void {
@@ -227,7 +238,7 @@ export class ProviderSettings {
         const available = this.providers.filter(item => item.enabled && item.installed).length;
         const toolbar = node('div', 'provider-list-toolbar');
         const count = node('span', 'setup-muted', this.connected
-            ? `${available} provider sẵn sàng · ${this.providers.length} được hỗ trợ`
+            ? `${available} CLI được phát hiện · ${this.providers.length} được hỗ trợ`
             : 'Runtime chưa khả dụng');
         const actions = node('div', 'provider-toolbar-actions');
         const refresh = button('Làm mới');
@@ -278,15 +289,14 @@ export class ProviderSettings {
 
         this.body.append(
             list,
-            node('p', 'provider-local-explanation', 'Clawen sử dụng CLI và xác thực hiện có. Trạng thái sẵn sàng chỉ xác nhận executable khả dụng, không xác nhận đăng nhập.'),
+            node('p', 'provider-local-explanation', 'Clawen sử dụng CLI và xác thực hiện có. Phát hiện executable không xác nhận đăng nhập hoặc quyền sử dụng API. Chỉ kiểm tra xác thực khi bạn yêu cầu.'),
         );
     }
 
     private providerCard(provider: ProviderSetting): HTMLElement {
         const card = node('article', 'setup-card provider-card');
         card.dataset.provider = provider.id;
-        const mark = node('span', 'provider-mark', '>_');
-        mark.setAttribute('aria-hidden', 'true');
+        const mark = providerMark(provider.id);
         const info = node('div', 'provider-card-info');
         const heading = node('div', 'provider-card-heading');
         heading.append(node('h2', '', provider.name), statusBadge(provider));
@@ -294,12 +304,20 @@ export class ProviderSettings {
         const path = node('span', 'provider-card-path', provider.executablePath || 'Không tìm thấy executable');
         path.title = provider.executablePath;
         const source = node('small', 'setup-muted', provider.source === 'custom' ? 'Đường dẫn tùy chỉnh' : 'Tự động qua PATH');
-        info.append(heading, path, source);
+        const auth = node('small', 'provider-auth-label', authenticationLabel(provider));
+        auth.dataset.auth = provider.authStatus || 'not_checked';
+        info.append(heading, path, source, auth);
 
+        const controls = node('div', 'provider-card-actions');
+        const check = button('Kiểm tra đăng nhập');
+        check.dataset.authProvider = provider.id;
+        check.disabled = !!this.operation || !provider.enabled || !provider.installed || !runtimeBinding()?.CheckProviderAuthentication;
+        check.addEventListener('click', () => void this.checkAuthentication(provider.id));
         const configure = button(provider.enabled ? 'Cấu hình' : 'Thêm provider');
         configure.disabled = !!this.operation;
         configure.addEventListener('click', () => this.edit(provider, true));
-        card.append(mark, info, configure);
+        controls.append(check, configure);
+        card.append(mark, info, controls);
         return card;
     }
 
@@ -328,7 +346,7 @@ export class ProviderSettings {
         const editor = node('section', 'setup-card provider-editor');
         editor.dataset.provider = provider.id;
         const heading = node('div', 'provider-card-heading');
-        heading.append(node('h2', '', provider.name), statusBadge(provider));
+        heading.append(providerMark(provider.id), node('h2', '', provider.name), statusBadge(provider));
 
         const enableRow = node('label', 'provider-enable-row');
         const enableText = node('div');
@@ -396,6 +414,34 @@ export class ProviderSettings {
 
         editor.append(heading, enableRow, pathSection, footer);
         this.body.append(editor, node('p', 'provider-local-explanation', 'Không tự cài CLI, đăng nhập hoặc thay đổi khóa API. Trạng thái sẽ được cập nhật sau khi lưu.'));
+    }
+
+    private async checkAuthentication(id: string): Promise<void> {
+        const native = runtimeBinding();
+        if (!native?.CheckProviderAuthentication || this.operation) return;
+
+        const revision = ++this.revision;
+        this.operation = 'auth';
+        this.setNotice('Đang kiểm tra trạng thái đăng nhập do CLI báo cáo…');
+        this.render();
+
+        try {
+            const provider = await native.CheckProviderAuthentication(id);
+            if (revision !== this.revision) return;
+
+            this.providers = this.providers.map(item => item.id === id ? provider : item);
+            this.setNotice(authenticationLabel(provider));
+            publishProvidersChanged();
+        } catch (error) {
+            if (revision !== this.revision) return;
+
+            this.setNotice(errorText(error), true);
+        } finally {
+            if (revision === this.revision) {
+                this.operation = undefined;
+                this.render();
+            }
+        }
     }
 
     private async pickExecutable(draft: ProviderConfiguration): Promise<void> {

@@ -5,13 +5,17 @@ export interface AgentIdentity {
     id: AgentID;
     name: string;
     role: string;
+    avatar?: typeof AGENT_IDS[number];
 }
+
+export type ProviderAuthStatus = 'not_checked' | 'authenticated' | 'unauthenticated';
 
 export interface Provider {
     id: string;
     name: string;
     installed: boolean;
     enabled?: boolean;
+    authStatus?: ProviderAuthStatus;
 }
 
 export interface ProviderConfiguration {
@@ -24,6 +28,7 @@ export interface ProviderSetting extends ProviderConfiguration {
     name: string;
     installed: boolean;
     source: 'path' | 'custom';
+    authStatus?: ProviderAuthStatus;
 }
 
 export type RunStatus = 'idle' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
@@ -63,11 +68,31 @@ export interface Turn {
     assistant: ChatMessage;
 }
 
+export type ToolCategory = 'command' | 'file' | 'search' | 'web' | 'mcp' | 'tool';
+export type ToolStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+
+export interface ToolActivity {
+    id: string;
+    category: ToolCategory;
+    status: ToolStatus;
+}
+
+export interface ToolActivityRecord {
+    sessionId: string;
+    turnId: string;
+    toolId: string;
+    toolCategory: ToolCategory;
+    toolStatus: ToolStatus;
+}
+
 export interface RunEvent {
     agentId: AgentID;
     sessionId: string;
     turnId: string;
-    kind: 'delta' | 'status' | 'error';
+    kind: 'delta' | 'status' | 'error' | 'tool';
+    toolId?: string;
+    toolCategory?: ToolCategory;
+    toolStatus?: ToolStatus;
     delta?: string;
     status?: RunStatus;
     error?: string;
@@ -78,8 +103,10 @@ export interface RuntimeBinding {
     ListProviderSettings?(): Promise<ProviderSetting[]>;
     ConfigureProvider?(input: ProviderConfiguration): Promise<ProviderSetting>;
     PickProviderExecutable?(id: string): Promise<string>;
+    CheckProviderAuthentication?(id: string): Promise<ProviderSetting>;
     ListSessions(agentID: string): Promise<ChatSession[]>;
     ListMessages(sessionID: string): Promise<ChatMessage[]>;
+    ListToolActivity?(sessionID: string): Promise<ToolActivityRecord[]>;
     CreateSession(input: SessionInput): Promise<ChatSession>;
     PickWorkspace(): Promise<string>;
     Send(sessionID: string, prompt: string): Promise<Turn>;

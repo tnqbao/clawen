@@ -1,8 +1,8 @@
 /* Native setup surfaces share the shell's light/dark design tokens. */
 .setup-heading {
-    font-size: 23px;
+    font-size: 20px;
     letter-spacing: -.45px;
-    font-weight: 650;
+    font-weight: 600;
     line-height: 1.25;
     margin: 0;
 }
@@ -22,8 +22,8 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    min-height: 34px;
-    padding: 7px 12px;
+    min-height: 28px;
+    padding: 5px 10px;
     border: 1px solid var(--line);
     border-radius: 7px;
     font-size: 12.5px;
@@ -33,20 +33,20 @@
 }
 
 .setup-primary {
-    background: #374653;
-    border-color: #374653;
-    color: #fff;
+    background: var(--accent, #333);
+    border-color: var(--accent, #333);
+    color: var(--action-text, #fff);
 }
 
-.setup-primary:hover { background: #455868; }
+.setup-primary:hover { filter: brightness(.9); }
 
 .dark .setup-primary {
-    background: #d6e0e9;
-    border-color: #d6e0e9;
-    color: #222a32;
+    background: var(--accent, #ededed);
+    border-color: var(--accent, #ededed);
+    color: var(--action-text, #222);
 }
 
-.dark .setup-primary:hover { background: #eef3f8; }
+.dark .setup-primary:hover { filter: brightness(.9); }
 
 .setup-secondary {
     background: var(--white);
@@ -77,8 +77,8 @@
 .setup-card {
     background: var(--white);
     border: 1px solid var(--line);
-    border-radius: 9px;
-    padding: 18px;
+    border-radius: 8px;
+    padding: 14px;
 }
 
 .provider-settings {
@@ -92,14 +92,14 @@
 
 .provider-settings[open] {
     display: grid;
-    grid-template-columns: 190px minmax(0, 1fr);
+    grid-template-columns: 180px minmax(0, 1fr);
 }
 
 .provider-settings-rail {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    padding: 25px 12px 17px;
+    gap: 16px;
+    padding: 20px 10px 16px;
     background: var(--aside);
     border-right: 1px solid var(--line);
 }
@@ -107,7 +107,7 @@
 .provider-settings-brand {
     padding-inline: 10px;
     font-size: 16px;
-    font-weight: 650;
+    font-weight: 600;
 }
 
 .provider-settings-nav {
@@ -147,14 +147,14 @@
 }
 
 .provider-settings .provider-settings-header {
-    padding: 26px 25px 20px;
+    padding: 20px 24px 16px;
     border-bottom: none;
     align-items: flex-start;
     flex: none;
 }
 
 .provider-settings-body {
-    padding: 0 25px 25px;
+    padding: 0 24px 20px;
     overflow-y: auto;
     flex: 1;
     min-height: 0;
@@ -231,22 +231,26 @@
     font-weight: 400;
 }
 
-.provider-card-list { display: grid; gap: 11px; }
+.provider-card-list { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--white); }
 
 .provider-card {
     display: flex;
     align-items: center;
-    gap: 13px;
+    gap: 11px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    padding: 13px 16px;
+    min-height: 79px;
 }
 
 .provider-mark {
     display: grid;
     place-items: center;
     flex: none;
-    width: 42px;
-    height: 42px;
-    border-radius: 9px;
-    border: 1px solid var(--line);
+    width: 32px;
+    height: 32px;
+    border-radius: 7px;
     background: var(--card);
     color: var(--muted);
     font: 600 16px ui-monospace, Consolas, monospace;
@@ -255,7 +259,7 @@
 .provider-card-info {
     display: grid;
     flex: 1;
-    gap: 5px;
+    gap: 3px;
     min-width: 0;
 }
 
@@ -275,8 +279,8 @@
 
 .setup-badge {
     display: inline-flex;
-    font-size: 10.5px;
-    padding: 3px 7px;
+    font-size: 11px;
+    padding: 2px 6px;
     border-radius: 20px;
     border: 1px solid var(--line);
     color: var(--muted);
@@ -343,7 +347,7 @@
 }
 
 .provider-enable-row div { display: grid; gap: 7px; }
-.provider-enable-row input { width: 18px; height: 18px; accent-color: #387a61; }
+.provider-enable-row input { width: 18px; height: 18px; accent-color: var(--accent, #333); }
 .provider-enable-row small { line-height: 1.5; }
 
 .provider-path-section {
@@ -382,4 +386,20 @@
     .provider-card { gap: 9px; padding: 12px; }
     .provider-mark { display: none; }
     .provider-card .setup-secondary { padding-inline: 8px; }
+}
+
+.provider-card:last-child { border-bottom: 0; }
+.provider-card-actions { display: flex; flex-shrink: 0; align-items: center; gap: 6px; }
+.provider-card-actions button { min-height: 28px; font-size: 11px; }
+.provider-mark .provider-icon { width: 20px; height: 20px; object-fit: contain; background: transparent; }
+.dark .provider-mark .codex-icon { filter: invert(1); }
+.provider-auth-label { color: var(--muted); font-size: 11px; }
+.provider-auth-label[data-auth="authenticated"] { color: var(--status); }
+.pane-footer-provider { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.pane-footer-provider .provider-mark, .pane-menu .provider-mark, .pane-option .provider-mark {
+    width: 16px; height: 16px; background: transparent;
+}
+.pane-footer-provider .provider-icon, .pane-menu .provider-icon, .pane-option .provider-icon { width: 14px; height: 14px; }
+@media (max-width: 740px) {
+    .provider-card-actions { flex-direction: column; align-items: stretch; }
 }

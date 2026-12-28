@@ -1,4 +1,4 @@
-import type { AgentIdentity, ChatMessage, ChatSession, Provider, RunStatus } from './runtime-client.js';
+import { AGENT_IDS, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolCategory, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
@@ -53,7 +53,9 @@ export function create<K extends keyof HTMLElementTagNameMap>(
 
 export function avatar(agent: AgentIdentity, className = ''): HTMLImageElement {
     const image = create('img', className);
-    image.src = 'avatars/' + agent.id + '.png';
+    const skin = agent.avatar || agent.id;
+    if (AGENT_IDS.some(id => id === skin)) image.src = 'avatars/' + skin + '.png';
+    else image.hidden = true;
     image.alt = '';
     return image;
 }
@@ -149,7 +151,37 @@ export function renderSidebar(
     element('conversationLabel').textContent = 'Dự án';
 }
 
-function renderMessage(message: ChatMessage, agent: AgentIdentity): HTMLElement {
+const toolLabels: Record<ToolCategory, string> = {
+    command: 'Lệnh', file: 'Tệp', search: 'Tìm kiếm', web: 'Web', mcp: 'MCP', tool: 'Công cụ',
+};
+
+const toolStatusLabels: Record<ToolStatus, string> = {
+    running: 'Đang chạy', completed: 'Hoàn thành', failed: 'Có lỗi', cancelled: 'Đã dừng',
+};
+
+function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean): HTMLElement {
+    const details = create('details', 'runtime-tools');
+    details.dataset.toolTurn = turnId;
+    details.open = open;
+    const running = tools.filter(tool => tool.status === 'running').length;
+    const summary = create('summary', 'runtime-tool-summary');
+    summary.append(create('span', '', 'Hoạt động công cụ'), create('span', 'runtime-tool-count', String(tools.length)),
+        create('span', 'runtime-tool-state', running ? running + ' đang chạy' : ''));
+    const rows = create('ul', 'runtime-tool-rows');
+
+    for (const tool of tools) {
+        const row = create('li', 'runtime-tool-row');
+        row.dataset.toolStatus = tool.status;
+        row.append(statusDot(tool.status), create('span', '', toolLabels[tool.category]),
+            create('span', 'runtime-tool-state', toolStatusLabels[tool.status]));
+        rows.append(row);
+    }
+
+    details.append(summary, rows);
+    return details;
+}
+
+function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean): HTMLElement {
     const user = message.role === 'user';
     const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
     bubble.dataset.messageId = message.id;
@@ -167,6 +199,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity): HTMLElement 
     else if (message.status === 'running') content.append(create('p', 'message-wait', 'Đang chờ phản hồi…'));
 
     bubble.append(content);
+    if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded));
 
     if (!user && message.error) {
         const details = create('details', 'runtime-run-details');
@@ -180,6 +213,11 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity): HTMLElement 
         const elapsed = elapsedTime(message.createdAt, message.status === 'running' ? undefined : message.updatedAt);
         status.append(statusDot(message.status), create('span', '', statusLabel(message.status) + (elapsed ? ' · ' + elapsed : '')));
         bubble.append(status);
+        if (message.status === 'failed' || message.status === 'interrupted') {
+            const retry = actionButton('retry-turn', 'Thử lại', 'runtime-retry');
+            retry.dataset.turn = message.turnId;
+            bubble.append(retry);
+        }
     }
 
     return bubble;
@@ -192,6 +230,7 @@ export function renderMessages(
     loading: boolean,
     error: string,
     newSession: boolean,
+    tools: ReadonlyMap<string, ToolActivity[]> = new Map(),
 ): void {
     const scrollTop = transcript.scrollTop;
     const stickToBottom = transcript.scrollHeight - scrollTop - transcript.clientHeight < 80;
@@ -199,7 +238,8 @@ export function renderMessages(
 
     if (loading && !messages.length) container.append(create('p', 'runtime-empty', 'Đang tải hội thoại…'));
 
-    for (const message of messages) container.append(renderMessage(message, agent));
+    const opened = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-turn][open]')].map(details => details.dataset.toolTurn));
+    for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [], opened.has(message.turnId)));
 
     if (!loading && !messages.length) {
         container.append(create('p', 'runtime-empty', newSession
@@ -239,9 +279,13 @@ export function updateRunningDuration(transcript: HTMLElement, message: ChatMess
 
 export function configureRuntimeChrome(): void {
     document.title = 'Clawen · v0.0.2';
+    document.querySelector<HTMLElement>('.top-title span')!.textContent = 'v0.0.2';
     document.body.classList.add('runtime-live');
     element('workspaceRail').hidden = false;
     element('previewNavigation').hidden = true;
+    element('runtimeRosterControls').hidden = false;
+    element('manageAgents').addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-agents')));
+    element('manageProjects').addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-projects')));
     element('previewChat').hidden = true;
     element('paneWorkspace').hidden = false;
     element('officeMetaLabel').textContent = 'Không gian làm việc';
