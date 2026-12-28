@@ -218,6 +218,9 @@ export function updateComposer(view: PaneView, state: ComposerState): void {
     view.send.disabled = !state.enabled;
     view.cancel.hidden = !state.working;
     view.cancel.disabled = state.cancelling;
+    view.root.querySelectorAll<HTMLButtonElement>('[data-action=retry-turn]').forEach(button => {
+        button.disabled = state.pending || state.working || !providerAvailable(state.provider);
+    });
     view.workspaceButton.disabled = state.pending || state.picking;
     view.refresh.disabled = state.refreshing;
     view.refresh.textContent = state.refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại';

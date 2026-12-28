@@ -788,7 +788,7 @@ export class RuntimeChat {
         }
 
         if (isTerminal(event.status)) {
-            this.toolActivity.finish(event.sessionId, event.turnId);
+            this.toolActivity.finish(event.sessionId, event.turnId, event.status!);
             this.cancelVisibleUpdate(event.sessionId);
             this.localTurns.delete(event.sessionId);
             window.clearTimeout(this.historyTimers.get(event.sessionId));

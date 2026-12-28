@@ -156,7 +156,7 @@ const toolLabels: Record<ToolCategory, string> = {
 };
 
 const toolStatusLabels: Record<ToolStatus, string> = {
-    running: 'Đang chạy', completed: 'Hoàn thành', failed: 'Có lỗi', cancelled: 'Đã dừng',
+    running: 'Đang chạy', completed: 'Hoàn thành', failed: 'Không hoàn tất', cancelled: 'Đã dừng',
 };
 
 function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean): HTMLElement {
