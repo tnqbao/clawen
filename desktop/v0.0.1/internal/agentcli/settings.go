@@ -35,9 +35,10 @@ type ProviderConfig struct {
 
 type ProviderSetting struct {
 	ProviderConfig
-	Name      string         `json:"name"`
-	Installed bool           `json:"installed"`
-	Source    ProviderSource `json:"source"`
+	Name       string         `json:"name"`
+	Installed  bool           `json:"installed"`
+	Source     ProviderSource `json:"source"`
+	AuthStatus AuthStatus     `json:"authStatus"`
 }
 
 type settingsFile struct {
@@ -158,6 +159,7 @@ func (r *Registry) setting(a adapter, config ProviderConfig) ProviderSetting {
 
 	launcher, err := r.resolve(a, config)
 	result.Installed = err == nil
+	result.AuthStatus = r.authStatus(config, launcher, result.Installed)
 
 	if result.Source == SourcePath {
 		result.ExecutablePath = launcher.path
@@ -224,6 +226,11 @@ func (r *Registry) Configure(config ProviderConfig) (ProviderSetting, error) {
 	}
 
 	r.settings[config.ID] = config
+	if config != current {
+		r.authChecks[config.ID]++
+		delete(r.auth, config.ID)
+	}
+
 	return r.setting(a, config), nil
 }
 
