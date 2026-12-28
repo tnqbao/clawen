@@ -807,7 +807,12 @@ function cacheBackdrop(){
  const real=ctx,can=document.createElement('canvas');can.width=room.width;can.height=room.height;
  const off=can.getContext('2d');applyCamera(off);
  // Cache visible viewport at device pixels, never a 1x full-world bitmap.
- try{ctx=off;drawFloor();for(const d of desks)stationShadow(d);for(const z of zones)drawZone(z,true);backdrop=can;}finally{ctx=real;}
+ try{
+  ctx=off;ctx.save();
+  ctx.beginPath();ctx.rect(cameraLeft(),cameraTop(),W/camera.zoom,H/camera.zoom);ctx.clip();
+  drawFloor();for(const d of desks)stationShadow(d);for(const z of zones)drawZone(z,true);
+  backdrop=can;ctx.restore();
+ }finally{ctx=real;}
 }
 function drawPet(){
  const m=petManifest.clips[pet.clip],im=petSheets[pet.clip];if(!m||!im)return;const f=m.frames[Math.floor(pet.t*m.fps/1000)%m.frameCount],sc=PET_SIZE/192;
