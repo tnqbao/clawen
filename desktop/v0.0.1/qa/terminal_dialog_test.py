@@ -25,6 +25,9 @@ def run():
             if (window.parent === window) {{
                 ({MOCK})();
                 Object.assign(window.go.main.Runtime, {{
+                    async ListAgents() {{ return []; }},
+                    async ListProjects() {{ return []; }},
+                    async ListWorkspaces() {{ return []; }},
                     async ListProviders() {{ return []; }},
                     async ListSessions() {{ return []; }},
                     async ListMessages() {{ return []; }}

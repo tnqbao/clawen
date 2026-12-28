@@ -60,7 +60,14 @@ FIXTURE = r"""
         if (name === 'clawen:run-event') listeners.push(cb);
         return () => {};
     }};
+    const agents = [
+        ['black','Minh','Planner'],['orange','Cam','Developer'],['cat4','Mướp','Reviewer'],
+        ['calico','Tam thể','Designer'],['cat5','Siamese','Research'],['cat6','Trắng','Assistant'],
+    ].map(([id,name,purpose])=>({id,name,avatar:id,purpose,persona:'',provider:'codex',permissionMode:'read-only',legacy:true,createdAt:now(),updatedAt:now()}));
     window.go = {main:{Runtime:{
+        ListAgents: async () => clone(agents),
+        ListProjects: async () => [],
+        ListWorkspaces: async () => [],
         ListProviders: async () => [
             {id:'codex',name:'Codex',installed:true,enabled:!window.__disabledProviders.includes('codex')},
             {id:'claude',name:'Claude Code',installed:false,enabled:true}

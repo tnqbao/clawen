@@ -47,6 +47,9 @@ MOCK = """
         EventsOn(name, cb) { callbacks.set(name,cb); return () => callbacks.delete(name); }
     };
     window.go = {main:{Runtime:{
+        async ListAgents() { return [{id:'black',name:'Minh',avatar:'black',purpose:'Planner',persona:'',provider:'codex',permissionMode:'read-only',legacy:true}]; },
+        async ListProjects() { return []; },
+        async ListWorkspaces() { return []; },
         async ListProviders() { return settings.map(({id,name,installed,enabled}) => ({id,name,installed,enabled})); },
         async ListSessions() {
             if (window.__providerTestMode === 'failure') throw new Error("Fixture startup failure");
