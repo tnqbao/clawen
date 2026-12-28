@@ -147,7 +147,7 @@
         await click('#terminalButton');
         const frame = await until(() => {
             const document = qs('#terminalFrame')?.contentDocument;
-            return document?.querySelector('#chooseWorkspace') && document;
+            return document?.querySelector('#chooseWorkspace') && document?.querySelector('.xterm-helper-textarea') && document;
         }, 'terminal frame');
         if (fixture.realPicker) report('PICK terminal');
         else {
