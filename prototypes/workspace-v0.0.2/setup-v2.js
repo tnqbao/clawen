@@ -119,7 +119,7 @@
                 showSettings('Providers', 'welcome');
             }, 'cs-primary', 'arrow'), button('Khám phá trước', () => finishOnboarding(false), 'cs-quiet'));
 
-            center.append(heading, node('p', 'cs-welcome-sub', 'Sáu đồng đội AI, một không gian làm việc của riêng bạn.'), row, actions);
+            center.append(heading, node('p', 'cs-welcome-sub', 'Đội ngũ AI của bạn, trong một không gian làm việc riêng.'), row, actions);
             onboarding.replaceChildren(top, center, node('footer', 'cs-welcome-foot', 'Không gian làm việc cục bộ · Bản thiết kế V2'));
             onboarding.showModal();
         }
