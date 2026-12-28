@@ -17,8 +17,46 @@ function element<K extends keyof HTMLElementTagNameMap>(name: K, className = '',
     return node;
 }
 
-function button(text: string, action: () => void, primary = false): HTMLButtonElement {
-    const node = element('button', primary ? 'roster-primary' : '', text);
+const ICONS = {
+    close: 'M6 6l12 12M18 6 6 18',
+    folder: 'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3z',
+    plus: 'M12 5v14M5 12h14',
+    edit: 'M4 20l4-.8L19 8l-3-3L5 16zM14 7l3 3',
+    delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7',
+    open: 'M5 12h13m-6-6 6 6-6 6',
+    lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5z',
+} as const;
+
+type Icon = keyof typeof ICONS;
+
+function icon(name: Icon): SVGSVGElement {
+    const namespace = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(namespace, 'svg');
+    const path = document.createElementNS(namespace, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    path.setAttribute('d', ICONS[name]);
+    svg.append(path);
+    return svg;
+}
+
+function iconButton(label: string, name: Icon, action: () => void, iconOnly = false): HTMLButtonElement {
+    const node = button(iconOnly ? '' : label, action);
+    node.prepend(icon(name));
+    node.setAttribute('aria-label', label);
+    node.title = label;
+    if (iconOnly) node.classList.add('roster-icon-button');
+    return node;
+}
+
+function commandButton(label: string, name: Icon, action: () => void): HTMLButtonElement {
+    const node = iconButton(label, name, action);
+    node.classList.add('roster-command');
+    return node;
+}
+
+function button(text: string, action: () => void): HTMLButtonElement {
+    const node = element('button', '', text);
     node.type = 'button';
     node.addEventListener('click', action);
     return node;
@@ -80,7 +118,7 @@ class RosterDialog {
 
     constructor(private readonly binding: RosterBinding) {
         const header = element('header', 'roster-header');
-        header.append(this.title, button('Đóng', () => this.dialog.close()));
+        header.append(this.title, iconButton('Đóng', 'close', () => this.dialog.close(), true));
         this.error.setAttribute('role', 'alert');
         this.dialog.append(header, this.error, this.body);
         this.dialog.addEventListener('close', () => {
@@ -103,7 +141,9 @@ class RosterDialog {
     private async refresh(): Promise<void> {
         const revision = ++this.revision;
         this.error.textContent = '';
-        this.body.replaceChildren(element('p', 'roster-muted', 'Đang tải…'));
+        this.title.textContent = TITLES[this.mode];
+        this.dialog.setAttribute('aria-label', TITLES[this.mode]);
+        this.body.replaceChildren(element('p', 'roster-message', 'Đang tải…'));
 
         try {
             if (this.mode === 'agents') {
@@ -170,13 +210,8 @@ class RosterDialog {
 
     private renderAgents(agents: StoredAgent[]): void {
         const list = element('div', 'roster-list');
-        const header = element('div', 'roster-section');
-        header.append(element('h3', '', 'AI agents của bạn'), button('Tạo AI agent', () => this.agentForm(), true));
-        list.append(header);
-
-        if (!agents.length) {
-            list.append(element('p', 'roster-muted', 'Chưa có AI agent. Tạo agent đầu tiên để bắt đầu một hội thoại thật.'));
-        }
+        list.append(commandButton('Tạo AI agent', 'plus', () => this.agentForm()));
+        if (!agents.length) list.append(element('p', 'roster-message', 'Chưa có AI agent. Tạo agent đầu tiên để bắt đầu một hội thoại.'));
 
         for (const agent of agents) {
             const row = element('article', 'roster-row');
@@ -188,14 +223,15 @@ class RosterDialog {
                 element('small', '', (agent.purpose || 'Chưa đặt mục đích') + ' · ' + (agent.provider || 'Chưa chọn provider')));
             if (agent.legacy) description.append(element('small', 'roster-muted', 'Nhập từ hội thoại cũ'));
             const actions = element('div', 'roster-actions');
-            actions.append(button('Mở hội thoại', () => this.openAgent(agent)),
-                button('Sửa', () => this.agentForm(agent)),
-                button('Xóa', () => this.confirmDelete(agent.name, () => this.binding.DeleteAgent(agent.id))));
+            actions.append(iconButton('Mở hội thoại', 'open', () => this.openAgent(agent)),
+                iconButton('Sửa', 'edit', () => this.agentForm(agent), true),
+                iconButton('Xóa', 'delete', () => this.confirmDelete(agent.name, () => this.binding.DeleteAgent(agent.id)), true));
             row.append(image, description, actions);
             list.append(row);
         }
 
         this.body.replaceChildren(list);
+        list.querySelector<HTMLButtonElement>('.roster-command')?.focus();
     }
 
     private agentForm(agent?: StoredAgent): void {
@@ -238,10 +274,12 @@ class RosterDialog {
             return agent ? this.binding.UpdateAgent(agent.id, input) : this.binding.CreateAgent(input);
         });
         const fields = element('div', 'roster-fields');
+        purpose.rows = 2;
+        const policy = element('p', 'roster-policy', 'Chỉ đọc · Agent không được ghi tệp hoặc thực thi lệnh tùy ý.');
+        policy.prepend(icon('lock'));
         fields.append(labeled('Tên AI agent', name), element('span', 'roster-field-title', 'Avatar'), tiles,
             labeled('Mục đích', purpose), labeled('Persona / phong cách làm việc', persona),
-            labeled('Provider', provider), element('p', 'roster-policy',
-                'Quyền Agent Runtime: chỉ đọc (read-only). Chưa hỗ trợ cấp quyền ghi hoặc thực thi lệnh tùy ý.'));
+            labeled('Provider', provider), policy);
         form.insertBefore(fields, form.lastChild);
         this.body.replaceChildren(form);
         name.focus();
@@ -249,11 +287,13 @@ class RosterDialog {
 
     private form(title: string, save: () => Promise<unknown>, after?: () => void): HTMLFormElement {
         const form = element('form', 'roster-form');
-        const actions = element('div', 'roster-actions');
+        this.title.textContent = title;
+        this.dialog.setAttribute('aria-label', title);
+        const actions = element('div', 'roster-form-actions');
         const submit = element('button', 'roster-primary', 'Lưu');
         submit.type = 'submit';
         actions.append(button('Quay lại', () => void this.refresh()), submit);
-        form.append(element('h3', '', title), actions);
+        form.append(actions);
         form.addEventListener('submit', event => {
             event.preventDefault();
             if (form.reportValidity()) void this.act(save, after);
@@ -267,7 +307,7 @@ class RosterDialog {
         path.setAttribute('aria-label', 'Thư mục trên máy');
         path.placeholder = 'Chưa chọn thư mục';
         const wrapper = element('div', 'roster-folder');
-        const picker = button('Chọn thư mục…', () => {
+        const picker = iconButton('Chọn thư mục…', 'folder', () => {
             picker.disabled = true;
             this.error.textContent = '';
             void this.binding.PickWorkspace().then(picked => {
@@ -280,13 +320,10 @@ class RosterDialog {
 
     private renderProjects(projects: StoredProject[], workspaces: StoredWorkspace[]): void {
         const list = element('div', 'roster-list');
-        const header = element('div', 'roster-section');
-        header.append(element('h3', '', this.mode === 'choose' ? 'Workspace đã đăng ký' : 'Dự án và thư mục'),
-            button('Tạo dự án', () => this.projectForm(), true),
-            button('Thêm thư mục', () => this.workspaceForm(projects), true));
-        list.append(header);
-        list.append(element('p', 'roster-muted',
-            'Project là nhóm công việc; workspace là thư mục thật trên máy được chọn tường minh.'));
+        const commands = element('div', 'roster-commands');
+        commands.append(commandButton('Tạo dự án', 'plus', () => this.projectForm()),
+            commandButton('Thêm thư mục', 'folder', () => this.workspaceForm(projects)));
+        list.append(commands);
 
         const standalone = workspaces.filter(workspace => !workspace.projectId);
         const byProject = new Map<string, StoredWorkspace[]>();
@@ -298,7 +335,7 @@ class RosterDialog {
         }
 
         if (!projects.length && !standalone.length) {
-            list.append(element('p', 'roster-muted', 'Chưa có project hay thư mục. Chọn thư mục trên máy để bắt đầu.'));
+            list.append(element('p', 'roster-message', 'Chưa có thư mục. Chọn thư mục trên máy hoặc tạo dự án để bắt đầu.'));
         }
 
         for (const project of projects) {
@@ -308,10 +345,10 @@ class RosterDialog {
             description.append(element('strong', '', project.name), element('small', '', project.rootDir));
             if (project.description) description.append(element('small', '', project.description));
             const actions = element('div', 'roster-actions');
-            actions.append(button('Thêm workspace', () => this.workspaceForm(projects, undefined, project.id)),
-                button('Sửa', () => this.projectForm(project)),
-                button('Xóa', () => this.confirmDelete(project.name, () => this.binding.DeleteProject(project.id))));
-            row.append(description, actions);
+            actions.append(iconButton('Thêm workspace', 'plus', () => this.workspaceForm(projects, undefined, project.id), true),
+                iconButton('Sửa', 'edit', () => this.projectForm(project), true),
+                iconButton('Xóa', 'delete', () => this.confirmDelete(project.name, () => this.binding.DeleteProject(project.id)), true));
+            row.append(icon('folder'), description, actions);
             wrapper.append(row);
             const items = byProject.get(project.id) || [];
             if (!items.length) wrapper.append(element('p', 'roster-muted', 'Chưa có workspace trong project.'));
@@ -325,6 +362,7 @@ class RosterDialog {
         }
 
         this.body.replaceChildren(list);
+        list.querySelector<HTMLButtonElement>('.roster-command')?.focus();
     }
 
     private workspaceRow(projects: StoredProject[], workspace: StoredWorkspace): HTMLElement {
@@ -333,10 +371,10 @@ class RosterDialog {
         description.append(element('strong', '', workspace.name), element('small', '', workspace.path));
         if (workspace.legacy) description.append(element('small', 'roster-muted', 'Nhập từ hội thoại cũ'));
         const actions = element('div', 'roster-actions');
-        actions.append(button('Mở', () => this.openWorkspace(workspace), true),
-            button('Sửa', () => this.workspaceForm(projects, workspace)),
-            button('Xóa', () => this.confirmDelete(workspace.name, () => this.binding.DeleteWorkspace(workspace.id))));
-        row.append(description, actions);
+        actions.append(iconButton('Mở', 'open', () => this.openWorkspace(workspace)),
+            iconButton('Sửa', 'edit', () => this.workspaceForm(projects, workspace), true),
+            iconButton('Xóa', 'delete', () => this.confirmDelete(workspace.name, () => this.binding.DeleteWorkspace(workspace.id)), true));
+        row.append(icon('folder'), description, actions);
         return row;
     }
 
