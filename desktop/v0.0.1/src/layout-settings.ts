@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 
 export type LayoutPanel = 'conversations' | 'office' | 'chat';
@@ -14,24 +15,23 @@ export interface LayoutSettingsController {
     reset(): void;
 }
 
-const labels = {
-    title: 'Bố cục không gian làm việc',
-    visibility: 'Hiện',
-    left: 'Sang trái',
-    right: 'Sang phải',
-    description: 'Sắp xếp hoặc ẩn các khung theo ý muốn. Cửa sổ hẹp tự thu gọn bố cục.',
-    resetTitle: 'Bố cục mặc định',
-    resetHint: 'Khôi phục vị trí và kích thước các khung, không xóa hội thoại.',
-    reset: 'Đặt lại',
-};
-
-const panelNames: Record<LayoutPanel, string> = {
-    conversations: 'Hội thoại',
-    chat: 'Chat AI',
-    office: 'Văn phòng',
-};
-
 export function mountLayoutSettings(host: HTMLElement, controller: LayoutSettingsController): void {
+    const labels = {
+        title: t('Workspace layout', 'Bố cục không gian làm việc'),
+        visibility: t('Show', 'Hiện'),
+        left: t('Move left', 'Sang trái'),
+        right: t('Move right', 'Sang phải'),
+        description: t('Reorder or hide panels as you prefer. Narrow windows collapse the layout automatically.', 'Sắp xếp hoặc ẩn các khung theo ý muốn. Cửa sổ hẹp tự thu gọn bố cục.'),
+        resetTitle: t('Default layout', 'Bố cục mặc định'),
+        resetHint: t('Restore panel positions and sizes without deleting conversations.', 'Khôi phục vị trí và kích thước các khung, không xóa hội thoại.'),
+        reset: t('Reset', 'Đặt lại'),
+    };
+    const panelNames: Record<LayoutPanel, string> = {
+        conversations: t('Conversations', 'Hội thoại'),
+        chat: t('AI Chat', 'Chat AI'),
+        office: t('Office', 'Văn phòng'),
+    };
+
     const group = node('section', 'settings-group settings-layout');
     const list = node('div', 'settings-row-list');
     list.dataset.layoutSettings = 'true';
