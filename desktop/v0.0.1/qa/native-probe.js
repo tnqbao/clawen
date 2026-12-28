@@ -1,0 +1,189 @@
+(() => {
+    'use strict';
+
+    const fixture = window.__clawenNativeQA;
+    const report = text => window.runtime.LogInfo('CLAWEN_NATIVE_QA ' + text);
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const assert = (ok, message) => { if (!ok) throw new Error(message); };
+    const until = async (test, name, timeout = 15000) => {
+        for (let elapsed = 0; elapsed < timeout; elapsed += 100) {
+            const result = await test();
+            if (result) return result;
+            await pause(100);
+        }
+
+        throw new Error('Timed out: ' + name);
+    };
+    const qs = (selector, scope = document) => scope.querySelector(selector);
+    const click = async (selector, scope = document) => {
+        const button = await until(() => {
+            const element = qs(selector, scope);
+            return element && !element.disabled && !element.hidden && element.getBoundingClientRect().width > 0 && element;
+        }, selector);
+        button.click();
+    };
+    const setDraft = async text => {
+        const draft = await until(() => qs('[data-part=draft]'), 'composer');
+        draft.value = text;
+        draft.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const api = () => window.go.main.Runtime;
+    const getSessions = () => api().ListSessions('');
+    const getSession = async id => (await getSessions()).find(item => item.id === id);
+    const status = (id, expected) => until(async () => {
+        const item = await getSession(id);
+        return item?.status === expected && item;
+    }, expected);
+    const send = async text => {
+        await setDraft(text);
+        await click('[data-action=send]');
+    };
+    const assertMessages = async (id, expected) => {
+        return until(async () => {
+            const messages = await api().ListMessages(id);
+            return messages.filter(m => m.role === 'assistant').map(m => m.content).join('\n').includes(expected) && messages;
+        }, 'persisted ' + expected);
+    };
+
+    async function start() {
+        await until(() => document.body.classList.contains('runtime-live'), 'runtime shell');
+        await until(async () => (await api().ListProviders())?.length >= 2, 'provider list');
+        if (!fixture.realPicker) api().PickWorkspace = async () => fixture.workspace;
+        const providers = await api().ListProviderSettings();
+        for (const provider of providers) {
+            assert(provider.executablePath === fixture.root + '/bin/' + provider.id,
+                'Non-fixture CLI resolved: ' + provider.id);
+        }
+
+        const onboarding = qs('#onboardingDialog');
+        if (onboarding?.open) {
+            report('SCREEN onboarding');
+            await pause(1400);
+            await click('#onboardingSkip');
+        }
+
+        if (fixture.phase === 'restart') return restart();
+
+        let agent;
+        if (typeof api().CreateAgent === 'function') {
+            agent = await api().CreateAgent({
+                name: 'Fixture planner', avatar: 'black', purpose: 'Planner',
+                persona: '', provider: 'codex', permissionMode: 'read-only'
+            });
+            window.dispatchEvent(new CustomEvent('clawen:roster-changed'));
+            await until(() => qs('[data-action=pick-agent][data-value="' + agent.id + '"]'), 'real roster agent');
+            window.dispatchEvent(new CustomEvent('clawen:agent-open', { detail: { id: agent.id } }));
+            await until(() => qs('[data-part=agent-choice]')?.innerText.includes('Fixture planner'), 'selected real agent');
+        }
+
+        await until(() => qs('[data-action=pick-workspace]'), 'workspace picker button');
+        if (fixture.realPicker) report('PICK workspace');
+        else report('fixture picker seam workspace');
+        await click('[data-action=pick-workspace]');
+        await until(() => qs('[data-part=workspace-button]')?.title === fixture.workspace, 'picked workspace', 25000);
+
+        await send('fixture-success');
+        const session = await until(async () => (await getSessions()).at(0), 'durable session');
+        if (agent) assert(session.agentId === agent.id, 'real roster agent not used');
+        assert(session.workingDir === fixture.workspace, 'unexpected workspace');
+        assert(session.provider === 'codex', 'unexpected provider');
+
+        await status(session.id, 'completed');
+        await assertMessages(session.id, 'fixture-stream-complete');
+        await assertToolActivity(session.id);
+        await until(() => qs('.pane-transcript')?.innerText.includes('fixture-stream-complete'), 'native rendered stream');
+        report('SCREEN streamed');
+        report('completed first turn');
+
+        await send('fixture-stop');
+        await status(session.id, 'running');
+        await until(async () => (await api().ListMessages(session.id)).some(m => m.content.includes('fixture-stop-partial')), 'partial data');
+        await click('[data-action=cancel]');
+        await status(session.id, 'cancelled');
+        await assertMessages(session.id, 'fixture-stop-partial');
+        report('cancelled streamed turn');
+
+        await send('fixture-retry');
+        await status(session.id, 'failed');
+        const firstFailure = (await api().ListMessages(session.id)).filter(m => m.role === 'assistant').at(-1);
+        assert(firstFailure.status === 'failed', 'failed turn not persisted');
+        const retry = qs('[data-action=retry]');
+        if (retry && !retry.hidden && retry.getBoundingClientRect().width > 0) retry.click();
+        else await send('fixture-retry');
+        await status(session.id, 'completed');
+        const messages = await assertMessages(session.id, 'fixture-retry-complete');
+        assert(messages.filter(m => m.role === 'assistant').at(-1).turnId !== firstFailure.turnId, 'retry reused turn');
+        report('retry persisted new turn');
+
+        await send('fixture-resume');
+        await assertMessages(session.id, 'fixture-resume-complete');
+        const resumed = await status(session.id, 'completed');
+        assert(resumed.providerSessionId === '550e8400-e29b-41d4-a716-446655440000', 'resume ID lost');
+        await assertMessages(session.id, 'fixture-resume-complete');
+        report('resume complete');
+
+        await terminal();
+        report('SCREEN terminal-closed');
+        report('PASS first');
+    }
+
+    async function assertToolActivity(sessionId) {
+        if (typeof api().ListToolActivity !== 'function') return;
+
+        const tools = await api().ListToolActivity(sessionId);
+        assert(tools.some(tool => tool.toolCategory === 'command' && tool.toolStatus === 'completed'), 'redacted tool lifecycle missing');
+        assert(!JSON.stringify(tools).includes('QA_SENTINEL_RAW'), 'raw tool data was persisted');
+        report('redacted tool history verified');
+    }
+
+    async function terminal() {
+        const output = [];
+        let terminalId;
+        const unsubscribe = window.runtime.EventsOn('clawen:terminal', event => {
+            terminalId = event.id;
+            if (event.kind === 'output') output.push(atob(event.data));
+        });
+
+        await click('#terminalButton');
+        const frame = await until(() => {
+            const document = qs('#terminalFrame')?.contentDocument;
+            return document?.querySelector('#chooseWorkspace') && document;
+        }, 'terminal frame');
+        if (fixture.realPicker) report('PICK terminal');
+        else {
+            const terminalBridge = frame.defaultView.go?.main?.Runtime;
+            if (terminalBridge) terminalBridge.PickWorkspace = async () => fixture.workspace;
+            report('fixture picker seam terminal');
+        }
+        await click('#chooseWorkspace', frame);
+        await click('#openTerminal', frame);
+        await until(() => terminalId && output.length, 'native PTY initial output');
+        await api().WriteTerminal(terminalId, "printf '%s\\n' CLAWEN_NATIVE_PTY_OK\n");
+        await until(() => output.join('').includes('CLAWEN_NATIVE_PTY_OK'), 'native PTY output');
+        report('SCREEN terminal');
+        await pause(1300);
+        await click('#closeTerminal', frame);
+        await until(() => !qs('#openTerminal', frame).disabled, 'Terminal close');
+        unsubscribe?.();
+        await click('#hideTerminal');
+        report('terminal ready, output, close');
+    }
+
+    async function restart() {
+        const session = await until(async () => (await getSessions()).at(0), 'restart durable session');
+        const messages = await assertMessages(session.id, 'fixture-stream-complete');
+        await assertToolActivity(session.id);
+        assert(messages.some(m => m.status === 'cancelled'), 'cancelled turn not restored');
+        assert(messages.some(m => m.status === 'failed'), 'failed turn not restored');
+        assert(messages.some(m => m.content === 'fixture-retry-complete'), 'retry lost');
+        assert(messages.some(m => m.content === 'fixture-resume-complete'), 'resume lost');
+        assert(session.providerSessionId === '550e8400-e29b-41d4-a716-446655440000', 'resume ID lost after restart');
+        report('SCREEN restart');
+        report('PASS restart');
+    }
+
+    start().catch(error => report('FAIL ' + error.message)).finally(async () => {
+        await pause(2200);
+        window.runtime.Quit();
+    });
+})();

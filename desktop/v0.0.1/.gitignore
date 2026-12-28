@@ -19,3 +19,12 @@ frontend/runtime-pane-view.js
 frontend/setup-elements.js
 frontend/provider-settings.js
 frontend/onboarding.js
+
+# Native QA fixture source (all generated evidence remains outside the repo).
+!qa/native-probe.js
+!qa/native-smoke.sh
+!qa/native-picker.py
+!qa/fixture-codex.sh
+!qa/fixture-claude.sh
+!qa/check-windows.sh
+!qa/NATIVE_QA.md
