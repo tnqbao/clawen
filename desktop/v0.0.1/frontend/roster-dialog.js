@@ -1,0 +1,366 @@
+import { MASCOTS, } from './roster-client.js';
+const TITLES = {
+    agents: 'Quản lý bot',
+    projects: 'Project và workspace',
+    choose: 'Chọn workspace',
+};
+function element(name, className = '', text = '') {
+    const node = document.createElement(name);
+    if (className)
+        node.className = className;
+    if (text)
+        node.textContent = text;
+    return node;
+}
+function button(text, action, primary = false) {
+    const node = element('button', primary ? 'roster-primary' : '', text);
+    node.type = 'button';
+    node.addEventListener('click', action);
+    return node;
+}
+function textInput(value = '', limit = 128) {
+    const node = element('input');
+    node.type = 'text';
+    node.value = value;
+    node.maxLength = limit;
+    return node;
+}
+function textarea(value = '', limit = 2048) {
+    const node = element('textarea');
+    node.value = value;
+    node.maxLength = limit;
+    node.rows = 3;
+    return node;
+}
+function labeled(label, control) {
+    const wrapper = element('label', 'roster-field');
+    wrapper.append(element('span', '', label), control);
+    return wrapper;
+}
+function select(options, selected = '') {
+    const node = element('select');
+    for (const option of options) {
+        const row = element('option', '', option.label);
+        row.value = option.value;
+        node.append(row);
+    }
+    node.value = selected;
+    return node;
+}
+function message(error) {
+    if (error instanceof Error)
+        return error.message;
+    return typeof error === 'string' ? error : 'Không thể lưu thay đổi.';
+}
+function changed() {
+    window.dispatchEvent(new CustomEvent('clawen:roster-changed'));
+}
+class RosterDialog {
+    binding;
+    dialog = element('dialog', 'roster-dialog');
+    title = element('h2');
+    body = element('div', 'roster-body');
+    error = element('p', 'roster-error');
+    mode = 'agents';
+    revision = 0;
+    busy = false;
+    constructor(binding) {
+        this.binding = binding;
+        const header = element('header', 'roster-header');
+        header.append(this.title, button('Đóng', () => this.dialog.close()));
+        this.error.setAttribute('role', 'alert');
+        this.dialog.append(header, this.error, this.body);
+        this.dialog.addEventListener('close', () => {
+            this.revision++;
+            this.body.replaceChildren();
+        });
+        document.body.append(this.dialog);
+    }
+    open(mode) {
+        this.mode = mode;
+        this.title.textContent = TITLES[mode];
+        this.dialog.setAttribute('aria-label', TITLES[mode]);
+        if (!this.dialog.open)
+            this.dialog.showModal();
+        void this.refresh();
+    }
+    async refresh() {
+        const revision = ++this.revision;
+        this.error.textContent = '';
+        this.body.replaceChildren(element('p', 'roster-muted', 'Đang tải…'));
+        try {
+            if (this.mode === 'agents') {
+                const agents = await this.binding.ListAgents();
+                if (revision !== this.revision)
+                    return;
+                this.renderAgents(agents || []);
+                return;
+            }
+            const [projects, workspaces] = await Promise.all([
+                this.binding.ListProjects(), this.binding.ListWorkspaces(''),
+            ]);
+            if (revision !== this.revision)
+                return;
+            this.renderProjects(projects || [], workspaces || []);
+        }
+        catch (error) {
+            if (revision !== this.revision)
+                return;
+            this.body.replaceChildren();
+            this.error.textContent = message(error);
+        }
+    }
+    async act(action, after) {
+        if (this.busy)
+            return;
+        this.busy = true;
+        this.error.textContent = '';
+        const revision = this.revision;
+        const controls = [...this.body.querySelectorAll('button')];
+        controls.forEach(control => control.disabled = true);
+        try {
+            await action();
+            changed();
+            if (revision !== this.revision)
+                return;
+            if (after)
+                after();
+            else
+                await this.refresh();
+        }
+        catch (error) {
+            if (revision === this.revision)
+                this.error.textContent = message(error);
+        }
+        finally {
+            this.busy = false;
+            controls.forEach(control => control.disabled = false);
+        }
+    }
+    openAgent(agent) {
+        this.dialog.close();
+        window.dispatchEvent(new CustomEvent('clawen:agent-open', { detail: { id: agent.id } }));
+    }
+    openWorkspace(workspace) {
+        this.dialog.close();
+        window.dispatchEvent(new CustomEvent('clawen:workspace-open', {
+            detail: { id: workspace.id, path: workspace.path, projectId: workspace.projectId },
+        }));
+    }
+    confirmDelete(label, action) {
+        const prompt = element('div', 'roster-confirm');
+        prompt.append(element('p', '', 'Xóa ' + label + ' khỏi Clawen? Tệp trên máy và lịch sử liên quan sẽ không bị xóa.'));
+        prompt.append(button('Hủy', () => prompt.remove()), button('Xác nhận xóa', () => void this.act(action)));
+        this.body.querySelector('.roster-confirm')?.remove();
+        this.body.prepend(prompt);
+    }
+    renderAgents(agents) {
+        const list = element('div', 'roster-list');
+        const header = element('div', 'roster-section');
+        header.append(element('h3', '', 'Bot đã tạo'), button('Tạo bot', () => this.agentForm(), true));
+        list.append(header);
+        if (!agents.length) {
+            list.append(element('p', 'roster-muted', 'Chưa có bot. Tạo bot đầu tiên để bắt đầu một hội thoại thật.'));
+        }
+        for (const agent of agents) {
+            const row = element('article', 'roster-row');
+            const image = element('img', 'roster-avatar');
+            image.src = 'avatars/' + (MASCOTS.includes(agent.avatar) ? agent.avatar : 'black') + '.png';
+            image.alt = '';
+            const description = element('div', 'roster-row-text');
+            description.append(element('strong', '', agent.name), element('small', '', (agent.purpose || 'Chưa đặt mục đích') + ' · ' + (agent.provider || 'Chưa chọn provider')));
+            if (agent.legacy)
+                description.append(element('small', 'roster-muted', 'Nhập từ hội thoại cũ'));
+            const actions = element('div', 'roster-actions');
+            actions.append(button('Mở hội thoại', () => this.openAgent(agent)), button('Sửa', () => this.agentForm(agent)), button('Xóa', () => this.confirmDelete(agent.name, () => this.binding.DeleteAgent(agent.id))));
+            row.append(image, description, actions);
+            list.append(row);
+        }
+        this.body.replaceChildren(list);
+    }
+    agentForm(agent) {
+        const name = textInput(agent?.name);
+        name.required = true;
+        const purpose = textarea(agent?.purpose, 1024);
+        const persona = textarea(agent?.persona, 16 * 1024);
+        const provider = select([
+            { value: '', label: 'Chưa cấu hình' },
+            { value: 'codex', label: 'Codex' },
+            { value: 'claude', label: 'Claude Code' },
+        ], agent?.provider);
+        let avatar = agent && MASCOTS.includes(agent.avatar) ? agent.avatar : 'black';
+        const tiles = element('div', 'roster-mascots');
+        tiles.setAttribute('role', 'group');
+        tiles.setAttribute('aria-label', 'Chọn avatar');
+        for (const mascot of MASCOTS) {
+            const tile = button('', () => {
+                avatar = mascot;
+                for (const item of tiles.querySelectorAll('button')) {
+                    item.setAttribute('aria-pressed', String(item.dataset.mascot === avatar));
+                }
+            });
+            tile.dataset.mascot = mascot;
+            tile.setAttribute('aria-label', mascot);
+            tile.setAttribute('aria-pressed', String(mascot === avatar));
+            const image = element('img');
+            image.src = 'avatars/' + mascot + '.png';
+            image.alt = '';
+            tile.append(image);
+            tiles.append(tile);
+        }
+        const form = this.form(agent ? 'Sửa bot' : 'Tạo bot', async () => {
+            const input = {
+                name: name.value, avatar, purpose: purpose.value, persona: persona.value,
+                provider: provider.value, permissionMode: 'read-only',
+            };
+            return agent ? this.binding.UpdateAgent(agent.id, input) : this.binding.CreateAgent(input);
+        });
+        const fields = element('div', 'roster-fields');
+        fields.append(labeled('Tên bot', name), element('span', 'roster-field-title', 'Avatar'), tiles, labeled('Mục đích', purpose), labeled('Persona / phong cách làm việc', persona), labeled('Provider', provider), element('p', 'roster-policy', 'Quyền Agent Runtime: chỉ đọc (read-only). Chưa hỗ trợ cấp quyền ghi hoặc thực thi lệnh tùy ý.'));
+        form.insertBefore(fields, form.lastChild);
+        this.body.replaceChildren(form);
+        name.focus();
+    }
+    form(title, save, after) {
+        const form = element('form', 'roster-form');
+        const actions = element('div', 'roster-actions');
+        const submit = element('button', 'roster-primary', 'Lưu');
+        submit.type = 'submit';
+        actions.append(button('Quay lại', () => void this.refresh()), submit);
+        form.append(element('h3', '', title), actions);
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            if (form.reportValidity())
+                void this.act(save, after);
+        });
+        return form;
+    }
+    folderField(value) {
+        const path = textInput(value, 32768);
+        path.readOnly = true;
+        path.placeholder = 'Chưa chọn thư mục';
+        const wrapper = element('div', 'roster-folder');
+        const picker = button('Chọn thư mục…', () => {
+            picker.disabled = true;
+            this.error.textContent = '';
+            void this.binding.PickWorkspace().then(picked => {
+                if (picked)
+                    path.value = picked;
+            }).catch(error => this.error.textContent = message(error)).finally(() => picker.disabled = false);
+        });
+        wrapper.append(path, picker);
+        return { wrapper: labeled('Thư mục trên máy', wrapper), path };
+    }
+    renderProjects(projects, workspaces) {
+        const list = element('div', 'roster-list');
+        const header = element('div', 'roster-section');
+        header.append(element('h3', '', this.mode === 'choose' ? 'Workspace đã đăng ký' : 'Project và thư mục'), button('Tạo project', () => this.projectForm(), true), button('Thêm thư mục', () => this.workspaceForm(projects), true));
+        list.append(header);
+        list.append(element('p', 'roster-muted', 'Project là nhóm công việc; workspace là thư mục thật trên máy được chọn tường minh.'));
+        const standalone = workspaces.filter(workspace => !workspace.projectId);
+        const byProject = new Map();
+        for (const workspace of workspaces) {
+            if (!workspace.projectId)
+                continue;
+            const children = byProject.get(workspace.projectId) || [];
+            children.push(workspace);
+            byProject.set(workspace.projectId, children);
+        }
+        if (!projects.length && !standalone.length) {
+            list.append(element('p', 'roster-muted', 'Chưa có project hay thư mục. Chọn thư mục trên máy để bắt đầu.'));
+        }
+        for (const project of projects) {
+            const wrapper = element('section', 'roster-project');
+            const row = element('article', 'roster-row');
+            const description = element('div', 'roster-row-text');
+            description.append(element('strong', '', project.name), element('small', '', project.rootDir));
+            if (project.description)
+                description.append(element('small', '', project.description));
+            const actions = element('div', 'roster-actions');
+            actions.append(button('Thêm workspace', () => this.workspaceForm(projects, undefined, project.id)), button('Sửa', () => this.projectForm(project)), button('Xóa', () => this.confirmDelete(project.name, () => this.binding.DeleteProject(project.id))));
+            row.append(description, actions);
+            wrapper.append(row);
+            const items = byProject.get(project.id) || [];
+            if (!items.length)
+                wrapper.append(element('p', 'roster-muted', 'Chưa có workspace trong project.'));
+            for (const workspace of items)
+                wrapper.append(this.workspaceRow(projects, workspace));
+            list.append(wrapper);
+        }
+        if (standalone.length) {
+            list.append(element('h4', '', 'Thư mục độc lập'));
+            for (const workspace of standalone)
+                list.append(this.workspaceRow(projects, workspace));
+        }
+        this.body.replaceChildren(list);
+    }
+    workspaceRow(projects, workspace) {
+        const row = element('article', 'roster-row roster-workspace');
+        const description = element('div', 'roster-row-text');
+        description.append(element('strong', '', workspace.name), element('small', '', workspace.path));
+        if (workspace.legacy)
+            description.append(element('small', 'roster-muted', 'Nhập từ hội thoại cũ'));
+        const actions = element('div', 'roster-actions');
+        actions.append(button('Mở', () => this.openWorkspace(workspace), true), button('Sửa', () => this.workspaceForm(projects, workspace)), button('Xóa', () => this.confirmDelete(workspace.name, () => this.binding.DeleteWorkspace(workspace.id))));
+        row.append(description, actions);
+        return row;
+    }
+    projectForm(project) {
+        const name = textInput(project?.name);
+        name.required = true;
+        const description = textarea(project?.description);
+        const folder = this.folderField(project?.rootDir || '');
+        const form = this.form(project ? 'Sửa project' : 'Tạo project', async () => {
+            if (!folder.path.value)
+                throw new Error('Hãy chọn thư mục project.');
+            const input = { name: name.value, description: description.value, rootDir: folder.path.value };
+            return project ? this.binding.UpdateProject(project.id, input) : this.binding.CreateProject(input);
+        });
+        const fields = element('div', 'roster-fields');
+        fields.append(labeled('Tên project', name), labeled('Mô tả', description), folder.wrapper, element('p', 'roster-muted', 'Thư mục gốc sẽ được đăng ký thành workspace trong project. Không di chuyển hoặc sao chép tệp.'));
+        form.insertBefore(fields, form.lastChild);
+        this.body.replaceChildren(form);
+        name.focus();
+    }
+    workspaceForm(projects, workspace, projectId = '') {
+        const name = textInput(workspace?.name);
+        name.placeholder = 'Theo tên thư mục nếu để trống';
+        const folder = this.folderField(workspace?.path || '');
+        const project = select([
+            { value: '', label: 'Thư mục độc lập' },
+            ...projects.map(item => ({ value: item.id, label: item.name })),
+        ], workspace?.projectId || projectId);
+        let saved;
+        const choose = this.mode === 'choose';
+        const form = this.form(workspace ? 'Sửa workspace' : 'Thêm workspace', async () => {
+            if (!folder.path.value)
+                throw new Error('Hãy chọn thư mục workspace.');
+            const input = { name: name.value, path: folder.path.value, projectId: project.value };
+            saved = workspace
+                ? await this.binding.UpdateWorkspace(workspace.id, input)
+                : await this.binding.CreateWorkspace(input);
+        }, choose ? () => {
+            if (saved)
+                this.openWorkspace(saved);
+        } : undefined);
+        const fields = element('div', 'roster-fields');
+        fields.append(labeled('Tên workspace', name), labeled('Thuộc project', project), folder.wrapper, element('p', 'roster-muted', 'Đăng ký đường dẫn thư mục hiện có. Clawen không tạo hoặc xóa thư mục trên máy.'));
+        form.insertBefore(fields, form.lastChild);
+        this.body.replaceChildren(form);
+        name.focus();
+    }
+}
+let installed = false;
+export function installRosterControls(binding) {
+    if (installed)
+        return;
+    installed = true;
+    const style = element('link');
+    style.rel = 'stylesheet';
+    style.href = 'roster.css';
+    document.head.append(style);
+    const dialog = new RosterDialog(binding);
+    window.addEventListener('clawen:manage-agents', () => dialog.open('agents'));
+    window.addEventListener('clawen:manage-projects', () => dialog.open('projects'));
+    window.addEventListener('clawen:choose-workspace', () => dialog.open('choose'));
+}
