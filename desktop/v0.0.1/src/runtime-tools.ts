@@ -1,3 +1,4 @@
+import { normalizeToolAction } from './tool-display.js';
 import type { RunEvent, ToolActivity, ToolActivityRecord, ToolCategory, ToolStatus, RunStatus } from './runtime-client.js';
 
 const categories = new Set<ToolCategory>(['command', 'file', 'search', 'web', 'mcp', 'tool']);
@@ -18,7 +19,7 @@ export class ToolActivityIndex {
         for (const record of records) this.merge(record, true);
     }
 
-    private merge(event: Pick<RunEvent, 'sessionId' | 'turnId' | 'toolId' | 'toolCategory' | 'toolStatus'>, snapshot: boolean): boolean {
+    private merge(event: Pick<RunEvent, 'sessionId' | 'turnId' | 'toolId' | 'toolCategory' | 'toolStatus' | 'toolAction' | 'startedAt' | 'updatedAt'>, snapshot: boolean): boolean {
         const { sessionId, turnId, toolId, toolCategory, toolStatus } = event;
         if (!toolId || !toolCategory || !toolStatus
             || !categories.has(toolCategory) || !statuses.has(toolStatus)) return false;
@@ -32,11 +33,28 @@ export class ToolActivityIndex {
         const turns = this.sessions.get(sessionId) ?? new Map<string, Map<string, ToolActivity>>();
         const tools = turns.get(turnId) ?? new Map<string, ToolActivity>();
         const previous = tools.get(toolId);
-        if (previous && previous.status !== 'running' && !this.provisional.has(itemKey)) return false;
-        if (previous && this.provisional.has(itemKey) && toolStatus === 'running') return false;
-        if (previous?.category === toolCategory && previous.status === finalStatus) return false;
+        const incomingAction = normalizeToolAction(event.toolAction);
+        const action = incomingAction && incomingAction !== 'generic' ? incomingAction : previous?.action || incomingAction;
+        const startedAt = previous?.startedAt || validTimestamp(event.startedAt);
+        const incomingUpdatedAt = validTimestamp(event.updatedAt);
+        const updatedAt = previous?.updatedAt === undefined ? incomingUpdatedAt
+            : incomingUpdatedAt === undefined ? previous.updatedAt : Math.max(previous.updatedAt, incomingUpdatedAt);
+        if (previous && previous.status !== 'running' && !this.provisional.has(itemKey)) {
+            // A later authoritative snapshot may enrich a legacy terminal row's
+            // fixed action metadata, but never change its terminal status.
+            if (snapshot && previous.status === finalStatus && previous.category === toolCategory
+                && (previous.action !== action || previous.startedAt !== startedAt || previous.updatedAt !== updatedAt)) {
+                Object.assign(previous, { action, startedAt, updatedAt });
+                return true;
+            }
 
-        tools.set(toolId, { id: toolId, category: toolCategory, status: finalStatus });
+            return false;
+        }
+        if (previous && this.provisional.has(itemKey) && toolStatus === 'running') return false;
+        if (previous?.category === toolCategory && previous.status === finalStatus
+            && previous.action === action && previous.startedAt === startedAt && previous.updatedAt === updatedAt) return false;
+
+        tools.set(toolId, { id: toolId, category: toolCategory, status: finalStatus, action, startedAt, updatedAt });
         if (terminal && toolStatus === 'running') this.provisional.add(itemKey);
         else this.provisional.delete(itemKey);
         turns.set(turnId, tools);
@@ -59,8 +77,32 @@ export class ToolActivityIndex {
         }
     }
 
+    active(sessionId: string): ToolActivity | undefined {
+        const turns = this.sessions.get(sessionId);
+        let newest: ToolActivity | undefined;
+        let newestAt = -Infinity;
+
+        for (const tools of turns?.values() || []) {
+            for (const tool of tools.values()) {
+                if (tool.status !== 'running') continue;
+
+                const at = tool.startedAt ?? tool.updatedAt ?? NaN;
+                if (!newest || !Number.isFinite(at) || at >= newestAt) {
+                    newest = tool;
+                    newestAt = Number.isFinite(at) ? at : newestAt;
+                }
+            }
+        }
+
+        return newest;
+    }
+
     byTurn(sessionId: string): ReadonlyMap<string, ToolActivity[]> {
         const turns = this.sessions.get(sessionId);
         return new Map([...turns ?? []].map(([turn, tools]) => [turn, [...tools.values()]]));
     }
+}
+
+function validTimestamp(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }

@@ -1,5 +1,6 @@
 import { AGENT_IDS, type AgentID, type AgentIdentity, type AvatarID, type RuntimeBinding, type RunStatus } from './runtime-client.js';
 
+import type { WorkScreen } from './tool-display.js';
 import type { StoredAgent } from './roster-client.js';
 
 export interface OfficeAgent {
@@ -8,6 +9,13 @@ export interface OfficeAgent {
     avatar: AvatarID;
     openChats: number;
     status: RunStatus;
+    screenKey?: WorkScreen;
+    activityLabel?: string;
+}
+
+export interface OfficeWork {
+    screenKey: WorkScreen;
+    activityLabel: string;
 }
 
 export const EMPTY_AGENT: AgentIdentity = {
@@ -31,6 +39,7 @@ export async function loadRoster(binding: RuntimeBinding): Promise<AgentIdentity
 
 export function officeRoster(
     agents: AgentIdentity[], openCounts: ReadonlyMap<AgentID, number>, running: ReadonlySet<AgentID>,
+    activity: ReadonlyMap<AgentID, OfficeWork> = new Map(),
 ): OfficeAgent[] {
     return agents.map(agent => ({
         id: agent.id,
@@ -38,5 +47,8 @@ export function officeRoster(
         avatar: agent.avatar || 'black',
         openChats: openCounts.get(agent.id) || 0,
         status: running.has(agent.id) ? 'running' : 'idle',
+        ...(running.has(agent.id) ? activity.get(agent.id) || {
+            screenKey: 'work-main', activityLabel: 'Đang xử lý yêu cầu',
+        } : {}),
     }));
 }
