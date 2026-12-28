@@ -25,13 +25,14 @@ FIXTURE = r"""
         error:'', status, createdAt:now(), updatedAt:now()
     });
     const seed = {
-        sessions: [session('minh-1','black','Lịch sử Minh'), session('cam-1','orange','Lịch sử Cam')],
+        sessions: [session('minh-1','black','Lịch sử Minh'), session('cam-1','orange','Lịch sử Cam'), session('trang-1','cat6','Lịch sử Trắng')],
         messages: {
             'minh-1':[message('minh-1','old','user','Historical question',1),
                       message('minh-1','old','assistant','Historical answer',2)],
-            'cam-1':[]
+            'cam-1':[],
+            'trang-1':[message('trang-1','review','user','Third conversation',1),message('trang-1','review','assistant','Third response',2)]
         },
-        count: 2
+        count: 3
     };
     const data = JSON.parse(localStorage.getItem('clawen-test-store') || 'null') || seed;
     const save = () => localStorage.setItem('clawen-test-store', JSON.stringify(data));
@@ -54,14 +55,15 @@ FIXTURE = r"""
         emit({agentId:item.agentId,sessionId:item.id,turnId:turn.id,kind:'delta',delta:text});
     };
     window.__testCounters = counters;
+    window.__disabledProviders = [];
     window.runtime = {EventsOn: (name,cb) => {
         if (name === 'clawen:run-event') listeners.push(cb);
         return () => {};
     }};
     window.go = {main:{Runtime:{
         ListProviders: async () => [
-            {id:'codex',name:'Codex',installed:true},
-            {id:'claude',name:'Claude Code',installed:false}
+            {id:'codex',name:'Codex',installed:true,enabled:!window.__disabledProviders.includes('codex')},
+            {id:'claude',name:'Claude Code',installed:false,enabled:true}
         ],
         ListSessions: async id => {
             counters.sessions++;
@@ -158,20 +160,31 @@ def wait_content(page, text):
     )
 
 
-def new_session(page):
-    page.locator('#newChat').click()
-    page.locator('#runtimeProviderChoice').click()
-    unavailable = page.locator('[data-pick-provider="claude"]')
-    unavailable.wait_for(state='visible')
-    assert unavailable.is_disabled()
-    page.locator('[data-pick-provider="codex"]').click()
-    page.locator('#draft').fill('normal')
-    assert page.locator('#sendButton').is_disabled()
-    page.locator('#runtimePick').click()
-    page.wait_for_function("document.querySelector('#runtimePickedPath').textContent==='workspace'")
-    assert page.locator('#sendButton').is_enabled()
-    page.locator('#sendButton').click()
-    page.wait_for_function("document.querySelectorAll('[data-session]').length === 3")
+def pane(page, index):
+    return page.locator('.chat-pane').nth(index)
+
+
+def draft(page, index):
+    return pane(page, index).locator('[data-part=draft]')
+
+
+def wait_pane(page, index, content):
+    page.wait_for_function(
+        "([index,text]) => document.querySelectorAll('.pane-transcript')[index]?.textContent.includes(text)",
+        arg=[index, content],
+    )
+
+
+def wait_pane_status(page, index, status):
+    page.wait_for_function(
+        "([index,text]) => document.querySelectorAll('[data-part=status]')[index]?.textContent.includes(text)",
+        arg=[index, status],
+    )
+
+
+def send(page, index, text):
+    draft(page,index).fill(text)
+    pane(page,index).locator('[data-action=send]').click()
 
 
 def run():
@@ -184,42 +197,55 @@ def run():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=['--no-sandbox'])
-            page = browser.new_page(viewport={'width': 1440, 'height': 850})
-            page.add_init_script(FIXTURE)
+            page = browser.new_page(viewport={'width':1440,'height':850})
+            page.add_init_script("window.addEventListener('clawen:runtime-ready',e=>window.__ready=e.detail);"+FIXTURE)
             page.on('pageerror', lambda error: errors.append(str(error)))
-            page.on('response', lambda response: errors.append(str(response.status) + ' ' + response.url)
-                    if response.status >= 400 else None)
-            page.goto(f'http://127.0.0.1:{server.server_port}/', wait_until='domcontentloaded')
-            wait_content(page, 'Historical answer')
-            assert 'v0.0.2' in page.title()
-            assert 'Phase 2' not in page.locator('#transcript').inner_text()
+            page.on('response', lambda response: errors.append(str(response.status)+' '+response.url)
+                    if response.status>=400 else None)
+            page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='domcontentloaded')
+            page.wait_for_function("window.__ready?.ready")
+            wait_pane(page,0,'Historical answer')
+            assert page.locator('#panel-office').is_hidden()
+
+            # Open an independent real conversation alongside the first.
+            pane(page,0).locator('[data-action=split-horizontal]').click()
+            page.locator('[data-session=cam-1]').click()
+            assert page.locator('.chat-pane').count()==2
+            draft(page,0).fill('draft minh')
+            draft(page,1).fill('draft cam')
+            assert draft(page,0).input_value()=='draft minh'
+            assert draft(page,1).input_value()=='draft cam'
+
+            # New or closed tabs do not leak a draft between independent sessions.
+            pane(page,0).locator('[data-action=new-tab]').click()
+            draft(page,0).fill('unsent new')
+            pane(page,0).locator('.tab-active [data-action=close-tab]').click()
+            assert draft(page,0).input_value()=='draft minh'
+            assert draft(page,1).input_value()=='draft cam'
+
+            # Actual two simultaneous backend runs, isolated transcripts and cancellation.
+            page.locator('#railOffice').click()
             page.wait_for_function("document.querySelector('#officeFrame').contentWindow.clawenDemo?.stats().assetsReady")
-            wait_mode(page, 'black', 'seatedIdle')
-            assert set(office_modes(page).values()) == {'seatedIdle'}
+            wait_mode(page,'black','seatedIdle')
+            send(page,0,'normal minh')
+            send(page,1,'cancel me')
+            wait_mode(page,'black','typing')
+            wait_mode(page,'orange','typing')
+            wait_pane(page,0,'Early ')
+            wait_pane(page,1,'cancel me')
+            assert 'cancel me' not in pane(page,0).locator('.pane-transcript').inner_text()
+            assert 'normal minh' not in pane(page,1).locator('.pane-transcript').inner_text()
+            pane(page,1).locator('[data-action=cancel]').click()
+            wait_pane_status(page,1,'Đã hủy')
+            wait_pane(page,0,'Early late')
+            wait_mode(page,'black','seatedIdle')
+            wait_mode(page,'orange','seatedIdle')
+            page.locator('#railOffice').click()
 
-            # History and draft are session-scoped, not tied to a single fabricated transcript.
-            page.locator('#draft').fill('draft minh')
-            page.locator('[data-agent=orange]').click()
-            page.locator('#draft').fill('draft cam')
-            page.locator('[data-agent=black]').click()
-            assert page.locator('#draft').input_value() == 'draft minh'
-            new_session(page)
-            wait_mode(page, 'black', 'typing')
-            assert office_modes(page)['orange'] == 'seatedIdle'
-            wait_content(page, 'Early ')
-            page.locator('[data-agent=orange]').click()
-            assert page.locator('#draft').input_value() == 'draft cam'
-            page.locator('[data-agent=black]').click()
-            wait_content(page, 'Early late')
-            assert 'Early Early' not in page.locator('#transcript').inner_text()
-            wait_mode(page, 'black', 'seatedIdle')
-            assert page.locator('#runtimeCancel').is_hidden()
-
-            # A burst of provider tokens mutates cached text but coalesces visible Markdown work.
-            before = page.evaluate('window.__testCounters.messages')
-            page.locator('#draft').fill('burst')
-            page.locator('#sendButton').click()
-            wait_content(page, 'Early ')
+            # Stream 96 token chunks in one burst; visible Markdown updates are coalesced per pane.
+            before=page.evaluate('window.__testCounters.messages')
+            send(page,0,'burst')
+            wait_pane(page,0,'burst')
             page.evaluate("""
                 () => {
                     window.__markdownUpdates=0;
@@ -227,74 +253,74 @@ def run():
                         window.__markdownUpdates += records.filter(record =>
                             record.target instanceof HTMLElement && record.target.classList.contains('runtime-content')
                         ).length;
-                    }).observe(document.querySelector('#transcript'), {childList:true, subtree:true});
+                    }).observe(document.querySelectorAll('.pane-transcript')[0], {childList:true, subtree:true});
                 }
             """)
-            wait_content(page, 'chunk-95')
-            assert page.evaluate('window.__markdownUpdates') <= 5
-            wait_mode(page, 'black', 'seatedIdle')
-            assert page.evaluate('window.__testCounters.messages') - before <= 2
-            assert page.locator('.runtime-content').last.inner_text().count('chunk-95') == 1
+            wait_pane(page,0,'chunk-95')
+            assert page.evaluate('window.__markdownUpdates')<=5
+            wait_pane_status(page,0,'Hoàn thành')
+            assert page.evaluate('window.__testCounters.messages')-before<=2
+            assert pane(page,0).locator('.runtime-content').last.inner_text().count('chunk-95')==1
 
-            # Fast completion before the Send RPC returns must never resurrect a "running" turn.
-            page.locator('#draft').fill('fast')
-            page.locator('#sendButton').click()
-            wait_content(page, '<img id="injected"> complete')
-            assert page.locator('#injected').count() == 0
-            page.wait_for_function("document.querySelector('#chatStatus').textContent === 'Hoàn thành'")
-            wait_mode(page, 'black', 'seatedIdle')
+            # Final event can precede RPC settlement. Raw HTML remains literal text.
+            send(page,0,'fast')
+            wait_pane(page,0,'<img id="injected"> complete')
+            assert page.locator('#injected').count()==0
+            wait_pane_status(page,0,'Hoàn thành')
 
-            page.locator('#draft').fill('cancel me')
-            page.locator('#sendButton').click()
-            page.locator('#runtimeCancel').click()
-            page.wait_for_function("document.querySelector('#chatStatus').textContent === 'Đã hủy'")
-            wait_mode(page, 'black', 'seatedIdle')
+            # Third real conversation opens into a third pane, without duplicate sessions.
+            pane(page,1).locator('[data-action=add-pane]').click()
+            page.locator('[data-session=trang-1]').click()
+            assert page.locator('.chat-pane').count()==3
+            wait_pane(page,2,'Third response')
+            assert page.evaluate("document.querySelectorAll('.chat-pane')[1].getBoundingClientRect().x === document.querySelectorAll('.chat-pane')[2].getBoundingClientRect().x")
+            assert page.evaluate("document.querySelectorAll('.chat-pane')[1].getBoundingClientRect().y < document.querySelectorAll('.chat-pane')[2].getBoundingClientRect().y")
 
-            # Choosing a cat via the renderer still selects chat without moving the cat.
-            page.evaluate("document.querySelector('#officeFrame').contentWindow.clawenDemo.select('cat6')")
-            page.wait_for_function("document.querySelector('#chatName').textContent.includes('Trắng')")
-            assert page.locator('#draft').is_enabled()
-            assert page.locator('#sendButton').is_disabled()
+            # New session is created only when Send has a CLI and a native directory.
+            pane(page,2).locator('[data-action=new-tab]').click()
+            pane(page,2).locator('[data-part=agent-choice]').click()
+            pane(page,2).locator('[data-action=pick-agent][data-value=cat4]').click()
+            pane(page,2).locator('[data-part=provider-choice]').click()
+            assert pane(page,2).locator('[data-action=pick-provider][data-value=claude]').is_disabled()
+            pane(page,2).locator('[data-action=pick-provider][data-value=codex]').click()
+            draft(page,2).fill('Review mới')
+            assert pane(page,2).locator('[data-action=send]').is_disabled()
+            pane(page,2).locator('[data-action=pick-workspace]').click()
+            page.wait_for_function("document.querySelectorAll('[data-part=workspace-label]')[2].textContent==='workspace'")
+            pane(page,2).locator('[data-action=send]').click()
+            page.wait_for_function("document.querySelectorAll('[data-session]').length===4")
+            wait_pane(page,2,'Review mới')
+            wait_pane_status(page,2,'Hoàn thành')
 
-            page.locator('[data-agent=black]').click()
-            page.locator('[data-session=minh-1]').click()
-            wait_content(page, 'Historical answer')
-            assert page.locator('#draft').input_value() == 'draft minh'
+            # Disabled provider preserves the transcript and blocks new sends, then refresh restores it.
+            page.evaluate("window.__disabledProviders=['codex'];window.dispatchEvent(new CustomEvent('clawen:providers-changed'))")
+            page.wait_for_function("document.querySelectorAll('.pane-availability:not([hidden])').length===3")
+            draft(page,1).fill('draft survives')
+            assert pane(page,1).locator('[data-action=send]').is_disabled()
+            page.evaluate("window.__disabledProviders=[];window.dispatchEvent(new CustomEvent('clawen:providers-changed'))")
+            page.wait_for_function("document.querySelectorAll('.pane-availability:not([hidden])').length===0")
+
+            # Restore all three panes, selected tabs and independent local drafts after reload.
+            draft(page,0).fill('left draft')
+            draft(page,2).fill('third draft')
+            pane(page,2).locator('[data-action=split-vertical]').click()
+            assert page.locator('#paneWorkspace').get_attribute('data-direction')=='vertical'
             page.reload()
-            page.wait_for_function("document.querySelectorAll('[data-session]').length === 3")
-            page.locator('[data-session=minh-1]').click()
-            wait_content(page, 'Historical answer')
-
-            # Panel reorder/hide still preserves an actively selected conversation.
-            page.locator('#layoutButton').click()
-            page.locator('[data-move=office][data-delta="-1"]').click()
-            page.locator('[data-show=office]').uncheck()
-            page.locator('[data-show=office]').check()
-            assert page.locator('[data-session=minh-1]').get_attribute('aria-current') == 'true'
-            page.locator('#layoutButton').click()
-            page.locator('[data-focus=chat]').click()
-            assert page.locator('#panel-office').is_hidden()
-            page.locator('[data-focus=office]').click()
-            assert page.locator('#panel-chat').is_hidden()
-            page.locator('[data-focus=balanced]').click()
-            assert page.locator('#panel-chat').is_visible()
-            assert page.locator('#panel-office').is_visible()
-            assert page.locator('[data-session=minh-1]').get_attribute('aria-current') == 'true'
-            # A custom split survives temporary focus presets and restart.
-            page.locator('[data-focus=office]').click()
-            page.reload()
-            page.wait_for_function("document.body.classList.contains('runtime-live')")
-            assert page.locator('#panel-chat').is_hidden()
-            page.locator('[data-focus=balanced]').click()
-            assert page.locator('#panel-office').is_visible()
-            assert page.locator('#panel-chat').is_visible()
-            page.wait_for_function("document.querySelector('[data-session=minh-1]')?.getAttribute('aria-current') === 'true'")
-            assert page.evaluate("document.querySelector('#panel-office').getBoundingClientRect().x < document.querySelector('#panel-chat').getBoundingClientRect().x")
+            page.wait_for_function("window.__ready?.ready")
+            assert page.locator('.chat-pane').count()==3
+            assert page.locator('#paneWorkspace').get_attribute('data-direction')=='vertical'
+            assert draft(page,0).input_value()=='left draft'
+            assert draft(page,1).input_value()=='draft survives'
+            assert draft(page,2).input_value()=='third draft'
+            wait_pane(page,2,'Review mới')
+            pane(page,2).locator('[data-action=close-pane]').click()
+            assert page.locator('.chat-pane').count()==2
+            assert page.locator('[data-session]').count()==4
+            pane(page,1).locator('[data-action=split-horizontal]').click()
             page.set_viewport_size({'width':1000,'height':650})
-            assert page.evaluate("document.querySelector('#workspace').scrollWidth <= document.querySelector('#workspace').clientWidth + 2")
-            page.screenshot(path=str(ROOT/'qa/runtime-chat.png'))
-            assert not errors, errors
-            print('PASS: actual frontend contract, history, stream races, cancel, six agent states, provider/workspace, escaping, reload, drafts and layout.')
+            assert page.evaluate("document.querySelector('#workspace').scrollWidth <= document.querySelector('#workspace').clientWidth+2")
+            assert not errors,errors
+            print('PASS: independent sessions/panes, concurrent streams/cancel, 96-delta batch, fast completion, native picker, CLI enable refresh, 3-pane restore, persistent drafts, zero HTTP/JS errors.')
             browser.close()
     finally:
         server.shutdown()

@@ -65,13 +65,13 @@ POPULATED = r"""
 
 def ready(page):
     page.wait_for_function("document.body.classList.contains('runtime-live')")
-    page.wait_for_function("document.querySelector('#officeFrame').contentWindow.clawenDemo?.stats().assetsReady")
-    wait_mode(page, 'black', 'seatedIdle')
+    page.wait_for_function("document.querySelectorAll('.chat-pane').length > 0")
+    page.wait_for_function("window.__runtimeReady?.ready === true")
     page.evaluate("""
         () => {
             const badge=document.createElement('div');
             badge.textContent='QA FIXTURE · DỮ LIỆU MINH HỌA';
-            badge.style.cssText='position:fixed;top:49px;right:8px;z-index:200;padding:4px 7px;font:10px sans-serif;background:#f2dca6;color:#5b4926;border-radius:4px;pointer-events:none';
+            badge.style.cssText='position:fixed;top:43px;right:9px;z-index:200;padding:4px 7px;font:10px sans-serif;background:#e1c792;color:#594624;border-radius:4px;pointer-events:none';
             document.body.append(badge);
         }
     """)
@@ -86,6 +86,33 @@ def screenshot(page, name, size):
     print(f'{path} {path.stat().st_size} {hashlib.sha256(path.read_bytes()).hexdigest()}', flush=True)
 
 
+SECOND = r"""
+(() => {
+    const data=JSON.parse(localStorage.getItem('clawen-test-store'));
+    const now=new Date().toISOString();
+    const entry=(id,role,content,sequence)=>({
+        id,sessionId:'qa-api',turnId:'qa-api-turn',role,content,sequence,error:'',status:'completed',
+        createdAt:now,updatedAt:now
+    });
+    data.messages['qa-api'] = [
+        entry('qa-api-user','user','Kiểm tra cách dashboard gọi API và xử lý phản hồi lỗi.',1),
+        entry('qa-api-agent','assistant',
+            '### Luồng dữ liệu dashboard\n- Tách API client khỏi component.\n- Xử lý trạng thái đang tải và lỗi riêng.\n\n**Đề xuất:** dùng một hàm tải dữ liệu cho mỗi endpoint.\n\n```ts\nconst result = await api.getDashboard();\nreturn result.items;\n```\n\nCó thể bổ sung test phản hồi lỗi trước khi thay đổi giao diện.',2)
+    ];
+    data.messages['qa-bug'] = [
+        {...entry('qa-bug-user','user','Kiểm tra lỗi hiển thị báo cáo khi dữ liệu rỗng.',1),sessionId:'qa-bug',turnId:'qa-bug-turn'},
+        {...entry('qa-bug-agent','assistant','### Phân tích báo cáo\n- Kiểm tra dữ liệu rỗng trước khi render.\n- Giữ thông báo lỗi tách biệt.\n\nĐề xuất thêm test với danh sách rỗng.',2),sessionId:'qa-bug',turnId:'qa-bug-turn'}
+    ];
+    localStorage.setItem('clawen-test-store',JSON.stringify(data));
+})();
+"""
+
+LIFECYCLE = """
+window.addEventListener('clawen:runtime-ready', event => {window.__runtimeReady=event.detail;});
+window.addEventListener('clawen:open-settings', event => {window.__settingsOpen=event.detail || {};});
+"""
+
+
 def run():
     server = http.server.ThreadingHTTPServer(
         ('127.0.0.1', 0), functools.partial(Handler, directory=ROOT / 'frontend')
@@ -96,51 +123,65 @@ def run():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=['--no-sandbox'])
-            for name, seed in [('empty', EMPTY), ('unavailable', EMPTY), ('populated', POPULATED)]:
-                page = browser.new_page(viewport={'width': 1440, 'height': 850})
-                fixture = FIXTURE.replace("{id:'codex',name:'Codex',installed:true}", "{id:'codex',name:'Codex',installed:false}") if name == 'unavailable' else FIXTURE
-                page.add_init_script("if(window === window.top) {" + seed + "}\n" + fixture)
-                page.on('pageerror', lambda error: errors.append(str(error)))
-                page.goto(f'http://127.0.0.1:{server.server_port}/', wait_until='domcontentloaded')
-                ready(page)
-                if name in ('empty', 'unavailable'):
-                    page.wait_for_selector('.runtime-welcome')
-                    assert page.locator('[data-session]').count() == 0
-                    assert page.locator('#draft').is_enabled()
-                    assert page.locator('#sendButton').is_disabled()
-                    if name == 'unavailable':
-                        page.locator('[data-agent=cat4]').click()
-                        page.locator('#runtimeAvailability').wait_for()
-                        assert page.locator('#runtimeAvailabilityTitle').inner_text() == 'Chưa cài CLI'
-                        assert 'đăng nhập' in page.locator('#runtimeAvailabilityHint').inner_text()
-                        page.locator('#runtimeProviderChoice').click()
-                        assert page.locator('[data-pick-provider=codex]').is_disabled()
-                        assert page.locator('[data-pick-provider=claude]').is_disabled()
-                        page.locator('#runtimeProviderChoice').click()
-                        page.locator('#runtimePick').click()
-                        page.wait_for_function("document.querySelector('#runtimePickedPath').textContent==='workspace'")
-                        page.locator('#draft').fill('Dữ liệu thử, không gọi provider')
-                        assert page.locator('#sendButton').is_disabled()
-                        page.locator('#runtimeProviderRefresh').click()
-                        assert page.locator('#runtimeAvailability').is_visible()
-                        assert page.evaluate('window.__testCounters.sends') == 0
-                        page.locator('#draft').fill('')
-                else:
-                    page.wait_for_selector('.runtime-code-block')
-                    assert page.locator('.workspace-group').count() == 2
-                    assert page.locator('[data-session]').count() == 5
-                    assert page.locator('.runtime-code-block pre').count() == 1
-                    assert page.locator('.runtime-content ul li').count() == 3
-                assert page.evaluate("document.querySelector('#panel-chat').getBoundingClientRect().width > document.querySelector('#panel-office').getBoundingClientRect().width")
-                screenshot(page, f'workspace-ux-{name}-1440.png', (1440, 850))
-                screenshot(page, f'workspace-ux-{name}-1000.png', (1000, 650))
-                if name == 'populated':
-                    page.locator('#themeButton').click()
-                    screenshot(page, 'workspace-ux-populated-dark.png', (1440, 850))
-                page.close()
+            page = browser.new_page(viewport={'width':1440,'height':850})
+            unavailable = FIXTURE.replace("{id:'codex',name:'Codex',installed:true", "{id:'codex',name:'Codex',installed:false")
+            page.add_init_script("if(window === window.top) {" + EMPTY + LIFECYCLE + "}\n" + unavailable)
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='domcontentloaded')
+            ready(page)
+            assert page.locator('#panel-office').is_hidden()
+            assert page.locator('.pane-availability').is_visible()
+            assert page.locator('.availability-copy strong').inner_text() == 'Chưa cài CLI'
+            assert page.locator('[data-part=draft]').is_enabled()
+            assert page.locator('[data-action=send]').is_disabled()
+            assert page.locator('[data-session]').count() == 0
+            page.locator('[data-part=provider-choice]').click()
+            assert page.locator('[data-action=pick-provider][data-value=codex]').is_disabled()
+            assert page.locator('[data-action=pick-provider][data-value=claude]').is_disabled()
+            page.locator('[data-part=provider-choice]').click()
+            page.locator('[data-action=provider-settings]').click()
+            assert page.evaluate("window.__settingsOpen.section") == 'providers'
+            page.locator('#settingsBottom').click()
+            assert page.evaluate("Object.keys(window.__settingsOpen).length") == 0
+            screenshot(page,'pane-empty-unavailable-1440.png',(1440,850))
+            screenshot(page,'pane-empty-unavailable-1000.png',(1000,650))
+            page.close()
+
+            page = browser.new_page(viewport={'width':1440,'height':850})
+            page.add_init_script("if(window === window.top) {" + POPULATED + SECOND + LIFECYCLE + "}\n" + FIXTURE)
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='domcontentloaded')
+            ready(page)
+            page.wait_for_selector('.runtime-code-block')
+            assert page.locator('.workspace-group').count() == 2
+            assert page.locator('[data-session]').count() == 5
+            screenshot(page,'pane-populated-1440.png',(1440,850))
+            page.locator('[data-action=split-horizontal]').click()
+            page.locator('[data-session=qa-api]').click()
+            page.wait_for_function("document.querySelectorAll('.chat-pane').length === 2 && document.querySelectorAll('.runtime-code-block').length === 2")
+            assert page.locator('.chat-pane').nth(0).locator('.pane-transcript').inner_text().find('luồng đăng nhập') >= 0
+            assert 'dashboard' in page.locator('.chat-pane').nth(1).locator('.pane-transcript').inner_text()
+            assert page.locator('.chat-pane').nth(0).bounding_box()['x'] < page.locator('.chat-pane').nth(1).bounding_box()['x']
+            screenshot(page,'pane-split-dark-1440.png',(1440,850))
+            screenshot(page,'pane-split-dark-1000.png',(1000,650))
+            page.set_viewport_size({'width':1440,'height':850})
+            page.locator('.chat-pane').nth(1).locator('[data-action=add-pane]').click()
+            page.locator('[data-session=qa-bug]').click()
+            page.wait_for_function("document.querySelectorAll('.chat-pane').length===3 && document.querySelectorAll('.pane-transcript')[2].textContent.includes('Phân tích báo cáo')")
+            screenshot(page,'pane-three-dark-1440.png',(1440,850))
+            screenshot(page,'pane-three-dark-1000.png',(1000,650))
+            page.locator('.chat-pane').nth(2).locator('[data-action=close-pane]').click()
+            page.locator('#themeButton').click()
+            screenshot(page,'pane-split-light-1440.png',(1440,850))
+            page.locator('#railOffice').click()
+            page.wait_for_function("document.querySelector('#officeFrame').contentWindow.clawenDemo?.stats().assetsReady")
+            wait_mode(page,'black','seatedIdle')
+            assert page.locator('#panel-office').is_visible()
+            screenshot(page,'pane-office-1440.png',(1440,850))
+            page.close()
             browser.close()
-            assert not errors, errors
-            print('PASS: empty/unavailable/populated native shell fixture, session grouping, Markdown, chat-first sizing, dark theme and responsive widths.')
+            assert not errors,errors
+            print('PASS: native dark default, no CLI, actual project sessions, split chat, light/compact, optional office, Settings event.')
     finally:
         server.shutdown()
 
