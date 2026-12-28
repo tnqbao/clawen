@@ -22,13 +22,15 @@ var errRuntimeUnavailable = errors.New("agent runtime unavailable; check Clawen'
 // Runtime is the desktop Wails binding. Provider and SQLite logic lives in
 // internal packages, not in the WebView or application lifecycle.
 type Runtime struct {
-	mu               sync.RWMutex
-	ctx              context.Context
-	service          *agentruntime.Service
-	data             *appdata.Directory
-	startupErr       error
-	terminals        *terminal.Manager
-	pickedWorkspaces map[string]struct{}
+	mu                  sync.RWMutex
+	ctx                 context.Context
+	service             *agentruntime.Service
+	registry            *agentcli.Registry
+	pickedProviderPaths map[agentcli.ProviderID]string
+	data                *appdata.Directory
+	startupErr          error
+	terminals           *terminal.Manager
+	pickedWorkspaces    map[string]struct{}
 }
 
 func (r *Runtime) startup(ctx context.Context) {
@@ -43,6 +45,13 @@ func (r *Runtime) startup(ctx context.Context) {
 		return
 	}
 
+	registry, err := agentcli.OpenRegistry(data.ProviderSettingsPath)
+	if err != nil {
+		data.Close()
+		r.failStartup(err)
+		return
+	}
+
 	store, err := chatstore.Open(ctx, data.DatabasePath)
 	if err != nil {
 		data.Close()
@@ -50,7 +59,7 @@ func (r *Runtime) startup(ctx context.Context) {
 		return
 	}
 
-	service, err := agentruntime.New(store, agentcli.NewRegistry(), func(event agentruntime.Event) {
+	service, err := agentruntime.New(store, registry, func(event agentruntime.Event) {
 		wailsruntime.EventsEmit(ctx, runEventTopic, event)
 	})
 	if err != nil {
@@ -62,6 +71,8 @@ func (r *Runtime) startup(ctx context.Context) {
 
 	r.data = data
 	r.service = service
+	r.registry = registry
+	r.pickedProviderPaths = make(map[agentcli.ProviderID]string)
 	r.terminals = terminal.NewManager(func(event terminal.Event) {
 		wailsruntime.EventsEmit(ctx, terminalEventTopic, event)
 	})
@@ -70,8 +81,11 @@ func (r *Runtime) startup(ctx context.Context) {
 
 func (r *Runtime) failStartup(err error) {
 	r.startupErr = errRuntimeUnavailable
-	if errors.Is(err, appdata.ErrInUse) {
+	switch {
+	case errors.Is(err, appdata.ErrInUse):
 		r.startupErr = appdata.ErrInUse
+	case errors.Is(err, agentcli.ErrProviderSettings):
+		r.startupErr = agentcli.ErrProviderSettings
 	}
 
 	// Avoid logging SQL, paths, prompts, provider stderr, or credentials.
@@ -98,6 +112,8 @@ func (r *Runtime) shutdown(context.Context) {
 	service, data, terminals := r.service, r.data, r.terminals
 	r.service, r.data, r.ctx, r.terminals = nil, nil, nil, nil
 	r.pickedWorkspaces = nil
+	r.registry = nil
+	r.pickedProviderPaths = nil
 	r.mu.Unlock()
 
 	if terminals != nil {

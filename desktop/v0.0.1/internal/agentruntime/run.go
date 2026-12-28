@@ -26,7 +26,7 @@ func (s *Service) execute(
 	stop context.CancelFunc,
 	session chatstore.Session,
 	turn chatstore.Turn,
-	request agentcli.Request,
+	run agentcli.RunFunc,
 ) {
 	defer s.wg.Done()
 	defer stop()
@@ -38,7 +38,7 @@ func (s *Service) execute(
 	s.emit(statusEvent(base, chatstore.StatusRunning, ""))
 
 	state := runState{}
-	err := s.registry.Run(ctx, request, func(event agentcli.Event) {
+	err := run(ctx, func(event agentcli.Event) {
 		if state.failure != "" || ctx.Err() != nil {
 			return
 		}

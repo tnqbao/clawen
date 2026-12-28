@@ -9,13 +9,17 @@ import (
 	"runtime"
 )
 
-const databaseName = "sessions.sqlite3"
+const (
+	databaseName         = "sessions.sqlite3"
+	providerSettingsName = "providers.json"
+)
 
 var ErrInUse = errors.New("another Clawen instance is using this data directory")
 
 type Directory struct {
-	DatabasePath string
-	lock         *os.File
+	DatabasePath         string
+	ProviderSettingsPath string
+	lock                 *os.File
 }
 
 func Open() (*Directory, error) {
@@ -80,8 +84,9 @@ func openDirectory(path string) (*Directory, error) {
 	}
 
 	return &Directory{
-		DatabasePath: filepath.Join(path, databaseName),
-		lock:         lock,
+		DatabasePath:         filepath.Join(path, databaseName),
+		ProviderSettingsPath: filepath.Join(path, providerSettingsName),
+		lock:                 lock,
 	}, nil
 }
 

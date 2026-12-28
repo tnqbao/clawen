@@ -20,13 +20,15 @@ type fakeRegistry struct {
 
 func (f fakeRegistry) Providers() []agentcli.Provider {
 	return []agentcli.Provider{
-		{ID: agentcli.ProviderID("codex"), Name: "Codex", Installed: true, Executable: "/private/bin/codex"},
-		{ID: agentcli.ProviderID("claude"), Name: "Claude Code", Installed: false},
+		{ID: agentcli.ProviderID("codex"), Name: "Codex", Installed: true, Enabled: true, Executable: "/private/bin/codex"},
+		{ID: agentcli.ProviderID("claude"), Name: "Claude Code", Installed: false, Enabled: true},
 	}
 }
 
-func (f fakeRegistry) Run(ctx context.Context, req agentcli.Request, emit func(agentcli.Event)) error {
-	return f.run(ctx, req, emit)
+func (f fakeRegistry) Prepare(req agentcli.Request) (agentcli.RunFunc, error) {
+	return func(ctx context.Context, emit func(agentcli.Event)) error {
+		return f.run(ctx, req, emit)
+	}, nil
 }
 
 func openStore(t *testing.T, path string) *chatstore.Store {

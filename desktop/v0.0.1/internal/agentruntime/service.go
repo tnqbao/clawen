@@ -30,6 +30,7 @@ var (
 	ErrSession      = errors.New("conversation not found")
 	ErrProvider     = errors.New("unknown agent provider")
 	ErrNotInstalled = errors.New("agent CLI is not installed or is unavailable")
+	ErrDisabled     = errors.New("agent provider is disabled; enable it in Settings")
 	ErrWorkspace    = errors.New("select an existing workspace directory")
 	ErrPrompt       = errors.New("enter a non-empty prompt of at most 64 KiB")
 	ErrBusy         = errors.New("this conversation already has a running turn")
@@ -53,13 +54,14 @@ type Store interface {
 
 type Registry interface {
 	Providers() []agentcli.Provider
-	Run(context.Context, agentcli.Request, func(agentcli.Event)) error
+	Prepare(agentcli.Request) (agentcli.RunFunc, error)
 }
 
 type ProviderInfo struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Installed bool   `json:"installed"`
+	Enabled   bool   `json:"enabled"`
 }
 
 type EventKind string
@@ -158,7 +160,7 @@ func (s *Service) ListProviders() ([]ProviderInfo, error) {
 
 	for _, provider := range providers {
 		result = append(result, ProviderInfo{
-			ID: string(provider.ID), Name: provider.Name, Installed: provider.Installed,
+			ID: string(provider.ID), Name: provider.Name, Installed: provider.Installed, Enabled: provider.Enabled,
 		})
 	}
 
@@ -169,6 +171,10 @@ func (s *Service) installedProvider(id string) (agentcli.ProviderID, error) {
 	for _, provider := range s.registry.Providers() {
 		if string(provider.ID) != id {
 			continue
+		}
+
+		if !provider.Enabled {
+			return "", ErrDisabled
 		}
 
 		if !provider.Installed {
@@ -313,14 +319,19 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 		return chatstore.Turn{}, ErrStorage
 	}
 
-	provider, err := s.installedProvider(session.Provider)
-	if err != nil {
-		return chatstore.Turn{}, err
-	}
-
 	workspace, err := Workspace(session.WorkingDir)
 	if err != nil || workspace != session.WorkingDir {
 		return chatstore.Turn{}, ErrWorkspace
+	}
+
+	request := agentcli.Request{
+		Provider: agentcli.ProviderID(session.Provider), Prompt: prompt, WorkingDirectory: workspace,
+		SessionID: session.ProviderSessionID,
+	}
+
+	run, err := s.registry.Prepare(request)
+	if err != nil {
+		return chatstore.Turn{}, providerPreparationError(err)
 	}
 
 	turn, err := s.store.StartTurn(ctx, session.ID, prompt)
@@ -336,14 +347,20 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 	s.runs[sessionID] = stop
 	s.wg.Add(1)
 
-	request := agentcli.Request{
-		Provider: provider, Prompt: prompt, WorkingDirectory: workspace,
-		SessionID: session.ProviderSessionID,
-	}
-
-	go s.execute(runCtx, stop, session, turn, request)
+	go s.execute(runCtx, stop, session, turn, run)
 
 	return turn, nil
+}
+
+func providerPreparationError(err error) error {
+	switch {
+	case errors.Is(err, agentcli.ErrProviderDisabled):
+		return ErrDisabled
+	case errors.Is(err, agentcli.ErrProviderNotInstalled):
+		return ErrNotInstalled
+	default:
+		return ErrProvider
+	}
 }
 
 // Cancel is idempotent so a completed turn racing the stop button is safe.

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 )
 
 type ProviderID string
@@ -25,6 +26,7 @@ type Provider struct {
 	Name       string     `json:"name"`
 	Executable string     `json:"executable"`
 	Installed  bool       `json:"installed"`
+	Enabled    bool       `json:"enabled"`
 }
 
 type Request struct {
@@ -74,6 +76,10 @@ type eventParser interface {
 type Registry struct {
 	adapters []adapter
 	lookPath func(string) (string, error)
+
+	mu           sync.RWMutex
+	settingsPath string
+	settings     map[ProviderID]ProviderConfig
 }
 
 // NewRegistry discovers the supported executable names on the process PATH.
@@ -82,25 +88,29 @@ func NewRegistry() *Registry {
 	return &Registry{
 		adapters: []adapter{codexAdapter{}, claudeAdapter{}},
 		lookPath: lookupProviderExecutable,
+		settings: make(map[ProviderID]ProviderConfig),
 	}
 }
 
 func lookupProviderExecutable(name string) (string, error) {
 	if runtime.GOOS == "windows" {
-		// Require a native executable. Do not invoke .cmd/.bat shims via
-		// cmd.exe because command-shell quoting is not an argv boundary.
-		return exec.LookPath(name + ".exe")
+		return lookupWindowsProvider(name)
 	}
 
 	return exec.LookPath(name)
 }
 
 func (r *Registry) Providers() []Provider {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+
 	providers := make([]Provider, 0, len(r.adapters))
 	for _, a := range r.adapters {
 		p := a.provider()
-		_, err := r.lookPath(p.Executable)
+		config := r.config(p.ID)
+		_, err := r.resolve(a, config)
 		p.Installed = err == nil
+		p.Enabled = config.Enabled
 		providers = append(providers, p)
 	}
 
@@ -137,39 +147,68 @@ func validateRequest(req Request) error {
 	return nil
 }
 
-// Run executes one turn synchronously. Each event is delivered in order to emit,
-// which must return promptly. The caller owns the session and cancellation context.
-func (r *Registry) Run(ctx context.Context, req Request, emit func(Event)) error {
-	state := &streamState{emit: emit, expectedSessionID: req.SessionID}
+// RunFunc owns an immutable provider selection for one accepted turn.
+type RunFunc func(context.Context, func(Event)) error
 
-	err := r.run(ctx, req, state)
-	if err != nil {
-		state.send(Event{Kind: Failed, Text: err.Error(), SessionID: state.sessionID})
-		return err
-	}
-
-	state.send(Event{Kind: Completed, SessionID: state.sessionID})
-	return nil
-}
-
-func (r *Registry) run(ctx context.Context, req Request, state *streamState) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
+// Prepare validates the request and captures its executable and arguments
+// before a turn is persisted. Settings changes affect only future turns.
+func (r *Registry) Prepare(req Request) (RunFunc, error) {
 	if err := validateRequest(req); err != nil {
-		return err
+		return nil, err
 	}
 
 	a, err := r.find(req.Provider)
 	if err != nil {
+		return nil, err
+	}
+
+	r.mu.RLock()
+	config := r.config(req.Provider)
+	launcher, err := r.resolve(a, config)
+	r.mu.RUnlock()
+
+	if !config.Enabled {
+		return nil, ErrProviderDisabled
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	args := append(launcher.prefix, a.args(req)...)
+	return func(ctx context.Context, emit func(Event)) error {
+		state := &streamState{emit: emit, expectedSessionID: req.SessionID}
+
+		err := runProcess(ctx, launcher.executable, args, req, a.parser(), state)
+		if err != nil {
+			state.send(Event{Kind: Failed, Text: err.Error(), SessionID: state.sessionID})
+			return err
+		}
+
+		state.send(Event{Kind: Completed, SessionID: state.sessionID})
+		return nil
+	}, nil
+}
+
+// Run executes one turn synchronously. Each event is delivered in order to emit,
+// which must return promptly. The caller owns the session and cancellation context.
+func (r *Registry) Run(ctx context.Context, req Request, emit func(Event)) error {
+	if err := ctx.Err(); err != nil {
+		if emit != nil {
+			emit(Event{Kind: Failed, Text: err.Error()})
+		}
+
 		return err
 	}
 
-	path, err := r.lookPath(a.provider().Executable)
+	run, err := r.Prepare(req)
 	if err != nil {
-		return ErrProviderNotInstalled
+		if emit != nil {
+			emit(Event{Kind: Failed, Text: err.Error()})
+		}
+
+		return err
 	}
 
-	return runProcess(ctx, path, a.args(req), req, a.parser(), state)
+	return run(ctx, emit)
 }
