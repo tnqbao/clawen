@@ -16,6 +16,9 @@ import (
 //go:embed all:frontend
 var frontend embed.FS
 
+//go:embed frontend/icon.png
+var appIcon []byte
+
 // Preview exposes local UI readiness and raster diagnostics.
 type Preview struct{}
 
@@ -52,7 +55,7 @@ func main() {
 			UniqueId:               "com.gauas.clawen",
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) { runtime.restoreWindow() },
 		},
-		Linux: &linux.Options{ProgramName: "clawen", WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
+		Linux: &linux.Options{ProgramName: "clawen", Icon: appIcon, WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
 	}); err != nil {
 		log.Fatal(fmt.Errorf("launch Clawen: %w", err))
 	}
