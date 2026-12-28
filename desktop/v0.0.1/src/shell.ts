@@ -172,7 +172,9 @@ function setVisible(k:Panel,value:boolean){if(!value&&all.filter(i=>layout.visib
 function move(k:Panel,delta:number){const i=layout.order.indexOf(k),n=i+delta;if(n<0||n>2)return;[layout.order[i],layout.order[n]]=[layout.order[n],layout.order[i]];restorable=null;applyLayout()}
 function resizePair(l:Panel,r:Panel,delta:number,w1:number,w2:number,o1:number,o2:number){
  const m1=parseFloat(getComputedStyle(panels[l]).minWidth)||176,m2=parseFloat(getComputedStyle(panels[r]).minWidth)||176;
- const d=Math.max(m1-w1,Math.min(w2-m2,delta));
+ const max1=parseFloat(getComputedStyle(panels[l]).maxWidth)||Number.POSITIVE_INFINITY;
+ const max2=parseFloat(getComputedStyle(panels[r]).maxWidth)||Number.POSITIVE_INFINITY;
+ const d=Math.max(m1-w1,w2-max2,Math.min(w2-m2,max1-w1,delta));
  if (binding && layout.visible.chat) {
   if(l!=='chat'){layout.weights[l]=Math.round(w1+d);panels[l].style.flexBasis=layout.weights[l]+'px'}
   if(r!=='chat'){layout.weights[r]=Math.round(w2-d);panels[r].style.flexBasis=layout.weights[r]+'px'}
