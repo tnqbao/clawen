@@ -323,6 +323,7 @@ export function renderMessages(
     error: string,
     newSession: boolean,
     tools: ReadonlyMap<string, ToolActivity[]> = new Map(),
+    queuedPrompt?: string,
 ): void {
     const scrollTop = transcript.scrollTop;
     const stickToBottom = transcript.scrollHeight - scrollTop - transcript.clientHeight < 80;
@@ -333,7 +334,7 @@ export function renderMessages(
     const opened = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-turn][open]')].map(details => details.dataset.toolTurn));
     for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [], opened.has(message.turnId)));
 
-    if (!loading && !messages.length && !error) {
+    if (!loading && !messages.length && !error && !queuedPrompt) {
         const welcome = create('div', 'runtime-welcome');
         if (agent.id) {
             welcome.append(avatar(agent, 'welcome-avatar'), create('h2', '', 'Nhắn ' + agent.name),
@@ -345,6 +346,25 @@ export function renderMessages(
             (welcome.firstChild as HTMLImageElement).src = 'icon.png';
         }
         container.append(welcome);
+    }
+
+    if (queuedPrompt) {
+        const user = create('article', 'runtime-message user-message');
+        user.dataset.role = 'user';
+        user.append(create('div', 'runtime-content', queuedPrompt));
+
+        const thinking = create('article', 'runtime-message agent-message');
+        thinking.dataset.queuedPrompt = 'true';
+        thinking.setAttribute('role', 'status');
+        const header = create('header', 'message-header');
+        header.append(avatar(agent), create('strong', '', agent.name));
+        const status = create('div', 'runtime-message-status');
+        status.append(statusDot('running'), create('span', '', 'Đang chuẩn bị…'));
+        const content = create('div', 'runtime-content');
+        content.append(create('p', 'message-wait', 'Agent đang chuẩn bị phản hồi.'));
+        thinking.append(header, content, status);
+
+        container.append(user, thinking);
     }
 
     if (error) container.append(create('p', 'runtime-error', errorText(error)));

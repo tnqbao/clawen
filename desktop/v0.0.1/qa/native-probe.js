@@ -98,21 +98,23 @@
         // selecting a user project folder, even on first launch.
         assert((await getSessions()).length === 0, 'fresh profile already contains sessions');
         await setDraft('fixture-success');
-        const initialSummon = presence()?.summon;
-        if (!initialSummon?.ready) assert(qs('[data-action=send]').disabled, 'send enabled before desk arrival');
-        await until(() => !qs('[data-action=send]').disabled, 'personal chat send enabled after desk arrival without picker', 30000);
-        await until(() => {
-            const actor = presence()?.agents.find(item => item.id === agent.id);
-            return presence()?.summon?.ready && ['seatedIdle', 'typing'].includes(actor?.mode);
-        }, 'actual agent seated before first send', 15000);
-        report('desk readiness verified before personal send');
+        assert(!qs('[data-action=send]').disabled, 'send must be enabled before arrival');
         await until(() => {
             const draft = qs('[data-draft-tab]');
             return draft && draft.getBoundingClientRect().width > 0;
         }, 'unsent draft visible in agent sidebar');
         report('SCREEN sidebar-before-send');
-        await pause(800);
+
         await click('[data-action=send]');
+        if (!presence()?.summon?.ready) {
+            assert(qs('[data-queued-prompt]'), 'queued thinking not shown');
+            assert((await getSessions()).length === 0, 'CLI execution started before arrival');
+        }
+        await until(() => {
+            const actor = presence()?.agents.find(item => item.id === agent.id);
+            return ['seatedIdle', 'typing'].includes(actor?.mode);
+        }, 'actual agent seated before first send', 30000);
+        report('queue accepted immediately; actual arrival gates dispatch');
         const session = await until(async () => (await getSessions()).at(0), 'durable session');
         if (agent) assert(session.agentId === agent.id, 'real roster agent not used');
         assert(session.personal && !session.workspaceId && !session.projectId, 'generic chat should be personal');

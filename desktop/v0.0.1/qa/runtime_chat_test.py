@@ -132,7 +132,7 @@ FIXTURE = r"""
                 }, 220);
                 setTimeout(() => {
                     if (running.has(id)) finish(item,turn,'completed');
-                }, prompt === 'normal minh' ? 8000 : 900);
+                }, prompt === 'normal minh' ? 20000 : 900);
             }
             return clone(turn);
         },
@@ -199,7 +199,7 @@ def send(page, index, text):
 
 
 def run():
-    server = http.server.ThreadingHTTPServer(
+    server = http.server.HTTPServer(
         ('127.0.0.1', 0), functools.partial(Handler, directory=ROOT / 'frontend')
     )
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -207,9 +207,16 @@ def run():
 
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True, args=['--no-sandbox'])
+            browser = pw.chromium.launch(headless=True, args=['--no-sandbox','--renderer-process-limit=1','--disable-gpu'])
             page = browser.new_page(viewport={'width':1440,'height':850})
-            page.add_init_script("window.addEventListener('clawen:runtime-ready',e=>window.__ready=e.detail);"+FIXTURE)
+            page.add_init_script("""window.addEventListener('clawen:runtime-ready',e=>window.__ready=e.detail);
+                window.__holdArrival = true;
+                window.addEventListener('message', event => {
+                    if (window.__holdArrival && event.data?.type === 'clawen-agent-ready') {
+                        window.__arrival = {data:event.data,source:event.source};
+                        event.stopImmediatePropagation();
+                    }
+                }, true);"""+FIXTURE)
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.on('response', lambda response: errors.append(str(response.status)+' '+response.url)
                     if response.status>=400 else None)
@@ -229,9 +236,22 @@ def run():
             assert page.evaluate('window.__testCounters.sends') == 0
             page.wait_for_function("!document.querySelector('[data-action=send]').disabled", timeout=30000)
             composer.press('Enter')
+            assert pane(page,0).locator('[data-queued-prompt]').is_visible()
+            assert page.evaluate('window.__testCounters.sends') == 0
+            assert composer.input_value() == ''
+            pane(page,0).locator('[data-action=cancel]').click()
+            assert composer.input_value() == 'keyboard\n\n'
+            assert page.evaluate('window.__testCounters.sends') == 0
+            composer.press('Enter')
+            assert pane(page,0).locator('[data-queued-prompt]').is_visible()
+            page.wait_for_function('window.__arrival', timeout=30000)
+            page.evaluate("window.__holdArrival=false; window.dispatchEvent(new MessageEvent('message', window.__arrival))")
             page.wait_for_function('window.__testCounters.sends === 1')
+            pane(page,0).locator('[data-queued-prompt]').wait_for(state='detached')
             wait_pane(page,0,'keyboard')
+            page.wait_for_function("JSON.parse(localStorage.getItem('clawen-test-store')).sessions.find(s=>s.id==='minh-1').status==='completed'")
             wait_pane_status(page,0,'Hoàn thành')
+            print('PASS keyboard + immediate queue + cancellation + actual arrival',flush=True)
 
             # Open an independent real conversation alongside the first.
             pane(page,0).locator('[data-action=split-horizontal]').click()
@@ -253,6 +273,7 @@ def run():
             # Actual two simultaneous backend runs, isolated transcripts and cancellation.
             page.locator('#railOffice').click()
             page.wait_for_function("document.querySelector('#officeFrame').contentWindow.clawenDemo?.stats().assetsReady")
+            page.locator('[data-session=cam-1]').click()
             wait_presence(page,'black','leisure')
             send(page,0,'normal minh')
             send(page,1,'cancel me')

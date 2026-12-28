@@ -48,7 +48,7 @@ interface ComposerState {
     picking: boolean;
     refreshing: boolean;
     cancelling: boolean;
-    agentReady: boolean;
+    queued: boolean;
     canCallAgent: boolean;
     status: string;
     installedAny: boolean;
@@ -225,17 +225,18 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
 export function updateComposer(view: PaneView, state: ComposerState): void {
     view.draft.disabled = state.pending || state.picking;
     view.send.disabled = !state.enabled;
-    view.cancel.hidden = !state.working;
+    view.cancel.hidden = !state.working && !state.queued;
+    view.cancel.textContent = state.queued ? 'Hủy gửi' : 'Dừng';
     view.cancel.disabled = state.cancelling;
     view.root.querySelectorAll<HTMLButtonElement>('[data-action=retry-turn]').forEach(button => {
-        button.disabled = state.pending || state.working || !state.agentReady || !providerAvailable(state.provider);
+        button.disabled = state.pending || state.working || !providerAvailable(state.provider);
     });
     view.workspaceButton.disabled = state.pending || state.picking;
     view.refresh.disabled = state.refreshing;
     view.refresh.textContent = state.refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại';
     const transcriptOwnsStatus = !!state.session && !state.pending && !state.picking
         && state.session.status !== 'idle' && !!view.transcript.querySelector('.runtime-message-status');
-    view.status.hidden = !state.canCallAgent && (state.status === 'Sẵn sàng' || transcriptOwnsStatus);
+    view.status.hidden = state.queued || (!state.canCallAgent && (state.status === 'Sẵn sàng' || transcriptOwnsStatus));
     view.status.replaceChildren(
         statusDot(state.working ? 'running' : state.session?.status || 'idle'),
         create('span', '', state.status),

@@ -24,6 +24,14 @@ interface ChatHooks {
     summon(command: SummonCommand): void;
 }
 
+interface QueuedPrompt {
+    pane: ChatPane;
+    tab: ChatTab;
+    prompt: string;
+    retry: boolean;
+    dispatching: boolean;
+}
+
 interface PendingSend {
     events: RunEvent[];
 }
@@ -46,6 +54,7 @@ export class RuntimeChat {
     private folderPicking = false;
     private messages = new Map<string, ChatMessage[]>();
     private pendingSends = new Map<string, PendingSend>();
+    private queuedPrompts = new Map<string, QueuedPrompt>();
     private localTurns = new Map<string, string>();
     private creating = new Set<string>();
     private picking = new Set<string>();
@@ -86,6 +95,7 @@ export class RuntimeChat {
 
     officeAgentReady(id: AgentID, token: number): void {
         this.desk.ready(id, token);
+        void this.dispatchQueued();
     }
 
     private refreshComposers(): void {
@@ -94,10 +104,12 @@ export class RuntimeChat {
 
     private syncDesk(): void {
         const tab = this.workspace.active();
-        this.desk.focus(this.chatVisible && !tab.placeholder ? this.agent(tab).id : '');
+        this.desk.focus(this.firstQueued()?.tab.agentId || (this.chatVisible && !tab.placeholder ? this.agent(tab).id : ''));
     }
 
     private touchDesk(pane: ChatPane): void {
+        if (this.firstQueued()) return;
+
         const tab = this.workspace.active(pane);
         if (this.chatVisible && !tab.placeholder && this.workspace.focusedPaneID === pane.id) {
             this.desk.touch(this.agent(tab).id);
@@ -110,6 +122,15 @@ export class RuntimeChat {
         const busy = this.creating.has(tab.id) || this.picking.has(tab.id)
             || !!session && (session.status === 'running' || this.pendingSends.has(session.id));
         this.desk.checkTimeout();
+        const queued = this.firstQueued();
+        if (queued) {
+            if (!queued.dispatching && this.desk.state(queued.tab.agentId) === 'unconfirmed') {
+                this.removeQueued(queued);
+                this.hooks.toast('Chưa xác nhận agent đã về bàn. Tin nhắn vẫn ở bản nháp.');
+            }
+            return;
+        }
+
         this.desk.releaseIdle(!busy && !this.workspace.draft(tab));
     }
 
@@ -203,6 +224,10 @@ export class RuntimeChat {
                     this.activatePane(pane);
                     break;
                 case 'close-tab':
+                    if (this.queuedPrompts.has(button.dataset.tab || '')) {
+                        this.hooks.toast('Hủy tin nhắn đang chờ trước khi đóng hội thoại.');
+                        break;
+                    }
                     this.workspace.closeTab(pane, button.dataset.tab || '');
                     this.renderChat();
                     this.activatePane(this.workspace.focused());
@@ -228,6 +253,10 @@ export class RuntimeChat {
                     break;
                 }
                 case 'close-pane':
+                    if (pane.tabs.some(item => this.queuedPrompts.has(item.id))) {
+                        this.hooks.toast('Hủy tin nhắn đang chờ trước khi đóng khung.');
+                        break;
+                    }
                     this.workspace.closePane(pane);
                     this.renderChat();
                     this.activatePane(this.workspace.focused());
@@ -239,6 +268,7 @@ export class RuntimeChat {
                     this.pickAgent(pane, button.dataset.value as AgentID);
                     break;
                 case 'pick-provider':
+                    if (this.queuedPrompts.has(tab.id)) break;
                     tab.provider = button.dataset.value || '';
                     this.workspace.save();
                     this.renderContext(pane);
@@ -246,6 +276,7 @@ export class RuntimeChat {
                     this.renderComposer(pane);
                     break;
                 case 'pick-workspace':
+                    if (this.queuedPrompts.has(tab.id)) break;
                     void this.chooseWorkspace(pane);
                     break;
                 case 'call-agent':
@@ -355,7 +386,7 @@ export class RuntimeChat {
 
             const pane = this.workspace.focused();
             const active = this.workspace.active(pane);
-            const tab = active.sessionID ? this.workspace.openNew(active.agentId, pane) : active;
+            const tab = active.sessionID || this.queuedPrompts.has(active.id) ? this.workspace.openNew(active.agentId, pane) : active;
             tab.workspaceId = selected.id;
             tab.workingDir = selected.path;
             this.workspace.save();
@@ -422,7 +453,7 @@ export class RuntimeChat {
         if (!this.agents.some(agent => agent.id === id)) return;
 
         const tab = this.workspace.active(pane);
-        if (tab.sessionID) return;
+        if (tab.sessionID || this.queuedPrompts.has(tab.id)) return;
 
         tab.agentId = id;
         tab.provider = '';
@@ -545,7 +576,7 @@ export class RuntimeChat {
 
         view.root.dataset.activeTab = tab.id;
         this.renderContext(pane);
-        view.draft.value = this.workspace.draft(tab);
+        view.draft.value = this.queuedPrompts.has(tab.id) ? '' : this.workspace.draft(tab);
         this.renderTranscript(pane);
         const position = this.scrollPositions.get(tab.id);
         if (changed && position !== undefined) view.transcript.scrollTop = position;
@@ -563,7 +594,7 @@ export class RuntimeChat {
         const id = tab.sessionID || '';
         this.cancelVisibleUpdate(id);
         renderMessages(view.transcript, this.messages.get(id) || [], this.agent(tab),
-            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id));
+            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id), this.queuedPrompts.get(tab.id)?.prompt);
     }
 
     private renderComposer(pane: ChatPane): void {
@@ -573,14 +604,14 @@ export class RuntimeChat {
         const tab = this.workspace.active(pane);
         const session = this.session(tab);
         const id = session?.id || '';
-        const pending = this.creating.has(tab.id) || this.pendingSends.has(id);
+        const queued = this.queuedPrompts.get(tab.id);
+        const pending = !!queued || this.creating.has(tab.id) || this.pendingSends.has(id);
         const picking = this.picking.has(tab.id);
         const working = session?.status === 'running';
         const provider = this.provider(tab);
         const available = providerAvailable(provider);
         const desk = this.desk.state(this.agent(tab).id);
-        const agentReady = desk === 'ready';
-        const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working && agentReady
+        const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working
             && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
 
         let status = 'Sẵn sàng';
@@ -598,7 +629,8 @@ export class RuntimeChat {
 
         updateComposer(view, {
             session, provider, pending, working, enabled, picking, refreshing: this.checkingProviders,
-            cancelling: this.cancelPending.has(id), agentReady, canCallAgent: !!this.agent(tab).id && available && !working && (desk === 'away' || desk === 'inactive' || desk === 'unconfirmed'), status, installedAny: this.providers.some(providerAvailable),
+            cancelling: this.cancelPending.has(id) || !!queued?.dispatching, queued: !!queued,
+            canCallAgent: !!this.agent(tab).id && available && !working && !queued && (desk === 'away' || desk === 'inactive' || desk === 'unconfirmed'), status, installedAny: this.providers.some(providerAvailable),
         });
 
         if (!this.initialized) view.availability.hidden = true;
@@ -759,17 +791,64 @@ export class RuntimeChat {
         if (message) await this.send(pane, message.content);
     }
 
+    private firstQueued(): QueuedPrompt | undefined {
+        return this.queuedPrompts.values().next().value;
+    }
+
+    private advanceQueue(): void {
+        this.syncDesk();
+        const next = this.firstQueued();
+        if (next && !next.dispatching) this.desk.touch(next.tab.agentId);
+        void this.dispatchQueued();
+    }
+
+    private removeQueued(queued: QueuedPrompt): void {
+        this.queuedPrompts.delete(queued.tab.id);
+        if (this.workspace.active(queued.pane) === queued.tab) this.renderPane(queued.pane);
+
+        this.advanceQueue();
+    }
+
+    private async dispatchQueued(): Promise<void> {
+        const queued = this.firstQueued();
+        if (!queued || queued.dispatching || this.desk.state(queued.tab.agentId) !== 'ready') return;
+
+        queued.dispatching = true;
+        this.refreshComposers();
+
+        try {
+            await this.submitPrompt(queued);
+        } finally {
+            if (this.queuedPrompts.get(queued.tab.id) === queued) this.removeQueued(queued);
+            else this.advanceQueue();
+        }
+    }
+
     async send(pane: ChatPane = this.workspace.focused(), retryPrompt?: string): Promise<void> {
         const tab = this.workspace.active(pane);
         const prompt = (retryPrompt ?? this.workspace.draft(tab)).trim();
         if (!this.initialized || !this.eventsConnected || !this.agent(tab).id || !prompt || !providerAvailable(this.provider(tab))) return;
+        if (this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id)) return;
+
+        const session = this.session(tab);
+        if (session && (session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id))) return;
 
         this.focusPane(pane);
         this.workspace.markOpen(tab);
+        const queued = { pane, tab, prompt, retry: retryPrompt !== undefined, dispatching: false };
+        this.queuedPrompts.set(tab.id, queued);
+        this.renderPane(pane);
+        this.renderCurrentRoster();
         this.syncOffice();
-        this.touchDesk(pane);
+        this.advanceQueue();
+    }
 
-        if (this.desk.state(tab.agentId) !== 'ready') return;
+    private async submitPrompt(queued: QueuedPrompt): Promise<void> {
+        const { pane, tab, prompt, retry } = queued;
+        if (!this.agent(tab).id || !providerAvailable(this.provider(tab))) {
+            this.hooks.toast('Agent hoặc CLI chưa khả dụng. Tin nhắn vẫn ở bản nháp.');
+            return;
+        }
 
         let session = this.session(tab);
         if (!session) {
@@ -788,10 +867,11 @@ export class RuntimeChat {
 
         try {
             const turn = await this.binding.Send(session.id, prompt);
-            if (retryPrompt === undefined) this.workspace.setDraft(tab, '');
+            if (!retry) this.workspace.setDraft(tab, '');
             const visible = this.workspace.visibleSession(session.id);
             const view = visible && this.views.get(visible.id);
-            if (view && retryPrompt === undefined) view.draft.value = '';
+            if (view && !retry) view.draft.value = '';
+            this.queuedPrompts.delete(tab.id);
 
             const events = pending.events.filter(event => event.turnId === turn.id);
             const terminal = events.some(event => isTerminal(event.status));
@@ -834,7 +914,7 @@ export class RuntimeChat {
             this.sessions.set(session.id, session);
             this.messages.set(session.id, []);
             this.workspace.attachSession(tab, session);
-            this.renderPane(pane);
+            if (this.workspace.active(pane) === tab) this.renderPane(pane);
             this.renderCurrentRoster();
 
             return session;
@@ -848,7 +928,14 @@ export class RuntimeChat {
     }
 
     private async cancel(pane: ChatPane): Promise<void> {
-        const session = this.session(this.workspace.active(pane));
+        const tab = this.workspace.active(pane);
+        const queued = this.queuedPrompts.get(tab.id);
+        if (queued) {
+            if (!queued.dispatching) this.removeQueued(queued);
+            return;
+        }
+
+        const session = this.session(tab);
         if (session?.status !== 'running' || this.cancelPending.has(session.id)) return;
 
         this.cancelPending.add(session.id);
