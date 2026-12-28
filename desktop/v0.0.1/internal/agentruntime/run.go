@@ -114,6 +114,20 @@ func finalStatus(ctx context.Context, failure string, runErr error) (chatstore.S
 		return chatstore.StatusFailed, responseLimit
 	case errors.Is(runErr, agentcli.ErrProviderNotInstalled):
 		return chatstore.StatusFailed, ErrNotInstalled.Error()
+	case errors.Is(runErr, agentcli.ErrCLIStart):
+		return chatstore.StatusFailed, agentcli.ErrCLIStart.Error()
+	case errors.Is(runErr, agentcli.ErrCLIAuth):
+		return chatstore.StatusFailed, agentcli.ErrCLIAuth.Error()
+	case errors.Is(runErr, agentcli.ErrCLIArguments):
+		return chatstore.StatusFailed, agentcli.ErrCLIArguments.Error()
+	case errors.Is(runErr, agentcli.ErrCLITrust):
+		return chatstore.StatusFailed, agentcli.ErrCLITrust.Error()
+	case errors.Is(runErr, agentcli.ErrCLIQuota):
+		return chatstore.StatusFailed, agentcli.ErrCLIQuota.Error()
+	case errors.Is(runErr, agentcli.ErrCLINetwork):
+		return chatstore.StatusFailed, agentcli.ErrCLINetwork.Error()
+	case errors.Is(runErr, agentcli.ErrInvalidStream):
+		return chatstore.StatusFailed, "The CLI returned an incomplete or unsupported response. Check its version."
 	case runErr != nil:
 		return chatstore.StatusFailed, providerFailure
 	default:

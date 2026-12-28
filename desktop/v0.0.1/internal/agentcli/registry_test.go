@@ -160,6 +160,11 @@ func TestRunProcessFailureAndIncompleteStream(t *testing.T) {
 		want   error
 	}{
 		{"non-zero", `printf '%s\n' 'secret-token' >&2; exit 7`, ErrRunFailed},
+		{"bad option", `printf '%s\n' "error: unexpected argument 'secret-token'" >&2; exit 2`, ErrCLIArguments},
+		{"permission", `printf '%s\n' "Permission denied: secret-token" >&2; exit 1`, ErrCLITrust},
+		{"auth", `printf '%s\n' '{"type":"turn.failed","error":{"message":"401 Unauthorized secret-token"}}'; exit 1`, ErrCLIAuth},
+		{"quota", `printf '%s\n' '{"type":"error","message":"Usage limit reached secret-token"}'; exit 1`, ErrCLIQuota},
+		{"network", `printf '%s\n' "Connection refused: secret-token" >&2; exit 1`, ErrCLINetwork},
 		{"no terminal event", `printf '%s\n' '{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}'`, ErrInvalidStream},
 		{"turn failed", `printf '%s\n' '{"type":"turn.failed","error":{"message":"secret-token"}}'`, ErrRunFailed},
 	}

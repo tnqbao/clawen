@@ -22,6 +22,7 @@ type streamState struct {
 	textBytes         int
 	complete          bool
 	rejected          bool
+	diagnostic        error
 	tools             map[string]*toolRecord
 	toolOrder         []*toolRecord
 }
