@@ -74,81 +74,105 @@ export function actionButton(action: string, label: string, className = ''): HTM
     return button;
 }
 
+function sessionRow(session: ChatSession, selected: string, openSessions: Set<string>): HTMLElement {
+    const row = create('button', 'agent-session-row');
+    row.type = 'button';
+    row.dataset.session = session.id;
+    row.classList.toggle('selected', session.id === selected);
+    row.classList.toggle('session-open', openSessions.has(session.id));
+    row.setAttribute('aria-current', String(session.id === selected));
+    row.title = session.title + ' · ' + statusLabel(session.status) + ' · Shift + click để mở cạnh nhau';
+
+    const info = create('span', 'agent-session-info');
+    info.append(create('strong', '', session.title || 'Hội thoại mới'));
+    if (session.workingDir) info.append(create('small', '', projectName(session.workingDir)));
+
+    row.append(statusDot(session.status), info, create('time', '', timeLabel(session.updatedAt)));
+    return row;
+}
+
 export function renderSidebar(
     agents: AgentIdentity[],
     selected: string,
+    selectedAgent: string,
     openSessions: Set<string>,
     sessions: ChatSession[],
     providers: Provider[],
     query: string,
 ): void {
-    const identities = new Map(agents.map(agent => [agent.id, agent]));
-    const providerNames = new Map(providers.map(provider => [provider.id, provider.name]));
-    const folders = new Map<string, ChatSession[]>();
     const list = element('conversationList');
-    const collapsed = new Set([...list.querySelectorAll<HTMLDetailsElement>('details:not([open])')]
-        .map(group => group.dataset.path));
+    const previous = new Map([...list.querySelectorAll<HTMLElement>('[data-agent-group]')].map(group => [
+        group.dataset.agentGroup, group.querySelector<HTMLButtonElement>('[data-agent-toggle]')?.getAttribute('aria-expanded') === 'true',
+    ]));
+    const providerNames = new Map(providers.map(provider => [provider.id, provider.name]));
+    const byAgent = new Map<string, ChatSession[]>();
 
     for (const session of sessions) {
-        const agent = identities.get(session.agentId);
-        const searchable = [session.title, session.workingDir, providerNames.get(session.provider), agent?.name]
-            .join(' ').toLocaleLowerCase();
-        if (query && !searchable.includes(query)) continue;
-
-        const items = folders.get(session.workingDir) || [];
-        items.push(session);
-        folders.set(session.workingDir, items);
+        const related = byAgent.get(session.agentId) || [];
+        related.push(session);
+        byAgent.set(session.agentId, related);
     }
 
     const groups: HTMLElement[] = [];
 
-    for (const [path, items] of folders) {
-        const group = create('details', 'workspace-group');
-        group.dataset.path = path;
-        group.open = !!query || !collapsed.has(path);
-        const heading = create('summary', 'workspace-group-heading');
-        const folder = create('span', 'folder-mark');
-        folder.setAttribute('aria-hidden', 'true');
-        heading.title = path;
-        heading.append(folder, create('span', 'workspace-group-title', projectName(path)),
-            create('span', 'workspace-group-count', String(items.length)));
-        group.append(heading);
+    for (const agent of agents) {
+        const allChats = byAgent.get(agent.id) || [];
+        const identityMatches = [agent.name, agent.role, providerNames.get(agent.provider || '')].join(' ').toLocaleLowerCase().includes(query);
+        const chats = query && !identityMatches
+            ? allChats.filter(session => [session.title, session.workingDir, providerNames.get(session.provider)]
+                .join(' ').toLocaleLowerCase().includes(query))
+            : allChats;
 
-        for (const session of items) {
-            const agent = identities.get(session.agentId);
-            if (!agent) continue;
+        if (query && !identityMatches && !chats.length) continue;
 
-            const row = create('button', 'session-row');
-            row.type = 'button';
-            row.dataset.session = session.id;
-            row.classList.toggle('selected', session.id === selected);
-            row.classList.toggle('session-open', openSessions.has(session.id));
-            row.setAttribute('aria-current', String(session.id === selected));
-            row.title = session.title + ' · ' + statusLabel(session.status) + ' · Shift + click để mở cạnh nhau';
+        const group = create('section', 'agent-group');
+        group.dataset.agentGroup = agent.id;
+        const active = agent.id === selectedAgent;
+        const expanded = !!query || (previous.get(agent.id) ?? (active || chats.some(chat => openSessions.has(chat.id))));
+        const current = allChats.find(session => session.status === 'running');
+        const header = create('div', 'agent-group-header' + (active ? ' agent-current' : ''));
+        const toggle = create('button', 'agent-fold', '›');
+        toggle.type = 'button';
+        toggle.dataset.agentToggle = agent.id;
+        toggle.setAttribute('aria-label', 'Mở hoặc thu gọn hội thoại của ' + agent.name);
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.disabled = !chats.length;
 
-            const info = create('div', 'session-info');
-            info.append(
-                create('strong', '', session.title || 'Hội thoại mới'),
-                create('small', '', agent.name + ' · ' + (providerNames.get(session.provider) || session.provider)),
-            );
+        const open = create('button', 'agent-row');
+        open.type = 'button';
+        open.dataset.agent = agent.id;
+        open.setAttribute('aria-current', String(active));
+        open.title = 'Mở hội thoại của ' + agent.name;
+        const info = create('span', 'agent-row-info');
+        info.append(create('strong', '', agent.name), create('small', '', current
+            ? 'Đang làm việc' : agent.role || providerNames.get(agent.provider || '') || 'AI agent'));
+        open.append(avatar(agent), info, statusDot(current ? 'running' : 'idle'));
 
-            const meta = create('span', 'session-meta');
-            meta.append(statusDot(session.status), create('time', '', timeLabel(session.updatedAt)));
-            row.append(avatar(agent), info, meta);
-            group.append(row);
-        }
+        const add = create('button', 'agent-new-chat', '+');
+        add.type = 'button';
+        add.dataset.newAgentChat = agent.id;
+        add.title = 'Hội thoại mới với ' + agent.name;
+        add.setAttribute('aria-label', add.title);
 
+        header.append(toggle, open, add);
+        const children = create('div', 'agent-session-list');
+        children.hidden = !expanded;
+        for (const session of chats) children.append(sessionRow(session, selected, openSessions));
+        group.append(header, children);
         groups.push(group);
     }
 
     if (!groups.length) {
         const empty = create('div', 'sidebar-empty');
-        empty.textContent = query ? 'Không tìm thấy hội thoại.' : 'Chưa có dự án. Tạo hội thoại mới để bắt đầu.';
+        empty.append(
+            create('strong', '', query ? 'Không tìm thấy kết quả' : 'Chưa có AI agent'),
+            create('p', '', query ? 'Thử một từ khóa khác.' : 'Tạo đồng đội đầu tiên để bắt đầu hội thoại.'),
+        );
+        if (!query) empty.append(actionButton('manage-agents', '+ Tạo AI agent', 'sidebar-create-agent'));
         groups.push(empty);
     }
 
     list.replaceChildren(...groups);
-    element('conversationLabel').textContent = 'Dự án';
 }
 
 const toolLabels: Record<ToolCategory, string> = {
@@ -284,6 +308,8 @@ export function configureRuntimeChrome(): void {
     element('workspaceRail').hidden = false;
     element('previewNavigation').hidden = true;
     element('runtimeRosterControls').hidden = false;
+    element('conversationLabel').hidden = true;
+    element('runtimeProjectControls').hidden = false;
     element('manageAgents').addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-agents')));
     element('manageProjects').addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-projects')));
     element('previewChat').hidden = true;

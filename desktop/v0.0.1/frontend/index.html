@@ -37,8 +37,8 @@
   <button class="new-chat" id="newChat"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg> Hội thoại mới</button>
   <label class="search"><svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5"/><path d="m12 12 4 4"/></svg><input id="searchInput" type="search" placeholder="Tìm kiếm" aria-label="Tìm hội thoại"></label>
   <div id="runtimeRosterControls" class="runtime-roster-controls" hidden aria-label="Quản lý workspace">
-   <button id="manageAgents" class="runtime-roster-button" type="button"><svg viewBox="0 0 20 20"><circle cx="10" cy="6" r="3"/><path d="M4 17v-2a6 6 0 0 1 12 0v2z"/></svg><span>AI agents</span><span class="runtime-roster-plus">+</span></button>
-   <button id="manageProjects" class="runtime-roster-button" type="button"><svg viewBox="0 0 20 20"><path d="M2.5 5h6l2 2h7v9h-15z"/></svg><span>Dự án</span><span class="runtime-roster-plus">+</span></button>
+   <span class="runtime-roster-label">AI agents</span>
+   <button id="manageAgents" class="runtime-roster-plus" type="button" title="Quản lý / tạo AI agent" aria-label="Quản lý / tạo AI agent">+</button>
   </div>
   <div id="previewNavigation">
   <button class="nav-link" id="scheduledButton"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>Tác vụ định kỳ</button>
@@ -49,6 +49,7 @@
   </div>
   <div class="section-label conversation-label" id="conversationLabel">Hội thoại</div>
   <div class="conversation-list" id="conversationList"></div>
+  <div id="runtimeProjectControls" class="runtime-project-controls" hidden><button id="manageProjects" class="runtime-roster-button" type="button"><svg viewBox="0 0 20 20"><path d="M2.5 5h6l2 2h7v9h-15z"/></svg><span>Dự án &amp; workspace</span><span class="runtime-project-plus">+</span></button></div>
   <footer class="sidebar-footer"><button class="icon-btn" id="settingsBottom" aria-label="Cài đặt"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2.5v2m0 11v2M2.5 10h2m11 0h2M4.7 4.7l1.4 1.4m7.8 7.8 1.4 1.4m0-10.6-1.4 1.4m-7.8 7.8-1.4 1.4"/></svg></button><button class="icon-btn" id="themeButton" aria-label="Đổi giao diện sáng tối"><svg viewBox="0 0 20 20"><path d="M13 3a7 7 0 1 0 4 10 7 7 0 0 1-4-10Z"/></svg></button><span>0.0.1</span></footer>
  </aside>
  <section class="panel office" id="panel-office" data-panel="office">
