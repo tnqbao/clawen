@@ -9,10 +9,24 @@ import (
 )
 
 const sessionColumns = `sessions.id, agent_id, provider, working_dir, title, provider_session_id,
-	sessions.status, sessions.created_at, sessions.updated_at, COALESCE(workspace_id,''), COALESCE(workspaces.project_id,'')`
+	sessions.status, sessions.created_at, sessions.updated_at, COALESCE(workspace_id,''), COALESCE(workspaces.project_id,''), sessions.personal`
 const sessionJoin = ` FROM sessions LEFT JOIN workspaces ON sessions.workspace_id = workspaces.id`
 
 func (s *Store) CreateSession(ctx context.Context, input SessionInput) (Session, error) {
+	return s.createSession(ctx, input, "")
+}
+
+// CreatePersonalSession is used only by the runtime after it provisions an
+// app-managed directory. It does not register a project or workspace.
+func (s *Store) CreatePersonalSession(ctx context.Context, input SessionInput, folder string) (Session, error) {
+	if input.WorkspaceID != "" || input.WorkingDir != "" || folder == "" {
+		return Session{}, fmt.Errorf("%w: personal chat cannot select a workspace", ErrInvalid)
+	}
+
+	return s.createSession(ctx, input, folder)
+}
+
+func (s *Store) createSession(ctx context.Context, input SessionInput, personalFolder string) (Session, error) {
 	input.AgentID = strings.TrimSpace(input.AgentID)
 	input.Provider = strings.TrimSpace(input.Provider)
 	if input.AgentID == "" || input.Provider == "" {
@@ -29,7 +43,7 @@ func (s *Store) CreateSession(ctx context.Context, input SessionInput) (Session,
 		return Session{}, err
 	}
 
-	workspace, err := sessionWorkspace(ctx, tx, input)
+	workspace, err := conversationWorkspace(ctx, tx, input, personalFolder)
 	if err != nil {
 		return Session{}, err
 	}
@@ -47,17 +61,23 @@ func (s *Store) CreateSession(ctx context.Context, input SessionInput) (Session,
 		WorkingDir:  workspace.Path,
 		WorkspaceID: workspace.ID,
 		ProjectID:   workspace.ProjectID,
+		Personal:    personalFolder != "",
 		Title:       strings.TrimSpace(input.Title),
 		Status:      StatusIdle,
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
 
+	var workspaceID any
+	if workspace.ID != "" {
+		workspaceID = workspace.ID
+	}
+
 	_, err = tx.ExecContext(ctx, `INSERT INTO sessions (
-		id, agent_id, provider, working_dir, title, status, created_at, updated_at, workspace_id
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, agent_id, provider, working_dir, title, status, created_at, updated_at, workspace_id, personal
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		session.ID, session.AgentID, session.Provider, session.WorkingDir,
-		session.Title, session.Status, now.UnixNano(), now.UnixNano(), session.WorkspaceID)
+		session.Title, session.Status, now.UnixNano(), now.UnixNano(), workspaceID, session.Personal)
 	if err != nil {
 		return Session{}, fmt.Errorf("create session: %w", err)
 	}
@@ -67,6 +87,19 @@ func (s *Store) CreateSession(ctx context.Context, input SessionInput) (Session,
 	}
 
 	return session, nil
+}
+
+func conversationWorkspace(ctx context.Context, tx *sql.Tx, input SessionInput, personalFolder string) (Workspace, error) {
+	if personalFolder == "" {
+		return sessionWorkspace(ctx, tx, input)
+	}
+
+	path, err := canonicalFolder(personalFolder)
+	if err != nil || path != personalFolder {
+		return Workspace{}, fmt.Errorf("%w: personal chat folder unavailable", ErrInvalid)
+	}
+
+	return Workspace{WorkspaceInput: WorkspaceInput{Path: path}}, nil
 }
 
 func sessionWorkspace(ctx context.Context, tx *sql.Tx, input SessionInput) (Workspace, error) {
@@ -144,7 +177,7 @@ func scanSession(row scanner) (Session, error) {
 	var session Session
 	var created, updated int64
 	err := row.Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir,
-		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID)
+		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal)
 	if err != nil {
 		return Session{}, err
 	}

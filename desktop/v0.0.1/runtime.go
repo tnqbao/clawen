@@ -59,9 +59,9 @@ func (r *Runtime) startup(ctx context.Context) {
 		return
 	}
 
-	service, err := agentruntime.New(store, registry, func(event agentruntime.Event) {
+	service, err := agentruntime.NewWithPersonalFolder(store, registry, func(event agentruntime.Event) {
 		wailsruntime.EventsEmit(ctx, runEventTopic, event)
-	})
+	}, data.PersonalFolder)
 	if err != nil {
 		store.Close()
 		data.Close()
@@ -178,7 +178,7 @@ func (r *Runtime) CreateSession(input chatstore.SessionInput) (chatstore.Session
 		return chatstore.Session{}, err
 	}
 
-	if input.WorkspaceID == "" {
+	if input.WorkspaceID == "" && input.WorkingDir != "" {
 		input.WorkingDir, err = r.approvedFolder(input.WorkingDir)
 		if err != nil {
 			return chatstore.Session{}, err
