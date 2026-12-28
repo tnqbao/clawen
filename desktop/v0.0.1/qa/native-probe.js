@@ -159,7 +159,7 @@
         await click('#openTerminal', frame);
         await until(() => terminalId && output.length, 'native PTY initial output');
         await api().WriteTerminal(terminalId, "printf '%s\\n' CLAWEN_NATIVE_PTY_OK\n");
-        await until(() => output.join('').includes('CLAWEN_NATIVE_PTY_OK'), 'native PTY output');
+        await until(() => output.join('').includes('\r\nCLAWEN_NATIVE_PTY_OK\r\n'), 'native PTY output');
         report('SCREEN terminal');
         await pause(1300);
         await click('#closeTerminal', frame);
