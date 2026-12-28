@@ -209,6 +209,18 @@ export class RuntimeChat {
 
         document.addEventListener('pointerdown', event => this.closeMenus(event.target as Node));
         window.addEventListener('clawen:providers-changed', () => void this.checkProviders());
+        window.addEventListener('clawen:workspace-open', event => {
+            const selected = (event as CustomEvent<{id: string; path: string}>).detail;
+            if (!selected?.id || !selected.path) return;
+
+            const pane = this.workspace.focused();
+            const active = this.workspace.active(pane);
+            const tab = active.sessionID ? this.workspace.openNew(active.agentId, pane) : active;
+            tab.workspaceId = selected.id;
+            tab.workingDir = selected.path;
+            this.workspace.save();
+            this.activatePane(pane);
+        });
         window.addEventListener('clawen:roster-changed', () => {
             void this.refreshRoster().catch(error => this.hooks.toast(errorText(error)));
         });
@@ -503,6 +515,7 @@ export class RuntimeChat {
             const path = await this.binding.PickWorkspace();
             if (path) {
                 tab.workingDir = path;
+                tab.workspaceId = undefined;
                 this.workspace.markOpen(tab);
                 this.syncOffice();
             }
@@ -580,7 +593,7 @@ export class RuntimeChat {
         try {
             const title = prompt.replace(/\s+/g, ' ').slice(0, 96);
             const session = await this.binding.CreateSession({
-                agentId: tab.agentId, provider: tab.provider, workingDir: tab.workingDir, title,
+                agentId: tab.agentId, provider: tab.provider, workingDir: tab.workingDir, workspaceId: tab.workspaceId, title,
             });
 
             this.sessionRequest++;

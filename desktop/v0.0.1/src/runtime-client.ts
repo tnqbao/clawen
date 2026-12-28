@@ -37,6 +37,8 @@ export interface SessionInput {
     agentId: AgentID;
     provider: string;
     workingDir: string;
+    workspaceId?: string;
+    projectId?: string;
     title: string;
 }
 

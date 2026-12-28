@@ -8,6 +8,7 @@ export interface ChatTab {
     agentId: AgentID;
     provider: string;
     workingDir: string;
+    workspaceId?: string;
     placeholder: boolean;
 }
 
@@ -42,6 +43,7 @@ function sessionTab(session: ChatSession): ChatTab {
         agentId: session.agentId,
         provider: session.provider,
         workingDir: session.workingDir,
+        workspaceId: session.workspaceId,
         placeholder: false,
     };
 }
@@ -89,6 +91,7 @@ export class PaneWorkspace {
                 tab.placeholder = true;
                 tab.provider = '';
                 tab.workingDir = '';
+                tab.workspaceId = undefined;
             }
         }
 
@@ -144,6 +147,7 @@ export class PaneWorkspace {
             agentId: session.agentId,
             provider: session.provider,
             workingDir: session.workingDir,
+            workspaceId: session.workspaceId,
             placeholder: false,
         });
         this.setDraft(tab, draft);
