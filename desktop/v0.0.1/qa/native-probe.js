@@ -46,6 +46,12 @@
     };
 
     async function start() {
+        if (fixture.phase === 'terminal-input') {
+            await until(() => typeof api()?.OpenTerminal === 'function' && qs('#railTerminal'), 'native terminal binding');
+            const onboarding = qs('#onboardingDialog');
+            if (onboarding?.open) await click('#onboardingSkip');
+            return terminalInput();
+        }
         await until(() => document.body.classList.contains('runtime-live'), 'runtime shell');
         await until(async () => (await api().ListProviders())?.length >= 2, 'provider list');
         if (!fixture.realPicker) api().PickWorkspace = async () => fixture.workspace;
@@ -189,6 +195,69 @@
         assert(tools.some(tool => tool.toolCategory === 'command' && tool.toolStatus === 'completed'), 'redacted tool lifecycle missing');
         assert(!JSON.stringify(tools).includes('QA_SENTINEL_RAW'), 'raw tool data was persisted');
         report('redacted tool history verified');
+    }
+
+    async function terminalInput() {
+        const output = [];
+        const input = [];
+        let terminalId;
+        let unsubscribe = window.runtime.EventsOn('clawen:terminal', event => {
+            terminalId = event.id;
+            if (event.kind === 'output') output.push(new Uint8Array([...atob(event.data)].map(c => c.charCodeAt(0))));
+        });
+
+        const text = () => new TextDecoder().decode(Uint8Array.from(output.flatMap(bytes => [...bytes])));
+        const bytes = () => [...new TextEncoder().encode(input.join(''))].map(n => n.toString(16).padStart(2,'0')).join(' ');
+        await click('#railTerminal');
+        const frame = await until(() => {
+            const document = qs('#terminalFrame')?.contentDocument;
+            return document?.querySelector('#chooseWorkspace') && document?.querySelector('.xterm-helper-textarea') && document;
+        }, 'terminal input fixture frame');
+        const bridge = frame.defaultView.go?.main?.Runtime || api();
+        bridge.PickWorkspace = async () => fixture.workspace;
+        const write = bridge.WriteTerminal.bind(bridge);
+        bridge.WriteTerminal = async (id,data) => { input.push(data); return write(id,data); };
+        await click('#chooseWorkspace', frame);
+        await click('#openTerminal', frame);
+        await until(() => terminalId && output.length, 'native PTY initial output');
+        const target = frame.querySelector('.xterm-helper-textarea');
+        target.addEventListener('keydown', event => {
+            if (event.key === ' ' || event.key === '\u00a0' || event.code === 'Space') {
+                report('SPACE_KEY ' + JSON.stringify({ key: event.key, code: event.code, keyCode: event.keyCode,
+                    isComposing: event.isComposing, alt: event.altKey, shift: event.shiftKey }));
+            }
+        }, true);
+        target.focus();
+        report('KEYS ascii');
+        await until(() => text().includes('.clawen-native-qa'), 'ASCII ls output');
+        report('ASCII_BYTES ' + bytes());
+        const ascii = input.join('');
+        assert(ascii.includes('ls -a'), 'physical ASCII space not preserved');
+        report('KEYS printf');
+        await until(() => text().includes('CLAWEN_SPACE_OK'), 'printf fixture');
+        report('PRINTF_BYTES ' + bytes());
+        let offset = input.join('').length;
+        let outputOffset = text().length;
+        report('KEYS nbsp');
+        await until(() => text().slice(outputOffset).includes('.clawen-native-qa'), 'physical NBSP normalized to ASCII ls output');
+        const normalized = input.join('').slice(offset);
+        assert(normalized === 'ls -a\r', 'physical NBSP not converted exactly once');
+        assert(!text().slice(outputOffset).includes('command not found'), 'shell rejected normalized space');
+        report('NBSP_NORMALIZED_BYTES ' + [...new TextEncoder().encode(normalized)].map(n => n.toString(16).padStart(2,'0')).join(' '));
+
+        // Pasted Unicode data must remain untouched, including quoted NBSP.
+        offset = input.join('').length;
+        outputOffset = text().length;
+        const clip = new frame.defaultView.DataTransfer();
+        clip.setData('text/plain', "printf 'CLAWEN_%s' 'PASTE\u00a0OK'");
+        target.dispatchEvent(new frame.defaultView.ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true }));
+        await until(() => input.join('').slice(offset).includes('PASTE\u00a0OK'), 'quoted clipboard NBSP preserved');
+        report('KEYS paste-enter');
+        await until(() => text().slice(outputOffset).includes('CLAWEN_PASTE\u00a0OK'), 'quoted Unicode paste output');
+        report('PASTE_PRESERVED_BYTES ' + [...new TextEncoder().encode(input.join('').slice(offset))].map(n => n.toString(16).padStart(2,'0')).join(' '));
+        await click('#closeTerminal', frame);
+        unsubscribe?.();
+        report('PASS terminal-input');
     }
 
     async function terminal() {

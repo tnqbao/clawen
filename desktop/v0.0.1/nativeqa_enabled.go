@@ -32,7 +32,7 @@ func configureNativeQA(app *options.App, native *Runtime) {
 	}
 
 	phase := os.Getenv("CLAWEN_NATIVE_QA_PHASE")
-	if phase != "first" && phase != "restart" {
+	if phase != "first" && phase != "restart" && phase != "terminal-input" {
 		log.Fatal("native QA requires a known test phase")
 	}
 

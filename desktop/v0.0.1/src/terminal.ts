@@ -178,6 +178,20 @@ class TerminalView {
     });
     this.postToDock("clawen:terminal-dock-ready");
 
+    this.terminal.attachCustomKeyEventHandler(event => {
+      // Some input methods emit U+00A0 for a normal physical Space key.
+      // Bash does not treat that character as a separator. Correct this
+      // unmodified key only; never rewrite paste or IME composition text.
+      if (event.type !== "keydown" || event.code !== "Space" || event.key !== "\u00a0" ||
+          event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+        return true;
+      }
+
+      event.preventDefault();
+      this.terminal.input(" ", true);
+      return false;
+    });
+
     this.terminal.onData(data => this.write(data));
     this.terminal.onResize(() => this.scheduleResize());
 

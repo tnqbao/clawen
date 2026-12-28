@@ -28,6 +28,8 @@ frontend/runtime-tools.js
 !qa/native-probe.js
 !qa/native-smoke.sh
 !qa/native-picker.py
+!qa/native-terminal-input.sh
+!qa/native-terminal-keys.py
 !qa/fixture-codex.sh
 !qa/fixture-claude.sh
 !qa/check-windows.sh
