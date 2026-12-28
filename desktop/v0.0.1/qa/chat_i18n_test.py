@@ -39,15 +39,23 @@ def run():
                 expect(current.locator('[data-part=heading]')).to_have_text('Lịch sử Minh')
 
                 labels = page.evaluate("""async () => {
-                    const { toolActionLabel } = await import('/tool-display.js');
+                    const { toolActionLabel, officeToolDisplay, localizeActivityLabel } = await import('/tool-display.js');
+                    const { officeRoster } = await import('/runtime-roster.js');
+                    const { normalizeRoster } = await import('/office/runtime-presence.js');
                     const { statusLabel } = await import('/runtime-chat-view.js');
                     const { errorText } = await import('/runtime-client.js');
                     return [toolActionLabel('read-file','file'), statusLabel('completed'),
-                        errorText('agent runtime is closed'), errorText('Raw provider text')];
+                        errorText('agent runtime is closed'), errorText('Raw provider text'),
+                        officeToolDisplay('read-file','command'), localizeActivityLabel('Đọc tệp'),
+                        normalizeRoster(officeRoster([{id:'fixture',name:'Fixture',avatar:'black',role:''}],
+                            new Map(), new Set(['fixture'])))[0].activityLabel];
                 }""")
                 assert labels[:2] == [tool_label, status]
                 assert labels[2] == ('agent runtime is closed' if language == 'en' else 'Runtime agent đã đóng.')
                 assert labels[3] == 'Raw provider text'
+                assert labels[4] == {'label': 'Đọc tệp', 'screen': 'work-file'}
+                assert labels[5] == tool_label
+                assert labels[6] == 'Đang xử lý yêu cầu'
                 guard = page.evaluate("""async () => {
                     const { RuntimeChat } = await import('/runtime-chat.js');
                     const chat = new RuntimeChat({}, [], { summon() {} });

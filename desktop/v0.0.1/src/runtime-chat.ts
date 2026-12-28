@@ -10,7 +10,7 @@ import {
     updateVisibleMessage, updateRunningDuration,
 } from './runtime-chat-view.js';
 import { ToolActivityIndex } from './runtime-tools.js';
-import { toolActionDisplay } from './tool-display.js';
+import { localizeActivityLabel, officeToolDisplay } from './tool-display.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
@@ -708,7 +708,7 @@ export class RuntimeChat {
             const tool = this.toolActivity.active(session.id);
             if (!tool) continue;
 
-            const display = toolActionDisplay(tool.action, tool.category);
+            const display = officeToolDisplay(tool.action, tool.category);
             activities.set(session.agentId, { screenKey: display.screen, activityLabel: display.label });
         }
 
@@ -721,7 +721,7 @@ export class RuntimeChat {
         const present = roster.filter(agent => agent.status === 'running' || agent.openChats > 0);
         element('officeStatus').textContent = active.length ? active.length + t(' working', ' đang làm việc') : present.length + t(' present', ' đang có mặt');
         element('activityText').textContent = active.length
-            ? active.map(agent => agent.name + ' · ' + agent.activityLabel).join(', ')
+            ? active.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)).join(', ')
             : t('No tasks running', 'Không có tác vụ đang chạy');
     }
 

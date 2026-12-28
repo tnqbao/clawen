@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-const displaySource = await readFile(new URL('../frontend/tool-display.js', import.meta.url));
-const displayURL = 'data:text/javascript;base64,' + displaySource.toString('base64');
-const { toolActionDisplay, normalizeToolAction } = await import(displayURL);
+const i18nSource = await readFile(new URL('../frontend/i18n.js', import.meta.url));
+const i18nURL = 'data:text/javascript;base64,' + i18nSource.toString('base64');
+const displaySource = (await readFile(new URL('../frontend/tool-display.js', import.meta.url), 'utf8'))
+    .replace('./i18n.js', i18nURL);
+const displayURL = 'data:text/javascript;base64,' + Buffer.from(displaySource).toString('base64');
+const { toolActionDisplay, officeToolDisplay, localizeActivityLabel, normalizeToolAction } = await import(displayURL);
 const compiled = (await readFile(new URL('../frontend/runtime-tools.js', import.meta.url), 'utf8'))
     .replace('./tool-display.js', displayURL);
 const { ToolActivityIndex } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
@@ -38,11 +41,18 @@ assert.equal(index.accept(event('C', 'turn-2', 'tool-5', 'mcp', 'unknown')), fal
 assert.equal(index.byTurn('C').size, 0);
 console.log('PASS: normalized tool activity, session isolation, stale snapshot, incomplete turn, terminal correction');
 
-assert.deepEqual(toolActionDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
-assert.deepEqual(toolActionDisplay('search-web', 'web'), { label: 'Tìm trên web', screen: 'work-browser' });
-assert.deepEqual(toolActionDisplay('test', 'command'), { label: 'Chạy kiểm thử', screen: 'work-main' });
+assert.deepEqual(toolActionDisplay('read-file', 'command'), { label: 'Read file', screen: 'work-file' });
+assert.deepEqual(toolActionDisplay('search-web', 'web'), { label: 'Search web', screen: 'work-browser' });
+assert.deepEqual(toolActionDisplay('test', 'command'), { label: 'Run tests', screen: 'work-main' });
 assert.equal(normalizeToolAction('secret/raw/command'), undefined);
-assert.deepEqual(toolActionDisplay('secret/raw/command', 'command'), { label: 'Chạy lệnh', screen: 'work-main' });
+assert.deepEqual(toolActionDisplay('secret/raw/command', 'command'), { label: 'Run command', screen: 'work-main' });
+assert.deepEqual(officeToolDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
+assert.equal(localizeActivityLabel('Đọc tệp'), 'Read file');
+Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => 'vi' }, configurable: true });
+assert.deepEqual(toolActionDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
+assert.deepEqual(officeToolDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
+assert.equal(localizeActivityLabel('Đọc tệp'), 'Đọc tệp');
+delete globalThis.localStorage;
 const started = Date.now();
 index.accept({ ...event('D', 'turn-3', 'tool-1', 'command', 'running'), toolAction:'read-file', startedAt:started });
 index.accept({ ...event('D', 'turn-3', 'tool-2', 'web', 'running'), toolAction:'search-web', startedAt:started+100 });
