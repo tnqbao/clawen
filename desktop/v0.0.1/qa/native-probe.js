@@ -192,7 +192,7 @@
             if (event.kind === 'output') output.push(atob(event.data));
         });
 
-        await click('#terminalButton');
+        await click('#railTerminal');
         const frame = await until(() => {
             const document = qs('#terminalFrame')?.contentDocument;
             return document?.querySelector('#chooseWorkspace') && document?.querySelector('.xterm-helper-textarea') && document;
@@ -213,7 +213,7 @@
         await click('#closeTerminal', frame);
         await until(() => !qs('#openTerminal', frame).disabled, 'Terminal close');
         unsubscribe?.();
-        await click('#hideTerminal');
+        await click('#hideTerminal', frame);
         report('terminal ready, output, close');
     }
 
