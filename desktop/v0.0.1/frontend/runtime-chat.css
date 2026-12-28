@@ -170,10 +170,6 @@
 .status-failed { background: #c86c70; }
 .status-interrupted { background: #bf9456; }
 
-.runtime-project-controls { flex: none; padding: 4px 7px 8px; border-top: 1px solid var(--line); }
-.runtime-roster-button { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; min-height: 30px; padding: 4px 7px; border-radius: 5px; font-size: 12px; }
-.runtime-roster-button svg { width: 15px; height: 15px; color: var(--muted); }
-.runtime-project-plus { color: var(--muted); margin-left: auto; font-size: 16px; }
 .sidebar-empty { padding: 11px 10px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .sidebar-empty strong { color: var(--text); font-size: 13px; font-weight: 600; }
 .sidebar-empty p { margin: 6px 0 11px; }
@@ -373,3 +369,6 @@
 .project-workspace-row.selected { background: var(--selected); }
 .project-sidebar-children { margin-left: 10px; padding-left: 8px; border-left: 1px solid var(--line); }
 .project-sidebar-empty { color: var(--muted); font-size: 12px; }
+
+.runtime-live .rail-brand { width: 20px; height: 20px; }
+.runtime-live.dark .rail-brand { filter: invert(1); }
