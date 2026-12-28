@@ -1,0 +1,76 @@
+// Package chatstore persists local agent conversations and their streaming turns.
+package chatstore
+
+import (
+	"errors"
+	"time"
+)
+
+// Status records a session's latest turn state or an individual message state.
+type Status string
+
+const (
+	StatusIdle        Status = "idle"
+	StatusRunning     Status = "running"
+	StatusCompleted   Status = "completed"
+	StatusFailed      Status = "failed"
+	StatusCancelled   Status = "cancelled"
+	StatusInterrupted Status = "interrupted"
+
+	RoleUser      = "user"
+	RoleAssistant = "assistant"
+)
+
+var (
+	ErrNotFound = errors.New("chatstore: record not found")
+	ErrConflict = errors.New("chatstore: invalid turn transition")
+	ErrInvalid  = errors.New("chatstore: invalid input")
+)
+
+type SessionInput struct {
+	AgentID    string `json:"agentId"`
+	Provider   string `json:"provider"`
+	WorkingDir string `json:"workingDir"`
+	Title      string `json:"title"`
+}
+
+type Session struct {
+	ID                string    `json:"id"`
+	AgentID           string    `json:"agentId"`
+	Provider          string    `json:"provider"`
+	WorkingDir        string    `json:"workingDir"`
+	Title             string    `json:"title"`
+	ProviderSessionID string    `json:"providerSessionId"`
+	Status            Status    `json:"status"`
+	CreatedAt         time.Time `json:"createdAt"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+}
+
+type Message struct {
+	ID        string    `json:"id"`
+	SessionID string    `json:"sessionId"`
+	TurnID    string    `json:"turnId"`
+	Role      string    `json:"role"`
+	Content   string    `json:"content"`
+	Error     string    `json:"error"`
+	Status    Status    `json:"status"`
+	Sequence  int64     `json:"sequence"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+type Turn struct {
+	ID        string  `json:"id"`
+	SessionID string  `json:"sessionId"`
+	User      Message `json:"user"`
+	Assistant Message `json:"assistant"`
+}
+
+func (s Status) terminal() bool {
+	switch s {
+	case StatusCompleted, StatusFailed, StatusCancelled, StatusInterrupted:
+		return true
+	default:
+		return false
+	}
+}
