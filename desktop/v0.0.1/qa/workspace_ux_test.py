@@ -6,7 +6,7 @@ import hashlib
 import http.server
 import threading
 from playwright.sync_api import sync_playwright
-from runtime_chat_test import FIXTURE, Handler, wait_mode
+from runtime_chat_test import FIXTURE, Handler, wait_presence
 
 ROOT = Path(__file__).resolve().parent.parent
 EMPTY = "localStorage.setItem('clawen-test-store', JSON.stringify({sessions:[],messages:{},count:0}));"
@@ -179,7 +179,7 @@ def run():
             screenshot(page,'pane-split-light-1440.png',(1440,850))
             page.locator('#railOffice').click()
             page.wait_for_function("document.querySelector('#officeFrame').contentWindow.clawenDemo?.stats().assetsReady")
-            wait_mode(page,'black','seatedIdle')
+            wait_presence(page,'black','absent')
             assert page.locator('#panel-office').is_visible()
             screenshot(page,'pane-office-1440.png',(1440,850))
             page.close()

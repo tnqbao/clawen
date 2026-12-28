@@ -152,11 +152,11 @@ def office_modes(page):
     """)
 
 
-def wait_mode(page, agent, mode):
+def wait_presence(page, agent, desired):
     page.wait_for_function(
         "([id,mode]) => document.querySelector('#officeFrame').contentWindow.clawenDemo"
-        ".getState().find(a=>a.id===id).mode === mode",
-        arg=[agent, mode],
+        ".getPresence().agents.find(a=>a.id===id)?.desired === mode",
+        arg=[agent, desired],
     )
 
 
@@ -233,11 +233,11 @@ def run():
             # Actual two simultaneous backend runs, isolated transcripts and cancellation.
             page.locator('#railOffice').click()
             page.wait_for_function("document.querySelector('#officeFrame').contentWindow.clawenDemo?.stats().assetsReady")
-            wait_mode(page,'black','seatedIdle')
+            wait_presence(page,'black','leisure')
             send(page,0,'normal minh')
             send(page,1,'cancel me')
-            wait_mode(page,'black','typing')
-            wait_mode(page,'orange','typing')
+            wait_presence(page,'black','work')
+            wait_presence(page,'orange','work')
             wait_pane(page,0,'Early ')
             wait_pane(page,1,'cancel me')
             assert 'cancel me' not in pane(page,0).locator('.pane-transcript').inner_text()
@@ -245,8 +245,8 @@ def run():
             pane(page,1).locator('[data-action=cancel]').click()
             wait_pane_status(page,1,'Đã hủy')
             wait_pane(page,0,'Early late')
-            wait_mode(page,'black','seatedIdle')
-            wait_mode(page,'orange','seatedIdle')
+            wait_presence(page,'black','leisure')
+            wait_presence(page,'orange','leisure')
             page.locator('#railOffice').click()
 
             # Stream 96 token chunks in one burst; visible Markdown updates are coalesced per pane.

@@ -163,7 +163,7 @@ def verify_settings(page):
     dialog = page.locator("#providerSettingsDialog")
     codex = dialog.locator('.provider-card[data-provider="codex"]')
     claude = dialog.locator('.provider-card[data-provider="claude"]')
-    expect(codex).to_contain_text("Sẵn sàng")
+    expect(codex).to_contain_text("Đã phát hiện CLI")
     expect(claude).to_contain_text("Đã tắt")
     expect(dialog.locator(".provider-card")).to_have_count(2)
 
@@ -188,7 +188,7 @@ def verify_settings(page):
     expect(dialog.locator("#providerExecutablePath")).to_have_text("/opt/claude/bin/claude")
     assert page.evaluate("providerTest.calls.save.length") == 0
     dialog.locator("#providerSave").click()
-    expect(claude).to_contain_text("Sẵn sàng")
+    expect(claude).to_contain_text("Đã phát hiện CLI")
     expect(claude).to_contain_text("Đường dẫn tùy chỉnh")
 
     # A disabled provider remains physically installed, but is not ready.
@@ -210,16 +210,16 @@ def verify_settings(page):
     dialog.locator("#providerSave").click()
     expect(claude).to_contain_text("Chưa tìm thấy CLI")
     expect(claude.locator(".provider-card-path")).to_have_text("Không tìm thấy executable")
-    expect(dialog.locator(".provider-list-toolbar")).to_contain_text("0 provider sẵn sàng")
+    expect(dialog.locator(".provider-list-toolbar")).to_contain_text("0 CLI được phát hiện")
     expect(codex.locator(".setup-badge")).to_have_attribute("data-state", "disabled")
     expect(claude.locator(".setup-badge")).to_have_attribute("data-state", "missing")
 
     changed = page.evaluate("providerTest.calls.changed")
     page.evaluate("providerTest.updateInstalled('claude',true)")
     dialog.get_by_role("button", name="Làm mới").click()
-    expect(claude).to_contain_text("Sẵn sàng")
+    expect(claude).to_contain_text("Đã phát hiện CLI")
     expect(claude.locator(".provider-card-path")).to_have_text("/usr/bin/claude")
-    expect(dialog.locator(".provider-list-toolbar")).to_contain_text("1 provider sẵn sàng")
+    expect(dialog.locator(".provider-list-toolbar")).to_contain_text("1 CLI được phát hiện")
     assert page.evaluate("providerTest.calls.changed") > changed
 
     dialog.get_by_role("button", name="Giới thiệu").click()
@@ -265,7 +265,7 @@ def verify_no_repeat(page):
 
     open_settings(page)
     expect(page.locator('.provider-card[data-provider="codex"]')).to_contain_text("Đã tắt")
-    expect(page.locator('.provider-card[data-provider="claude"]')).to_contain_text("Sẵn sàng")
+    expect(page.locator('.provider-card[data-provider="claude"]')).to_contain_text("Đã phát hiện CLI")
     page.screenshot(path=str(ROOT / "qa/provider-settings-gear-dark.png"))
     page.keyboard.press("Escape")
 
