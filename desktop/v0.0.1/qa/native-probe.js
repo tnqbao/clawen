@@ -79,7 +79,14 @@
         // selecting a user project folder, even on first launch.
         assert((await getSessions()).length === 0, 'fresh profile already contains sessions');
         await setDraft('fixture-success');
-        await until(() => !qs('[data-action=send]').disabled, 'personal chat send enabled without picker');
+        const initialSummon = presence()?.summon;
+        if (!initialSummon?.ready) assert(qs('[data-action=send]').disabled, 'send enabled before desk arrival');
+        await until(() => !qs('[data-action=send]').disabled, 'personal chat send enabled after desk arrival without picker', 30000);
+        await until(() => {
+            const actor = presence()?.agents.find(item => item.id === agent.id);
+            return presence()?.summon?.ready && ['seatedIdle', 'typing'].includes(actor?.mode);
+        }, 'actual agent seated before first send', 15000);
+        report('desk readiness verified before personal send');
         await until(() => {
             const draft = qs('[data-draft-tab]');
             return draft && draft.getBoundingClientRect().width > 0;

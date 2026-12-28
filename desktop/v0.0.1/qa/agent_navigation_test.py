@@ -9,7 +9,6 @@ def open_page(browser, server, empty=False):
     page = browser.new_page(viewport={"width":1440,"height":850})
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.route("**/office/**", lambda route: route.fulfill(status=200, content_type="text/html", body=""))
     script = "window.addEventListener('clawen:runtime-ready',e=>window.__ready=e.detail);" + FIXTURE
     if empty:
         script += "if(window===window.top){window.go.main.Runtime.ListAgents=async()=>[];window.go.main.Runtime.ListSessions=async()=>[]}"

@@ -132,7 +132,7 @@ FIXTURE = r"""
                 }, 220);
                 setTimeout(() => {
                     if (running.has(id)) finish(item,turn,'completed');
-                }, 900);
+                }, prompt === 'normal minh' ? 8000 : 900);
             }
             return clone(turn);
         },
@@ -251,7 +251,7 @@ def run():
             wait_pane_status(page,1,'Đã hủy')
             wait_pane(page,0,'Early late')
             wait_presence(page,'black','leisure')
-            wait_presence(page,'orange','leisure')
+            wait_presence(page,'orange','ready')
             page.locator('#railOffice').click()
 
             # Stream 96 token chunks in one burst; visible Markdown updates are coalesced per pane.
