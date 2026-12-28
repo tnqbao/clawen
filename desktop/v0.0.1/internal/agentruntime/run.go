@@ -106,6 +106,10 @@ func finalStatus(ctx context.Context, failure string, runErr error) (chatstore.S
 		return chatstore.StatusFailed, runExpired
 	case errors.Is(ctx.Err(), context.Canceled):
 		return chatstore.StatusCancelled, ""
+	case errors.Is(runErr, agentcli.ErrOutputLimit):
+		return chatstore.StatusFailed, responseLimit
+	case errors.Is(runErr, agentcli.ErrProviderNotInstalled):
+		return chatstore.StatusFailed, ErrNotInstalled.Error()
 	case runErr != nil:
 		return chatstore.StatusFailed, providerFailure
 	default:

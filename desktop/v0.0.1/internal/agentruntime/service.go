@@ -305,8 +305,12 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 	defer cancel()
 
 	session, err := s.store.GetSession(ctx, sessionID)
-	if err != nil {
+	if errors.Is(err, chatstore.ErrNotFound) {
 		return chatstore.Turn{}, ErrSession
+	}
+
+	if err != nil {
+		return chatstore.Turn{}, ErrStorage
 	}
 
 	provider, err := s.installedProvider(session.Provider)
@@ -320,6 +324,10 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 	}
 
 	turn, err := s.store.StartTurn(ctx, session.ID, prompt)
+	if errors.Is(err, chatstore.ErrConflict) {
+		return chatstore.Turn{}, ErrBusy
+	}
+
 	if err != nil {
 		return chatstore.Turn{}, ErrStorage
 	}
