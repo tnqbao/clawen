@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7,16 +7,30 @@
   <link rel="stylesheet" href="terminal/vendor/xterm.css">
   <link rel="stylesheet" href="terminal/view.css">
 </head>
-<body>
-  <header class="toolbar" aria-label="Terminal cục bộ">
-    <strong>Terminal</strong>
-    <button id="chooseWorkspace" type="button">Chọn workspace</button>
-    <span id="workspacePath" class="workspace-path">Chưa chọn thư mục</span>
-    <button id="openTerminal" type="button" disabled>Mở terminal</button>
-    <button id="closeTerminal" type="button" disabled>Đóng terminal</button>
+<body data-terminal-active="false">
+  <header class="terminal-toolbar" aria-label="Thanh công cụ terminal">
+    <strong class="terminal-title"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3.5" width="16" height="13" rx="2"/><path d="m5 7 3 3-3 3m5 0h4"/></svg>Terminal</strong>
+    <button id="chooseWorkspace" class="workspace-control" type="button" aria-label="Chọn thư mục làm việc" title="Chọn thư mục làm việc">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5h6l2 2h7v9h-15z"/></svg>
+      <span id="workspacePath">Chọn thư mục</span>
+      <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+    </button>
+    <div class="terminal-actions">
+      <button id="openTerminal" class="start-button" type="button" aria-label="Mở terminal" title="Mở terminal" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg><span>Mở</span></button>
+      <button id="closeTerminal" class="terminal-icon" type="button" aria-label="Đóng terminal" title="Đóng terminal" hidden disabled><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1"/></svg></button>
+      <button id="clearTerminal" class="terminal-icon" type="button" aria-label="Xóa màn hình terminal" title="Xóa màn hình" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M7 6V3h6v3m2 0-1 11H6L5 6"/></svg></button>
+      <button id="expandTerminal" class="terminal-icon dock-control" type="button" aria-label="Mở rộng terminal" title="Mở rộng terminal" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/></svg></button>
+      <button id="hideTerminal" class="terminal-icon dock-control" type="button" aria-label="Ẩn terminal" title="Ẩn terminal (giữ phiên đang chạy)" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg></button>
+    </div>
   </header>
-  <main id="terminalContainer" aria-label="Terminal tương tác"></main>
-  <footer id="terminalStatus" role="status">Terminal chỉ chạy lệnh khi bạn nhập trực tiếp.</footer>
+  <main class="terminal-main">
+    <div id="terminalContainer" aria-label="Terminal tương tác"></div>
+    <div id="terminalEmpty" class="terminal-empty">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8 4 4-4 4m7 0h5"/><rect x="2.5" y="4" width="19" height="16" rx="3"/></svg>
+      <div><strong id="terminalEmptyTitle">Chưa có phiên terminal</strong><p id="terminalEmptyText">Chọn thư mục làm việc rồi nhấn Mở.</p></div>
+    </div>
+  </main>
+  <footer id="terminalStatus" role="status">Chỉ thực thi lệnh khi bạn nhập trực tiếp.</footer>
   <script src="terminal/vendor/xterm.js"></script>
   <script src="terminal/vendor/addon-fit.js"></script>
   <script type="module" src="terminal.js"></script>
