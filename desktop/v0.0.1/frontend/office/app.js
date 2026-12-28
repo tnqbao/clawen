@@ -230,41 +230,123 @@ const actorMode=a=>a.mode==='walking'?(a.documentCarry?(transferState?.kind==='r
  groupState?.type==='cheer'&&a.groupToken===groupState.id&&CHEER_ROLES.includes(a.mode)?
  ({cheerMain:'Dẫn nhịp ăn mừng',cheerSub1:'Phụ họa 1',cheerSub2:'Phụ họa 2'}[a.mode]):a.mode==='typing'&&a.screenKey&&a.screenKey!=='work-main'?(SCREEN_LABELS[a.screenKey]||modeText(a.mode)):modeText(a.mode);
 const num=n=>String(n+1).padStart(2,'0');
-// Camera is a world-space viewport, not CSS bitmap scaling.
+// A compact dock is a viewport into the actual world, not a scaled bitmap.
+// In portrait mode the automatically framed view omits unused floor; the
+// user can always pan, zoom, or switch to a complete 100% overview.
 let camera={zoom:1,x:W/2,y:H/2},cameraRaster=1,prevRasterBucket=0,zoomSuppressUntil=0;
-const CAMERA_MAX=4,PIXEL_CAP=4500000,MAX_DIM=4096; // desktop-only supersampling budget
-const cameraLeft=()=>camera.x-W/(2*camera.zoom),cameraTop=()=>camera.y-H/(2*camera.zoom);
-function viewportGeometry(width,height){
- const scale=Math.min(width/W,height/H);
- return {scale,x:(width-W*scale)/2,y:(height-H*scale)/2};
+let cameraAuto=true,compactDock=false,lastCompactTarget=null;
+const CAMERA_MAX=4,PIXEL_CAP=4500000,MAX_DIM=4096;
+const COMPACT_RATIO=.78,COMPACT_WORLD_WIDTH=616,COMPACT_MARGIN=76;
+
+const compactFooter=(width,height)=>compactDock?Math.min(height*.17,width*.39):0;
+
+function viewportGeometry(width,height,zoom=camera.zoom){
+ // Keep live scene content above the dock's own status and camera controls.
+ const footer=compactFooter(width,height);
+ const usableHeight=height-footer;
+ const scale=Math.min(width/W,usableHeight/H)*zoom;
+ const worldWidth=Math.min(W,width/scale),worldHeight=Math.min(H,usableHeight/scale);
+ return {scale,worldWidth,worldHeight,x:(width-worldWidth*scale)/2,y:(usableHeight-worldHeight*scale)/2};
 }
+const cameraLeft=()=>camera.x-viewportGeometry(room.width,room.height).worldWidth/2;
+const cameraTop=()=>camera.y-viewportGeometry(room.width,room.height).worldHeight/2;
+
+function clampedCamera(zoom,x,y,width=room.width,height=room.height){
+ const view=viewportGeometry(width,height,zoom);
+ const hw=view.worldWidth/2,hh=view.worldHeight/2;
+ return {zoom,x:clamp(x,hw,W-hw),y:clamp(y,hh,H-hh)};
+}
+
+function storeCamera(next){
+ if(Math.abs(next.zoom-camera.zoom)<.0001&&Math.abs(next.x-camera.x)<.005&&Math.abs(next.y-camera.y)<.005)return false;
+ camera=next;backdrop=null;hoverPoint=null;hoverCat=null;
+ return true;
+}
+
+function followAxis(center,focus,span,padding){
+ if(!Number.isFinite(focus))return center;
+ const half=span/2,margin=Math.min(padding,half*.8);
+ if(focus<center-half+margin)return focus+half-margin;
+ if(focus>center+half-margin)return focus-half+margin;
+ return center;
+}
+
+function automaticFrame(width,height,force=false){
+ const isCompact=runtimeControlled&&width/height<COMPACT_RATIO;
+ if(isCompact!==compactDock){
+  compactDock=isCompact;lastCompactTarget=null;
+  document.body.classList.toggle('compact-office',compactDock);
+ }
+
+ if(!cameraAuto){
+  storeCamera(clampedCamera(camera.zoom,camera.x,camera.y,width,height));
+  return;
+ }
+ if(!compactDock){storeCamera(clampedCamera(1,W/2,H/2,width,height));return;}
+
+ const picked=actor(selected);
+ const target=picked&&picked.mode!=='offstage'?picked:actors.find(a=>a.mode!=='offstage')||picked||actors[0];
+ const widthLimit=desks.length?COMPACT_WORLD_WIDTH:390;
+ const baseScale=viewportGeometry(width,height,1).scale;
+ const contentZoom=width/widthLimit/baseScale;
+ const usableHeight=height-compactFooter(width,height);
+ const zoom=clamp(desks.length?contentZoom:Math.min(contentZoom,usableHeight/(H*baseScale)),1,CAMERA_MAX);
+ const view=viewportGeometry(width,height,zoom);
+ const focus=target?.mode!=='offstage'?target:desks[target?.home];
+ const keep=lastCompactTarget===target?.id&&!force;
+ let centerX=keep?camera.x:view.worldWidth/2,centerY=keep?camera.y:H/2;
+ if(focus){
+  // Keep the complete workstation visible for a seated agent; follow only
+  // once a travelling agent approaches an edge, not on every animation frame.
+  const pad=target&&seated(target)?132:COMPACT_MARGIN;
+  centerX=followAxis(centerX,focus.x,view.worldWidth,pad);
+  centerY=followAxis(centerY,focus.y-35,view.worldHeight,pad);
+ }
+ lastCompactTarget=target?.id??null;
+ storeCamera(clampedCamera(zoom,centerX,centerY,width,height));
+}
+
 function applyCamera(c=ctx){
- const view=viewportGeometry(room.width,room.height),scale=view.scale*camera.zoom;
- c.setTransform(scale,0,0,scale,view.x-cameraLeft()*scale,view.y-cameraTop()*scale);
+ const view=viewportGeometry(room.width,room.height);
+ c.setTransform(view.scale,0,0,view.scale,view.x-cameraLeft()*view.scale,view.y-cameraTop()*view.scale);
  c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
 }
 function cameraVisible(x,y,w,h,pad=0){
- const left=cameraLeft(),top=cameraTop(),right=left+W/camera.zoom,bottom=top+H/camera.zoom;
- return x+w+pad>=left&&x-pad<=right&&y+h+pad>=top&&y-pad<=bottom;
+ const view=viewportGeometry(room.width,room.height),left=cameraLeft(),top=cameraTop();
+ return x+w+pad>=left&&x-pad<=left+view.worldWidth&&y+h+pad>=top&&y-pad<=top+view.worldHeight;
+}
+function clipCamera(c=ctx){
+ const view=viewportGeometry(room.width,room.height);
+ c.beginPath();c.rect(cameraLeft(),cameraTop(),view.worldWidth,view.worldHeight);c.clip();
 }
 function syncZoomUI(){
  const z=$('zoomReset');if(!z)return;z.textContent=Math.round(camera.zoom*100)+'%';
  $('zoomOut').disabled=camera.zoom<=1.001;$('zoomIn').disabled=camera.zoom>=CAMERA_MAX-.001;
  $('officeStage').dataset.zoomed=String(camera.zoom>1.001);
+ $('compactFit')?.setAttribute('aria-pressed',String(cameraAuto));
  for(const el of document.querySelectorAll('#stationOverlay .station-tag')){
-  let x=Number(el.dataset.worldX),y=Number(el.dataset.worldY);if(!Number.isFinite(x+y))continue;
+  const x=Number(el.dataset.worldX),y=Number(el.dataset.worldY);
+  if(!Number.isFinite(x+y))continue;
   const view=viewportGeometry(room.width,room.height);
-  const vx=(view.x+(x-cameraLeft())*camera.zoom*view.scale)/room.width,vy=(view.y+(y-cameraTop())*camera.zoom*view.scale)/room.height;
+  const vx=(view.x+(x-cameraLeft())*view.scale)/room.width,vy=(view.y+(y-cameraTop())*view.scale)/room.height;
   el.style.left=(vx*100)+'%';el.style.top=(vy*100)+'%';el.style.visibility=(vx<.01||vx>.99||vy<.01||vy>.99)?'hidden':'';
  }
 }
 function setCamera(z,x=camera.x,y=camera.y){
- z=clamp(z,1,CAMERA_MAX);const hw=W/2/z,hh=H/2/z;
- const nx=clamp(x,hw,W-hw),ny=clamp(y,hh,H-hh);
- if(Math.abs(z-camera.zoom)<.0001&&Math.abs(nx-camera.x)<.005&&Math.abs(ny-camera.y)<.005)return;
- camera={zoom:z,x:nx,y:ny};backdrop=null;hoverPoint=null;hoverCat=null;fitCanvas();syncZoomUI();if(z<=1.01){for(const j of hdQueue)hdPending.delete(j.key);hdQueue=[];}
+ cameraAuto=false;
+ const zoom=clamp(z,1,CAMERA_MAX);
+ if(!storeCamera(clampedCamera(zoom,x,y)))return;
+ fitCanvas();syncZoomUI();
+ if(zoom<=1.01){for(const j of hdQueue)hdPending.delete(j.key);hdQueue=[];}
 }
-function zoomAt(z,world,fx=.5,fy=.5){z=clamp(z,1,CAMERA_MAX);setCamera(z,world.x+(0.5-fx)*W/z,world.y+(0.5-fy)*H/z);}
+function zoomAt(z,world,fx=.5,fy=.5){
+ const zoom=clamp(z,1,CAMERA_MAX),view=viewportGeometry(room.width,room.height,zoom);
+ setCamera(zoom,world.x+(.5-fx)*view.worldWidth,world.y+(.5-fy)*view.worldHeight);
+}
+function fitCompact(){
+ cameraAuto=true;lastCompactTarget=null;
+ automaticFrame(room.width,room.height,true);fitCanvas();syncZoomUI();
+}
 function rasterScale(){
  const r=room.getBoundingClientRect(),desired=Math.max(2,(window.devicePixelRatio||1)*(window.visualViewport?.scale||1)*2); // 2x supersampling, capped
  return Math.min(desired,Math.sqrt(PIXEL_CAP/Math.max(1,r.width*r.height)),MAX_DIM/Math.max(1,r.width,r.height),4.5);
@@ -274,10 +356,11 @@ function fitCanvas(){
  const rect=room.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
  const dpr=rasterScale(),w=Math.max(1,Math.ceil(rect.width*dpr)),h=Math.max(1,Math.ceil(rect.height*dpr));
  if(room.width!==w||room.height!==h){room.width=w;room.height=h;backdrop=null;}
- cameraRaster=viewportGeometry(room.width,room.height).scale*camera.zoom;
+ automaticFrame(room.width,room.height);
+ cameraRaster=viewportGeometry(room.width,room.height).scale;
  const bucket=Math.ceil(cameraRaster*2)/2;
  if(bucket!==prevRasterBucket){scaledProps.clear();prevRasterBucket=bucket;}
- applyCamera();
+ applyCamera();syncZoomUI();
 }
 const hdCache=new Map(),hdPending=new Map(),hdFailedAt=new Map(),hdClipDraws={};let hdManifest=null,hdManifestPromise=null,hdQueue=[],hdWorkers=0,hdBytes=0,hdLoaded=0,hdFailures=0,hdDraws=0;
 const HD_LIMIT=112*1024*1024,HD_CONCURRENCY=3;
@@ -792,15 +875,17 @@ function drawActor(a){
 function drawNameTooltip(a){
  if(!a)return;
  ctx.save();ctx.font='600 13px system-ui';
- const tw=ctx.measureText(a.label).width+16;
+ const tw=ctx.measureText(a.label).width+16,view=viewportGeometry(room.width,room.height);
  // A transient name centered above the head, never beside it or pinned.
- const x=clamp(a.x,tw/2+4,W-tw/2-4),y=clamp(a.y-D-8,13,H-16);
+ const x=clamp(a.x,cameraLeft()+tw/2+4,cameraLeft()+view.worldWidth-tw/2-4),y=clamp(a.y-D-8,cameraTop()+13,cameraTop()+view.worldHeight-16);
  ctx.fillStyle='rgba(255,255,255,.96)';ctx.shadowColor='rgba(0,0,0,.1)';ctx.shadowBlur=5;
  ctx.beginPath();ctx.roundRect(x-tw/2,y-10,tw,21,6);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#30383b';
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(a.label,x,y+1);ctx.restore();
 }
 function drawFloor(){
- const gr=ctx.createLinearGradient(W*.12,0,W*.85,H);gr.addColorStop(0,darkTheme?'#393834':'#fcfcfa');gr.addColorStop(.5,darkTheme?'#2d2e2d':'#f5f5f2');gr.addColorStop(1,darkTheme?'#232424':'#ecece9');ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
+ const gr=ctx.createLinearGradient(W*.12,0,W*.85,H);gr.addColorStop(0,darkTheme?'#393834':'#fcfcfa');gr.addColorStop(.5,darkTheme?'#2d2e2d':'#f5f5f2');gr.addColorStop(1,darkTheme?'#232424':'#ecece9');ctx.fillStyle=gr;
+ const view=viewportGeometry(room.width,room.height);
+ ctx.fillRect(cameraLeft()-view.x/view.scale,cameraTop()-view.y/view.scale,room.width/view.scale,room.height/view.scale);
  // Continuous floor; aisle coordinates and routing remain unchanged.
 }
 function cacheBackdrop(){
@@ -809,8 +894,8 @@ function cacheBackdrop(){
  // Cache visible viewport at device pixels, never a 1x full-world bitmap.
  try{
   ctx=off;ctx.save();
-  ctx.beginPath();ctx.rect(cameraLeft(),cameraTop(),W/camera.zoom,H/camera.zoom);ctx.clip();
-  drawFloor();for(const d of desks)stationShadow(d);for(const z of zones)drawZone(z,true);
+  drawFloor();clipCamera();
+  for(const d of desks)stationShadow(d);for(const z of zones)drawZone(z,true);
   backdrop=can;ctx.restore();
  }finally{ctx=real;}
 }
@@ -938,7 +1023,7 @@ function draw(){
  if(!backdrop)cacheBackdrop();
  stopScreenPlayers();
  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(backdrop,0,0);applyCamera();
- ctx.save();ctx.beginPath();ctx.rect(cameraLeft(),cameraTop(),W/camera.zoom,H/camera.zoom);ctx.clip();
+ ctx.save();clipCamera();
  for(const z of zones)drawZoneOverlay(z);
  if(ready){
  const depth=[];
@@ -1053,7 +1138,7 @@ function renderUI(){
 }
 function choose(id,notify=true){
  if(!actor(id))return false;
- selected=id;renderUI();
+ selected=id;if(cameraAuto&&compactDock)fitCompact();renderUI();
  if(notify&&parent!==window)parent.postMessage({type:'clawen-office-select',id},'*');
  return true;
 }
@@ -1612,17 +1697,20 @@ function setupSidebarToggles(){
 }
 const worldPoint=e=>{
  const r=room.getBoundingClientRect(),view=viewportGeometry(r.width,r.height);
- return {x:cameraLeft()+(e.clientX-r.left-view.x)/(view.scale*camera.zoom),y:cameraTop()+(e.clientY-r.top-view.y)/(view.scale*camera.zoom)};
+ return {x:cameraLeft()+(e.clientX-r.left-view.x)/view.scale,y:cameraTop()+(e.clientY-r.top-view.y)/view.scale};
 };
 function hitActor(p){return [...actors].reverse().find(a=>a.mode!=='offstage'&&Math.abs(a.x-p.x)<D*.41&&p.y>a.y-D+4&&p.y<a.y+9);}
 const cameraGesture={points:new Map(),dragged:false,lastPinch:null};let cameraButtonFocus=null;
 function setupCameraUI(){
- const point=e=>({x:e.clientX,y:e.clientY}),rect=()=>room.getBoundingClientRect(),fraction=(p,r)=>{const v=viewportGeometry(r.width,r.height);return{x:(p.x-r.left-v.x)/(v.scale*W),y:(p.y-r.top-v.y)/(v.scale*H)}};
+ const point=e=>({x:e.clientX,y:e.clientY}),rect=()=>room.getBoundingClientRect(),fraction=(p,r)=>{const v=viewportGeometry(r.width,r.height);return{x:(p.x-r.left-v.x)/(v.scale*v.worldWidth),y:(p.y-r.top-v.y)/(v.scale*v.worldHeight)}};
  const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),len=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  function selectedCenter(){let a=actor(selected);return a&&a.mode!=='offstage'?{x:a.x,y:a.y-D*.42}:{x:camera.x,y:camera.y};}
  $('zoomIn').addEventListener('click',()=>{if(camera.zoom===1)cameraButtonFocus=selectedCenter();const p=cameraButtonFocus||camera;setCamera(Math.min(CAMERA_MAX,camera.zoom*1.5),p.x,p.y);});
  $('zoomOut').addEventListener('click',()=>{const p=cameraButtonFocus||camera;setCamera(Math.max(1,camera.zoom/1.5),p.x,p.y);});
  $('zoomReset').addEventListener('click',()=>{cameraButtonFocus=null;setCamera(1,W/2,H/2);});
+ const fit=document.createElement('button');fit.id='compactFit';fit.type='button';fit.textContent='Gọn';
+ fit.title='Khung gọn tự động';fit.setAttribute('aria-label','Khung gọn tự động');
+ fit.addEventListener('click',fitCompact);$('zoomReset').parentElement.append(fit);
  room.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();cameraButtonFocus=null;const f=fraction(point(e),rect());zoomAt(camera.zoom*Math.exp(-e.deltaY*.003),worldPoint(e),f.x,f.y);},{passive:false});
  room.addEventListener('pointerdown',e=>{
   if(e.button!==0&&e.pointerType==='mouse')return;
@@ -1636,12 +1724,12 @@ function setupCameraUI(){
   const p=point(e),dx=p.x-prev.x,dy=p.y-prev.y;cameraGesture.points.set(e.pointerId,{...prev,...p});
   if(cameraGesture.points.size>=2){
    const [a,b]=[...cameraGesture.points.values()],center=mid(a,b),d=len(a,b),old=cameraGesture.lastPinch;
-   if(old&&old.distance>2){const r=rect(),oldF=fraction(old.center,r),newF=fraction(center,r),world={x:cameraLeft()+oldF.x*W/camera.zoom,y:cameraTop()+oldF.y*H/camera.zoom};zoomAt(camera.zoom*d/old.distance,world,newF.x,newF.y);}
+   if(old&&old.distance>2){const r=rect(),oldF=fraction(old.center,r),newF=fraction(center,r),view=viewportGeometry(r.width,r.height),world={x:cameraLeft()+oldF.x*view.worldWidth,y:cameraTop()+oldF.y*view.worldHeight};zoomAt(camera.zoom*d/old.distance,world,newF.x,newF.y);}
    cameraGesture.lastPinch={distance:d,center};cameraGesture.dragged=true;zoomSuppressUntil=performance.now()+350;return;
   }
   if(Math.hypot(p.x-prev.startX,p.y-prev.startY)>5||cameraGesture.dragged){
    cameraGesture.dragged=true;zoomSuppressUntil=performance.now()+350;
-   if(camera.zoom>1.001){cameraButtonFocus=null;const r=rect();const scale=viewportGeometry(r.width,r.height).scale*camera.zoom;setCamera(camera.zoom,camera.x-dx/scale,camera.y-dy/scale);}
+   if(camera.zoom>1.001){cameraButtonFocus=null;const r=rect();const scale=viewportGeometry(r.width,r.height).scale;setCamera(camera.zoom,camera.x-dx/scale,camera.y-dy/scale);}
    else if(prev.type==='touch')window.scrollBy(0,-dy);
   }
  });
@@ -1684,6 +1772,23 @@ function renderPresenceUI(){
   $('officeStage').append(empty);
  }
  empty.hidden=actors.length!==0;
+ let summary=$('compactOfficeSummary');
+ if(!summary){
+  summary=document.createElement('section');summary.id='compactOfficeSummary';
+  summary.className='compact-office-summary';
+  const count=document.createElement('strong');count.id='compactOfficeCount';
+  const state=document.createElement('span');state.id='compactOfficeState';
+  summary.append(count,state);$('officeStage').append(summary);
+ }
+ const working=actors.filter(a=>a.desired===PRESENCE.work).length;
+ const leisure=actors.filter(a=>a.desired===PRESENCE.leisure).length;
+ const target=actor(selected);
+ const player=target?screenPlayers.get(target.id):null;
+ const activeScreen=target&&screenKeyFor(target);
+ const monitor=player&&activeScreen&&player.video.readyState>=2&&!player.video.paused;
+ const monitorStatus=monitor?'Màn hình đang phát':activeScreen?'Màn hình đang tải':'Màn hình tắt';
+ $('compactOfficeCount').textContent=desks.length+' agent · '+working+' đang làm việc'+(leisure?' · '+leisure+' nghỉ':'');
+ $('compactOfficeState').textContent=target?(actorMode(target)+' · '+monitorStatus):'Chưa có hoạt động';
  $('occupancy').textContent=actors.filter(a=>a.desk!=null).length+' / '+desks.length+' bàn';
  $('liveStatus').textContent=actors.filter(a=>a.desired===PRESENCE.work).length+' agent đang làm việc';
 }
@@ -1715,7 +1820,7 @@ function applyRoster(roster){
   H=Math.max(BASE_HEIGHT,(Math.ceil(desks.length/2)-1)*ROW_PITCH+BASE_HEIGHT-2*ROW_PITCH);
   GATE_X=W+D/2;GATE_Y=H-50;
   LANES=[...new Set([...desks.map(d=>d.y+140),204,422,BED_FLOOR.y,895,GATE_Y])];
-  camera={zoom:1,x:W/2,y:H/2};cameraButtonFocus=null;backdrop=null;
+  camera={zoom:1,x:W/2,y:H/2};cameraAuto=true;lastCompactTarget=null;cameraButtonFocus=null;backdrop=null;
   hoverCat=null;hoverPoint=null;
  }
 
@@ -1809,6 +1914,7 @@ function chooseLeisure(a){
 function updatePresence(){
  if(!ready||simTime-lastPresenceCheck<PRESENCE_CHECK_MS)return;
  lastPresenceCheck=simTime;
+ if(cameraAuto&&compactDock){automaticFrame(room.width,room.height);syncZoomUI();}
 
  for(const a of actors){
   dispatchIntent(a);
