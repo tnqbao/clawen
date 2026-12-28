@@ -20,20 +20,31 @@ html[data-theme=dark] .desktop-office .app,
 html[data-theme=dark] .desktop-office .room-card,
 html[data-theme=dark] .desktop-office .stage-wrap{background:#292b2b}
 
-/* Narrow native dock: full viewport, real status, no image letterbox. */
+/* Quiet dock controls: no floating card, only one actual status and zoom. */
 .compact-office-summary{display:none}
 #compactFit{display:none}
 .compact-office .compact-office-summary{
-    position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-direction:column;
-    gap:5px;padding:12px 13px;background:#ffffffd9;border:1px solid #dcdedc;
-    border-radius:9px;box-shadow:0 2px 12px #00000007;pointer-events:none;
-    font:11px/1.4 system-ui;color:#626966;backdrop-filter:blur(7px);
+    position:absolute;left:11px;right:137px;bottom:11px;height:26px;
+    display:flex;align-items:center;gap:6px;overflow:hidden;
+    font:11px/1.25 system-ui;color:#626966;white-space:nowrap;
 }
-.compact-office-summary strong{font-size:12px;color:#323a36;font-weight:600}
-.compact-office .camera-controls{bottom:79px;right:12px}
-.compact-office #compactFit{display:inline-flex;width:auto;min-width:38px;padding:0 7px}
-.compact-office #compactFit[aria-pressed=true]{background:#e5ebe7}
-html[data-theme=dark] .compact-office-summary{background:#292d2bed;border-color:#414443;color:#b9c0bb}
-html[data-theme=dark] .compact-office-summary strong{color:#eceeeb}
-html[data-theme=dark] .compact-office #compactFit[aria-pressed=true]{background:#4b514e}
-.compact-office .runtime-office-empty{padding:0 24px 65px}
+.compact-office-summary::before{content:"";width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#a0a6a3}
+.compact-office-summary[data-state=work]::before{background:#709a83}
+.compact-office-summary[data-state=ready]::before{background:#a3a58a}
+.compact-office-summary[data-state=leisure]::before{background:#b9a184}
+.compact-office-summary strong{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.compact-office-summary span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.compact-office .camera-controls{
+    bottom:10px;right:10px;border:1px solid #d8dedb;border-radius:6px;
+    background:#ffffffaa;box-shadow:none;
+}
+.compact-office .camera-controls button{height:27px;min-width:25px;font-size:13px;font-weight:500}
+.compact-office .camera-controls #zoomReset{min-width:39px;font-size:10px;border-color:#e0e4e1}
+.compact-office #compactFit{display:grid;place-items:center;width:28px;min-width:28px;padding:0;border-left:1px solid #e0e4e1}
+.compact-office #compactFit[aria-pressed=true]{background:#e9eeeb;color:#405e4e}
+html[data-theme=dark] .compact-office-summary{color:#b8c2bc}
+html[data-theme=dark] .compact-office .camera-controls{background:#2e332f;border-color:#444b46}
+html[data-theme=dark] .compact-office .camera-controls #zoomReset,
+html[data-theme=dark] .compact-office #compactFit{border-color:#444b46}
+html[data-theme=dark] .compact-office #compactFit[aria-pressed=true]{background:#434b44;color:#d8e4da}
+.compact-office .runtime-office-empty{padding:0 24px 40px}

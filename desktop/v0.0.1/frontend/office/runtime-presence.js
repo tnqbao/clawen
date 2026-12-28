@@ -3,6 +3,14 @@ export const PRESENCE = Object.freeze({ work: 'work', ready: 'ready', leisure: '
 
 const SKINS = new Set(['black', 'orange', 'calico', 'cat4', 'cat5', 'cat6']);
 
+const WORK_SCREENS = new Set(['work-main', 'work-file', 'work-browser', 'work-app', 'work-windows']);
+const ACTIVITY_LABELS = new Set([
+    'Liệt kê thư mục', 'Đọc tệp', 'Tìm mã nguồn', 'Kiểm tra Git',
+    'Xem thay đổi', 'Xem lịch sử Git', 'Chạy kiểm thử', 'Build dự án',
+    'Chạy lệnh', 'Sửa tệp', 'Tìm trên web', 'Duyệt web', 'Dùng ứng dụng',
+    'Công cụ MCP', 'Làm việc với tệp', 'Tìm kiếm', 'Công cụ', 'Đang xử lý yêu cầu',
+]);
+
 export function desiredPresence(agent, summoned = false) {
     if (agent.assigned === true || agent.status === 'running') return PRESENCE.work;
     if (summoned) return PRESENCE.ready;
@@ -26,6 +34,8 @@ export function normalizeRoster(value) {
             openChats: Number.isInteger(agent.openChats) ? Math.max(0, agent.openChats) : 0,
             status: typeof agent.status === 'string' ? agent.status : 'idle',
             assigned: agent.assigned === true,
+            screenKey: WORK_SCREENS.has(agent.screenKey) ? agent.screenKey : 'work-main',
+            activityLabel: ACTIVITY_LABELS.has(agent.activityLabel) ? agent.activityLabel : '',
         });
     }
 
