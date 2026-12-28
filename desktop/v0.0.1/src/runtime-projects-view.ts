@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
 
 interface ProjectSidebar {
@@ -48,12 +49,12 @@ function workspaceRow(workspace: StoredWorkspace, selected: string): HTMLButtonE
 
 export function projectSidebar(model: ProjectSidebar): HTMLElement {
     const section = element('section', 'project-sidebar');
-    section.setAttribute('aria-label', 'Dự án');
+    section.setAttribute('aria-label', t('Projects', 'Dự án'));
     const header = element('div', 'project-sidebar-header');
-    const add = control('project-add-folder', 'Mở thư mục', folderPlusIcon);
-    const manage = control('manage-projects', 'Quản lý dự án và workspace', moreIcon);
+    const add = control('project-add-folder', t('Open folder', 'Mở thư mục'), folderPlusIcon);
+    const manage = control('manage-projects', t('Manage projects and workspaces', 'Quản lý dự án và workspace'), moreIcon);
     manage.id = 'manageProjects';
-    header.append(element('span', 'project-sidebar-label', 'Dự án'), add, manage);
+    header.append(element('span', 'project-sidebar-label', t('Projects', 'Dự án')), add, manage);
     section.append(header);
 
     const folders = new Map<string, StoredWorkspace[]>();
@@ -81,7 +82,7 @@ export function projectSidebar(model: ProjectSidebar): HTMLElement {
 
         const list = element('div', 'project-sidebar-children');
         for (const workspace of children) list.append(workspaceRow(workspace, model.selectedWorkspace));
-        if (!children.length && !model.query) list.append(element('small', 'project-sidebar-empty', 'Chưa có workspace'));
+        if (!children.length && !model.query) list.append(element('small', 'project-sidebar-empty', t('No workspaces', 'Chưa có workspace')));
         group.append(list);
         section.append(group);
     }
@@ -94,7 +95,7 @@ export function projectSidebar(model: ProjectSidebar): HTMLElement {
         const empty = element('button', 'project-workspace-row project-sidebar-empty');
         empty.type = 'button';
         empty.dataset.action = 'project-add-folder';
-        empty.append(icon(folderPlusIcon), element('span', 'project-workspace-name', 'Mở thư mục…'));
+        empty.append(icon(folderPlusIcon), element('span', 'project-workspace-name', t('Open folder…', 'Mở thư mục…')));
         section.append(empty);
     }
 

@@ -1,3 +1,4 @@
+import { t, locale } from './i18n.js';
 import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
 import { projectSidebar } from './runtime-projects-view.js';
@@ -8,12 +9,12 @@ export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
     document.getElementById(id) as T;
 
 const statusLabels: Record<RunStatus, string> = {
-    idle: 'Sẵn sàng',
-    running: 'Đang chạy',
-    completed: 'Hoàn thành',
-    failed: 'Có lỗi',
-    cancelled: 'Đã hủy',
-    interrupted: 'Bị gián đoạn',
+    idle: t('Ready', 'Sẵn sàng'),
+    running: t('Running', 'Đang chạy'),
+    completed: t('Completed', 'Hoàn thành'),
+    failed: t('Failed', 'Có lỗi'),
+    cancelled: t('Cancelled', 'Đã hủy'),
+    interrupted: t('Interrupted', 'Bị gián đoạn'),
 };
 
 export function statusLabel(status: RunStatus): string {
@@ -21,7 +22,7 @@ export function statusLabel(status: RunStatus): string {
 }
 
 export function projectName(path: string): string {
-    return path.split(/[\\/]/).filter(Boolean).pop() || path || 'Thư mục làm việc';
+    return path.split(/[\\/]/).filter(Boolean).pop() || path || t('Workspace', 'Thư mục làm việc');
 }
 
 export function timeLabel(value: string): string {
@@ -29,7 +30,7 @@ export function timeLabel(value: string): string {
     if (!Number.isFinite(date.getTime())) return '';
 
     const today = new Date().toDateString() === date.toDateString();
-    return date.toLocaleString('vi-VN', today
+    return date.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US', today
         ? { hour: '2-digit', minute: '2-digit' }
         : { day: '2-digit', month: '2-digit' });
 }
@@ -40,7 +41,7 @@ function elapsedTime(start: string, end?: string): string {
     if (!Number.isFinite(from) || !Number.isFinite(until)) return '';
 
     const seconds = Math.max(0, Math.floor((until - from) / 1000));
-    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'p ' + (seconds % 60) + 's';
+    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + t('m ', 'p ') + (seconds % 60) + 's';
 }
 
 export function create<K extends keyof HTMLElementTagNameMap>(
@@ -84,11 +85,11 @@ function sessionRow(session: ChatSession, selected: string, openSessions: Set<st
     row.classList.toggle('selected', session.id === selected);
     row.classList.toggle('session-open', openSessions.has(session.id));
     row.setAttribute('aria-current', String(session.id === selected));
-    row.title = [session.title, session.personal ? 'Cá nhân' : projectName(session.workingDir), statusLabel(session.status), 'Shift + click để mở cạnh nhau'].join(' · ');
+    row.title = [session.title, session.personal ? t('Personal', 'Cá nhân') : projectName(session.workingDir), statusLabel(session.status), t('Shift + click to open side by side', 'Shift + click để mở cạnh nhau')].join(' · ');
 
     const info = create('span', 'agent-session-info');
-    info.append(create('strong', '', session.title || 'Hội thoại mới'));
-    if ('personal' in session && session.personal) info.append(create('small', '', 'Cá nhân'));
+    info.append(create('strong', '', session.title || t('New chat', 'Hội thoại mới')));
+    if ('personal' in session && session.personal) info.append(create('small', '', t('Personal', 'Cá nhân')));
     else if (session.workingDir) info.append(create('small', '', projectName(session.workingDir)));
 
     row.append(statusDot(session.status), info, create('time', '', timeLabel(session.updatedAt)));
@@ -108,8 +109,8 @@ function draftRow(draft: SidebarDraft): HTMLElement {
     row.dataset.draftTab = draft.id;
     row.setAttribute('aria-current', String(draft.selected));
     const info = create('span', 'agent-session-info');
-    info.append(create('strong', '', draft.title || 'Hội thoại mới'));
-    row.append(create('span', 'draft-dot'), info, create('small', 'agent-draft-label', 'Bản nháp'));
+    info.append(create('strong', '', draft.title || t('New chat', 'Hội thoại mới')));
+    row.append(create('span', 'draft-dot'), info, create('small', 'agent-draft-label', t('Draft', 'Bản nháp')));
     return row;
 }
 
@@ -171,7 +172,7 @@ export function renderSidebar(
         const toggle = create('button', 'agent-fold', '›');
         toggle.type = 'button';
         toggle.dataset.agentToggle = agent.id;
-        toggle.setAttribute('aria-label', 'Mở hoặc thu gọn hội thoại của ' + agent.name);
+        toggle.setAttribute('aria-label', t('Expand or collapse chats for ', 'Mở hoặc thu gọn hội thoại của ') + agent.name);
         toggle.setAttribute('aria-expanded', String(expanded));
         toggle.disabled = !chats.length && !pending.length;
 
@@ -179,16 +180,16 @@ export function renderSidebar(
         open.type = 'button';
         open.dataset.agent = agent.id;
         open.setAttribute('aria-current', String(active));
-        open.title = [agent.name, agent.role, providerNames.get(agent.provider || ''), current ? 'Đang làm việc' : 'Mở hội thoại'].filter(Boolean).join(' · ');
+        open.title = [agent.name, agent.role, providerNames.get(agent.provider || ''), current ? t('Working', 'Đang làm việc') : t('Open chat', 'Mở hội thoại')].filter(Boolean).join(' · ');
         const info = create('span', 'agent-row-info');
         info.append(create('strong', '', agent.name), create('small', '', current
-            ? 'Đang làm việc' : agent.role || providerNames.get(agent.provider || '') || 'AI agent'));
+            ? t('Working', 'Đang làm việc') : agent.role || providerNames.get(agent.provider || '') || 'AI agent'));
         open.append(avatar(agent), info, statusDot(current ? 'running' : 'idle'));
 
         const add = create('button', 'agent-new-chat', '+');
         add.type = 'button';
         add.dataset.newAgentChat = agent.id;
-        add.title = 'Hội thoại mới với ' + agent.name;
+        add.title = t('New chat with ', 'Hội thoại mới với ') + agent.name;
         add.setAttribute('aria-label', add.title);
 
         header.append(toggle, open, add);
@@ -203,10 +204,10 @@ export function renderSidebar(
     if (!groups.length) {
         const empty = create('div', 'sidebar-empty');
         empty.append(
-            create('strong', '', query ? 'Không tìm thấy kết quả' : 'Chưa có AI agent'),
-            create('p', '', query ? 'Thử một từ khóa khác.' : 'Tạo đồng đội đầu tiên để bắt đầu hội thoại.'),
+            create('strong', '', query ? t('No results', 'Không tìm thấy kết quả') : t('No AI agents yet', 'Chưa có AI agent')),
+            create('p', '', query ? t('Try another search.', 'Thử một từ khóa khác.') : t('Create your first teammate to start chatting.', 'Tạo đồng đội đầu tiên để bắt đầu hội thoại.')),
         );
-        if (!query) empty.append(actionButton('manage-agents', '+ Tạo AI agent', 'sidebar-create-agent'));
+        if (!query) empty.append(actionButton('manage-agents', t('+ Create AI agent', '+ Tạo AI agent'), 'sidebar-create-agent'));
         groups.push(empty);
     }
 
@@ -217,14 +218,14 @@ export function renderSidebar(
 }
 
 const toolStatusLabels: Record<ToolStatus, string> = {
-    running: 'Đang chạy', completed: 'Xong', failed: 'Không hoàn tất', cancelled: 'Đã dừng',
+    running: t('Running', 'Đang chạy'), completed: t('Done', 'Xong'), failed: t('Incomplete', 'Không hoàn tất'), cancelled: t('Stopped', 'Đã dừng'),
 };
 
 function durationLabel(startedAt?: number, updatedAt?: number): string {
     if (!Number.isFinite(startedAt) || !Number.isFinite(updatedAt)) return '';
 
     const seconds = Math.max(0, Math.floor((updatedAt! - startedAt!) / 1000));
-    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + 'p ' + (seconds % 60) + 's';
+    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + t('m ', 'p ') + (seconds % 60) + 's';
 }
 
 function toolDuration(tool: ToolActivity): HTMLElement {
@@ -236,7 +237,7 @@ function toolDuration(tool: ToolActivity): HTMLElement {
 
 function runningToolLabel(tool: ToolActivity): string {
     const label = toolActionLabel(tool.action, tool.category);
-    return 'Đang ' + (label.startsWith('Công cụ') ? 'dùng ' : '') + label.charAt(0).toLocaleLowerCase('vi-VN') + label.slice(1);
+    return t('Running: ' + label, 'Đang ' + (label.startsWith('Công cụ') ? 'dùng ' : '') + label.charAt(0).toLocaleLowerCase('vi-VN') + label.slice(1));
 }
 
 function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean): HTMLElement {
@@ -251,10 +252,10 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     const completed = ordered.filter(tool => tool.status === 'completed').length;
     const remaining = ordered.length - completed - active.length;
     const summary = create('summary', 'runtime-tool-summary');
-    const text = active.length ? runningToolLabel(active[0]) : 'Hoạt động công cụ';
-    const count = active.length > 1 ? active.length + ' đang chạy'
-        : active.length ? ordered.length + ' bước'
-            : ordered.length + ' bước' + (remaining ? ' · ' + remaining + ' chưa hoàn tất' : '');
+    const text = active.length ? runningToolLabel(active[0]) : t('Tool activity', 'Hoạt động công cụ');
+    const count = active.length > 1 ? active.length + t(' running', ' đang chạy')
+        : active.length ? ordered.length + t(ordered.length === 1 ? ' step' : ' steps', ' bước')
+            : ordered.length + t(ordered.length === 1 ? ' step' : ' steps', ' bước') + (remaining ? ' · ' + remaining + t(' incomplete', ' chưa hoàn tất') : '');
     if (active.length) summary.append(statusDot('running'));
     summary.append(create('span', 'runtime-tool-label', text), create('span', 'runtime-tool-count', count));
     if (active.length) summary.append(toolDuration(active[0]));
@@ -282,20 +283,20 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     const header = create('header', 'message-header');
     if (!user) header.append(avatar(agent));
 
-    header.append(create('strong', '', user ? 'Bạn' : agent.name), create('time', '', timeLabel(message.createdAt)));
+    header.append(create('strong', '', user ? t('You', 'Bạn') : agent.name), create('time', '', timeLabel(message.createdAt)));
     bubble.append(header);
 
     const content = create('div', 'runtime-content');
     if (user) content.textContent = message.content;
     else if (message.content) renderMarkdown(content, message.content);
-    else if (message.status === 'running') content.append(create('p', 'message-wait', 'Đang chờ phản hồi…'));
+    else if (message.status === 'running') content.append(create('p', 'message-wait', t('Waiting for response…', 'Đang chờ phản hồi…')));
 
     if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded));
     bubble.append(content);
 
     if (!user && message.error) {
         const details = create('details', 'runtime-run-details');
-        details.append(create('summary', '', 'Chi tiết lỗi'), create('p', 'runtime-error', errorText(message.error)));
+        details.append(create('summary', '', t('Error details', 'Chi tiết lỗi')), create('p', 'runtime-error', errorText(message.error)));
         details.open = message.status === 'failed';
         bubble.append(details);
     }
@@ -306,7 +307,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
         status.append(statusDot(message.status), create('span', '', statusLabel(message.status) + (elapsed ? ' · ' + elapsed : '')));
         bubble.append(status);
         if (message.status === 'failed' || message.status === 'interrupted') {
-            const retry = actionButton('retry-turn', 'Thử lại', 'runtime-retry');
+            const retry = actionButton('retry-turn', t('Retry', 'Thử lại'), 'runtime-retry');
             retry.dataset.turn = message.turnId;
             bubble.append(retry);
         }
@@ -329,7 +330,7 @@ export function renderMessages(
     const stickToBottom = transcript.scrollHeight - scrollTop - transcript.clientHeight < 80;
     const container = create('div', 'transcript-inner');
 
-    if (loading && !messages.length) container.append(create('p', 'runtime-empty', 'Đang tải hội thoại…'));
+    if (loading && !messages.length) container.append(create('p', 'runtime-empty', t('Loading conversation…', 'Đang tải hội thoại…')));
 
     const opened = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-turn][open]')].map(details => details.dataset.toolTurn));
     for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [], opened.has(message.turnId)));
@@ -337,12 +338,12 @@ export function renderMessages(
     if (!loading && !messages.length && !error && !queuedPrompt) {
         const welcome = create('div', 'runtime-welcome');
         if (agent.id) {
-            welcome.append(avatar(agent, 'welcome-avatar'), create('h2', '', 'Nhắn ' + agent.name),
-                create('p', '', newSession ? 'Bạn muốn cùng ' + agent.name + ' làm gì hôm nay?' : 'Bắt đầu hội thoại với yêu cầu của bạn.'));
+            welcome.append(avatar(agent, 'welcome-avatar'), create('h2', '', t('Message ', 'Nhắn ') + agent.name),
+                create('p', '', newSession ? t('What would you like to do with ' + agent.name + ' today?', 'Bạn muốn cùng ' + agent.name + ' làm gì hôm nay?') : t('Start a conversation with your request.', 'Bắt đầu hội thoại với yêu cầu của bạn.')));
         } else {
-            welcome.append(create('img', 'welcome-logo'), create('h2', '', 'Bắt đầu cùng Clawen'),
-                create('p', '', 'Tạo một AI agent để bắt đầu không gian làm việc của bạn.'),
-                actionButton('manage-agents', 'Tạo AI agent', 'welcome-action'));
+            welcome.append(create('img', 'welcome-logo'), create('h2', '', t('Get started with Clawen', 'Bắt đầu cùng Clawen')),
+                create('p', '', t('Create an AI agent to start your workspace.', 'Tạo một AI agent để bắt đầu không gian làm việc của bạn.')),
+                actionButton('manage-agents', t('Create AI agent', 'Tạo AI agent'), 'welcome-action'));
             (welcome.firstChild as HTMLImageElement).src = 'icon.png';
         }
         container.append(welcome);
@@ -359,9 +360,9 @@ export function renderMessages(
         const header = create('header', 'message-header');
         header.append(avatar(agent), create('strong', '', agent.name));
         const status = create('div', 'runtime-message-status');
-        status.append(statusDot('running'), create('span', '', 'Đang chuẩn bị…'));
+        status.append(statusDot('running'), create('span', '', t('Getting ready…', 'Đang chuẩn bị…')));
         const content = create('div', 'runtime-content');
-        content.append(create('p', 'message-wait', 'Agent đang chuẩn bị phản hồi.'));
+        content.append(create('p', 'message-wait', t('The agent is preparing a response.', 'Agent đang chuẩn bị phản hồi.')));
         thinking.append(header, content, status);
 
         container.append(user, thinking);
@@ -411,9 +412,9 @@ export function configureRuntimeChrome(): void {
     element('manageAgents').addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-agents')));
     element('previewChat').hidden = true;
     element('paneWorkspace').hidden = false;
-    element('officeMetaLabel').textContent = 'Không gian làm việc';
-    document.querySelector<HTMLElement>('.office-caption')!.textContent = '0 agent';
-    document.querySelector<HTMLElement>('.office-footer .section-label')!.textContent = 'Hoạt động';
+    element('officeMetaLabel').textContent = t('Workspace', 'Không gian làm việc');
+    document.querySelector<HTMLElement>('.office-caption')!.textContent = t('0 agents', '0 agent');
+    document.querySelector<HTMLElement>('.office-footer .section-label')!.textContent = t('Activity', 'Hoạt động');
     element('officeActivityTime').hidden = true;
 
     element('railPrimary').prepend(element('sidebarToggle'));
