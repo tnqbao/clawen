@@ -32,3 +32,6 @@ frontend/runtime-tools.js
 !qa/fixture-claude.sh
 !qa/check-windows.sh
 !qa/NATIVE_QA.md
+
+frontend/roster-client.js
+frontend/roster-dialog.js

@@ -2,6 +2,7 @@ import { runtimeBinding, type AgentID, type AgentIdentity } from './runtime-clie
 import { RuntimeChat } from './runtime-chat.js';
 import { installProviderSettings } from './provider-settings.js';
 import { installOnboarding } from './onboarding.js';
+import { installRosterControls } from './roster-dialog.js';
 
 type Panel='conversations'|'office'|'chat';
 type Skin=AgentID;
@@ -370,6 +371,7 @@ window.addEventListener('message',e=>{
  }
  if(e.data.type==='clawen-office-select'&&(liveChat ? liveAgents : agents).some(a=>a.id===e.data.id)){if(ignoreOfficeEcho===e.data.id){ignoreOfficeEcho=null;return}selectAgent(e.data.id,true)}
 });
+if (binding) installRosterControls(binding);
 const providerSettings = installProviderSettings();
 installOnboarding(providerSettings, agents);
 

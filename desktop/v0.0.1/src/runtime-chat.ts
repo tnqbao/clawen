@@ -176,7 +176,7 @@ export class RuntimeChat {
                     this.renderComposer(pane);
                     break;
                 case 'pick-workspace':
-                    void this.pickWorkspace(pane);
+                    void this.chooseWorkspace(pane);
                     break;
                 case 'provider-settings':
                     this.showProviders();
@@ -216,7 +216,13 @@ export class RuntimeChat {
         window.addEventListener('clawen:providers-changed', () => void this.checkProviders());
         window.addEventListener('clawen:agent-open', event => {
             const selected = (event as CustomEvent<{id: string}>).detail;
-            if (selected?.id && this.agents.some(agent => agent.id === selected.id)) this.selectAgent(selected.id);
+            if (!selected?.id) return;
+
+            const open = () => {
+                if (this.agents.some(agent => agent.id === selected.id)) this.selectAgent(selected.id);
+            };
+            if (this.agents.some(agent => agent.id === selected.id)) open();
+            else void this.refreshRoster().then(open).catch(error => this.hooks.toast(errorText(error)));
         });
         window.addEventListener('clawen:workspace-open', event => {
             const selected = (event as CustomEvent<{id: string; path: string}>).detail;
@@ -514,6 +520,21 @@ export class RuntimeChat {
         element('activityText').textContent = active.length
             ? active.map(agent => agent.name).join(', ')
             : 'Không có tác vụ đang chạy';
+    }
+
+    private async chooseWorkspace(pane: ChatPane): Promise<void> {
+        try {
+            const registered = await this.binding.ListWorkspaces('');
+            if (registered?.length) {
+                this.workspace.focus(pane);
+                window.dispatchEvent(new CustomEvent('clawen:choose-workspace'));
+                return;
+            }
+
+            await this.pickWorkspace(pane);
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        }
     }
 
     private async pickWorkspace(pane: ChatPane): Promise<void> {

@@ -1,7 +1,7 @@
-import type { StoredAgent } from './runtime-roster.js';
+import { MASCOTS, type Mascot, type RosterBinding } from './roster-client.js';
 
-export const AGENT_IDS = ['black', 'orange', 'cat4', 'calico', 'cat5', 'cat6'] as const;
-export type AvatarID = typeof AGENT_IDS[number];
+export const AGENT_IDS = MASCOTS;
+export type AvatarID = Mascot;
 export type AgentID = string;
 
 export interface AgentIdentity {
@@ -104,8 +104,7 @@ export interface RunEvent {
     error?: string;
 }
 
-export interface RuntimeBinding {
-    ListAgents(): Promise<StoredAgent[]>;
+export interface RuntimeBinding extends RosterBinding {
     ListProviders(): Promise<Provider[]>;
     ListProviderSettings?(): Promise<ProviderSetting[]>;
     ConfigureProvider?(input: ProviderConfiguration): Promise<ProviderSetting>;
@@ -115,7 +114,6 @@ export interface RuntimeBinding {
     ListMessages(sessionID: string): Promise<ChatMessage[]>;
     ListToolActivity?(sessionID: string): Promise<ToolActivityRecord[]>;
     CreateSession(input: SessionInput): Promise<ChatSession>;
-    PickWorkspace(): Promise<string>;
     Send(sessionID: string, prompt: string): Promise<Turn>;
     Cancel(sessionID: string): Promise<void>;
 }

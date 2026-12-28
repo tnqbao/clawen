@@ -5,8 +5,8 @@ import { MASCOTS, type AgentInput, type Mascot, type ProjectInput, type RosterBi
 type Mode = 'agents' | 'projects' | 'choose';
 
 const TITLES: Record<Mode, string> = {
-    agents: 'Quản lý bot',
-    projects: 'Project và workspace',
+    agents: 'AI agents',
+    projects: 'Dự án và workspace',
     choose: 'Chọn workspace',
 };
 
@@ -167,11 +167,11 @@ class RosterDialog {
     private renderAgents(agents: StoredAgent[]): void {
         const list = element('div', 'roster-list');
         const header = element('div', 'roster-section');
-        header.append(element('h3', '', 'Bot đã tạo'), button('Tạo bot', () => this.agentForm(), true));
+        header.append(element('h3', '', 'AI agents của bạn'), button('Tạo AI agent', () => this.agentForm(), true));
         list.append(header);
 
         if (!agents.length) {
-            list.append(element('p', 'roster-muted', 'Chưa có bot. Tạo bot đầu tiên để bắt đầu một hội thoại thật.'));
+            list.append(element('p', 'roster-muted', 'Chưa có AI agent. Tạo agent đầu tiên để bắt đầu một hội thoại thật.'));
         }
 
         for (const agent of agents) {
@@ -226,7 +226,7 @@ class RosterDialog {
             tiles.append(tile);
         }
 
-        const form = this.form(agent ? 'Sửa bot' : 'Tạo bot', async () => {
+        const form = this.form(agent ? 'Sửa AI agent' : 'Tạo AI agent', async () => {
             const input: AgentInput = {
                 name: name.value, avatar, purpose: purpose.value, persona: persona.value,
                 provider: provider.value, permissionMode: 'read-only',
@@ -234,7 +234,7 @@ class RosterDialog {
             return agent ? this.binding.UpdateAgent(agent.id, input) : this.binding.CreateAgent(input);
         });
         const fields = element('div', 'roster-fields');
-        fields.append(labeled('Tên bot', name), element('span', 'roster-field-title', 'Avatar'), tiles,
+        fields.append(labeled('Tên AI agent', name), element('span', 'roster-field-title', 'Avatar'), tiles,
             labeled('Mục đích', purpose), labeled('Persona / phong cách làm việc', persona),
             labeled('Provider', provider), element('p', 'roster-policy',
                 'Quyền Agent Runtime: chỉ đọc (read-only). Chưa hỗ trợ cấp quyền ghi hoặc thực thi lệnh tùy ý.'));
@@ -276,8 +276,8 @@ class RosterDialog {
     private renderProjects(projects: StoredProject[], workspaces: StoredWorkspace[]): void {
         const list = element('div', 'roster-list');
         const header = element('div', 'roster-section');
-        header.append(element('h3', '', this.mode === 'choose' ? 'Workspace đã đăng ký' : 'Project và thư mục'),
-            button('Tạo project', () => this.projectForm(), true),
+        header.append(element('h3', '', this.mode === 'choose' ? 'Workspace đã đăng ký' : 'Dự án và thư mục'),
+            button('Tạo dự án', () => this.projectForm(), true),
             button('Thêm thư mục', () => this.workspaceForm(projects), true));
         list.append(header);
         list.append(element('p', 'roster-muted',
@@ -340,13 +340,13 @@ class RosterDialog {
         name.required = true;
         const description = textarea(project?.description);
         const folder = this.folderField(project?.rootDir || '');
-        const form = this.form(project ? 'Sửa project' : 'Tạo project', async () => {
+        const form = this.form(project ? 'Sửa dự án' : 'Tạo dự án', async () => {
             if (!folder.path.value) throw new Error('Hãy chọn thư mục project.');
             const input: ProjectInput = { name: name.value, description: description.value, rootDir: folder.path.value };
             return project ? this.binding.UpdateProject(project.id, input) : this.binding.CreateProject(input);
         });
         const fields = element('div', 'roster-fields');
-        fields.append(labeled('Tên project', name), labeled('Mô tả', description), folder.wrapper,
+        fields.append(labeled('Tên dự án', name), labeled('Mô tả', description), folder.wrapper,
             element('p', 'roster-muted', 'Thư mục gốc sẽ được đăng ký thành workspace trong project. Không di chuyển hoặc sao chép tệp.'));
         form.insertBefore(fields, form.lastChild);
         this.body.replaceChildren(form);

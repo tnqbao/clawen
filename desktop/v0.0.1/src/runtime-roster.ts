@@ -1,17 +1,6 @@
 import { AGENT_IDS, type AgentID, type AgentIdentity, type AvatarID, type RuntimeBinding, type RunStatus } from './runtime-client.js';
 
-export interface StoredAgent {
-    id: string;
-    name: string;
-    avatar: AvatarID;
-    purpose: string;
-    persona: string;
-    provider: string;
-    permissionMode: 'read-only';
-    legacy: boolean;
-    createdAt: string;
-    updatedAt: string;
-}
+import type { StoredAgent } from './roster-client.js';
 
 export interface OfficeAgent {
     id: AgentID;
