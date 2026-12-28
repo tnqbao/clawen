@@ -148,8 +148,19 @@ export function isTerminal(status: RunStatus | undefined): boolean {
     return status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'interrupted';
 }
 
-export function errorText(error: unknown): string {
-    if (error instanceof Error) return error.message;
+const errorLabels: Record<string, string> = {
+    'Agent CLI failed. Check its installation, authentication and configuration.': 'CLI không hoàn thành lượt chat. Kiểm tra provider hoặc thử lại.',
+    'Could not start the agent CLI. Check the configured executable and working directory.': 'Không khởi động được CLI. Kiểm tra executable và thư mục.',
+    'The agent CLI reports an authentication error. Check sign-in in Provider settings.': 'CLI báo lỗi xác thực. Kiểm tra đăng nhập trong Cài đặt provider.',
+    "The installed CLI rejected Clawen's command or configuration. Check the supported CLI version.": 'CLI từ chối tham số hoặc cấu hình. Kiểm tra phiên bản CLI.',
+    'The CLI rejected the workspace or sandbox permissions. Check the selected directory and CLI trust configuration.': 'CLI từ chối thư mục hoặc quyền sandbox. Kiểm tra thư mục và quyền.',
+    'The agent provider reports a usage or rate limit. Check quota before retrying.': 'Provider báo vượt giới hạn sử dụng. Kiểm tra quota rồi thử lại.',
+    'The CLI could not connect to its provider. Check the network and provider availability.': 'CLI không kết nối được provider. Kiểm tra mạng và provider.',
+};
 
-    return typeof error === 'string' ? error : 'Không thể thực hiện yêu cầu.';
+export function errorText(error: unknown): string {
+    const message = error instanceof Error ? error.message
+        : typeof error === 'string' ? error : 'Không thể thực hiện yêu cầu.';
+
+    return errorLabels[message] || message;
 }

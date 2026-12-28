@@ -103,6 +103,7 @@ export class RuntimeChat {
         const session = this.session(tab);
         const busy = this.creating.has(tab.id) || this.picking.has(tab.id)
             || !!session && (session.status === 'running' || this.pendingSends.has(session.id));
+        this.desk.checkTimeout();
         this.desk.releaseIdle(!busy && !this.workspace.draft(tab));
     }
 
@@ -562,13 +563,14 @@ export class RuntimeChat {
         else if (!available) status = 'CLI chưa khả dụng';
         else if (working) status = statusLabel(session!.status);
         else if (desk === 'returning') status = this.agent(tab).name + ' đang về bàn…';
+        else if (desk === 'unconfirmed') status = 'Chưa xác nhận agent đã về bàn · gọi lại';
         else if (desk === 'away') status = 'Agent đang nghỉ · nhập tin để gọi về';
         else if (desk === 'inactive') status = 'Chọn hội thoại để gọi agent';
         else if (session) status = statusLabel(session.status);
 
         updateComposer(view, {
             session, provider, pending, working, enabled, picking, refreshing: this.checkingProviders,
-            cancelling: this.cancelPending.has(id), agentReady, canCallAgent: !!this.agent(tab).id && available && !working && (desk === 'away' || desk === 'inactive'), status, installedAny: this.providers.some(providerAvailable),
+            cancelling: this.cancelPending.has(id), agentReady, canCallAgent: !!this.agent(tab).id && available && !working && (desk === 'away' || desk === 'inactive' || desk === 'unconfirmed'), status, installedAny: this.providers.some(providerAvailable),
         });
 
         if (!this.initialized) view.availability.hidden = true;

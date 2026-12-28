@@ -1,4 +1,4 @@
-import { AGENT_IDS, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolCategory, type ToolStatus } from './runtime-client.js';
+import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolCategory, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
@@ -259,7 +259,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
 
     if (!user && message.error) {
         const details = create('details', 'runtime-run-details');
-        details.append(create('summary', '', 'Chi tiết lỗi'), create('p', 'runtime-error', message.error));
+        details.append(create('summary', '', 'Chi tiết lỗi'), create('p', 'runtime-error', errorText(message.error)));
         details.open = message.status === 'failed';
         bubble.append(details);
     }
@@ -311,7 +311,7 @@ export function renderMessages(
         container.append(welcome);
     }
 
-    if (error) container.append(create('p', 'runtime-error', error));
+    if (error) container.append(create('p', 'runtime-error', errorText(error)));
 
     transcript.replaceChildren(container);
     transcript.scrollTop = stickToBottom ? transcript.scrollHeight : scrollTop;
