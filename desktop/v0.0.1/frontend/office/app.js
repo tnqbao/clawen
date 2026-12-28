@@ -1138,7 +1138,8 @@ function renderUI(){
 }
 function choose(id,notify=true){
  if(!actor(id))return false;
- selected=id;if(cameraAuto&&compactDock)fitCompact();renderUI();
+ const changed=selected!==id;
+ selected=id;if(changed&&cameraAuto&&compactDock)fitCompact();renderUI();
  if(notify&&parent!==window)parent.postMessage({type:'clawen-office-select',id},'*');
  return true;
 }
