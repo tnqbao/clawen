@@ -53,9 +53,11 @@ type codexEvent struct {
 	Type     string `json:"type"`
 	ThreadID string `json:"thread_id"`
 	Item     struct {
-		ID   string `json:"id"`
-		Type string `json:"type"`
-		Text string `json:"text"`
+		ID       string `json:"id"`
+		Type     string `json:"type"`
+		Text     string `json:"text"`
+		Status   string `json:"status"`
+		ExitCode *int   `json:"exit_code"`
 	} `json:"item"`
 }
 
@@ -82,6 +84,10 @@ func (p *codexParser) parse(line []byte, s *streamState) error {
 func (p *codexParser) item(event codexEvent, s *streamState) error {
 	item := event.Item
 	if item.Type != "agent_message" {
+		if category := codexToolCategory(item.Type); category != "" {
+			s.tool(item.ID, category, codexToolStatus(event.Type, item.Status, item.ExitCode))
+		}
+
 		return nil
 	}
 

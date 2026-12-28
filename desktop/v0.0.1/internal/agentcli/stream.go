@@ -22,6 +22,8 @@ type streamState struct {
 	textBytes         int
 	complete          bool
 	rejected          bool
+	tools             map[string]*toolRecord
+	toolOrder         []*toolRecord
 }
 
 func (s *streamState) send(e Event) {
