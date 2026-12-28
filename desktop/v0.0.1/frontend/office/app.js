@@ -1017,6 +1017,7 @@ function drawAlternate(){
 }
 
 function draw(){
+ if(runtimeControlled&&!isOfficeVisible())return;
  if(sceneView!=='office'){drawAlternate();return;}
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,room.width,room.height);applyCamera();
  if(!ready){drawFloor();return;}
@@ -1157,7 +1158,7 @@ function complete(a){
    const available=home&&!occupancy(home.id)?home:desks.find(d=>!occupancy(d.id));
    if(runtimeControlled){
      if(a.desired===PRESENCE.absent)startLeaving(a);
-     else if(home)toDesk(home.id,a,a.desired===PRESENCE.work?'typing':'seatedIdle');
+     else if(home&&!toDesk(home.id,a,a.desired===PRESENCE.work?'typing':'seatedIdle'))a.intent=null;
    }else if(available)toDesk(available.id,a);
    else renderUI();
    return;
@@ -1185,6 +1186,7 @@ function complete(a){
    if(a.mode==='groupReady'&&groupState){const member=groupState.members.find(m=>m.id===a.id);if(member)a.facing=member.facing;}
  }
  a.route=[];a.arrivalMode=null;a.access=null;a.running=false;a.travelClip=null;a.longTrip=false;a.chairTransit=null;a.departureDesk=null;a.actionStart=simTime;renderUI();
+ if(runtimeControlled)checkSummonReady();
 }
 // The navigation mesh is made of three vertical aisles and the three clear
 // cross-lanes BELOW the chair feet, never along the keyboard/desk surface.
@@ -1196,7 +1198,12 @@ function pendingDestination(path,target,zone,arrivalMode){
 }
 function resumePending(a,pending){
  if(!pending)return;
- const route=pending.arrivalMode==='transferReady'&&transferBusy(a)?transferRoute(a,transferState,a.id===transferState.source):planRoute(a,pending.dest);begin(a,route,pending.target,pending.zone,pending.arrivalMode);
+ const route=pending.arrivalMode==='transferReady'&&transferBusy(a)?transferRoute(a,transferState,a.id===transferState.source):planRoute(a,pending.dest);
+ if(runtimeControlled&&pending.target!=null&&!route.length&&dist(a,seatRoot(desks[pending.target]))>.15){
+  a.intent=null;a.targetDesk=null;a.targetZone=null;a.arrivalMode=null;a.route=[];a.mode='idle';
+  return;
+ }
+ begin(a,route,pending.target,pending.zone,pending.arrivalMode);
 }
 function begin(a,path,target=null,zone=null,arrivalMode='typing'){
  if(arrivalMode!=='seatPeek'){a.screenNext=null;clearPendingVideo(a.id);}
@@ -1226,7 +1233,11 @@ function begin(a,path,target=null,zone=null,arrivalMode='typing'){
  const prev=a.desk;if(prev!=null&&!runtimeControlled)a.home=prev;
  a.petYield=false;a.desk=null;a.zone=null;a.targetDesk=target;a.targetZone=zone;a.arrivalMode=arrivalMode;a.mode='walking';a.t=0;a.running=false;a.travelClip=null;
  a.route=path.filter((p,i)=>dist(i?path[i-1]:a,p)>.15);
- a.longTrip=!a.carrying&&routeLength(a,a.route)>=155&&enabledClip('run');
+ const urgent=runtimeControlled&&focusedSummon?.id===a.id&&a.desired!==PRESENCE.absent;
+ const distance=urgent?pathLength(a,a.route):routeLength(a,a.route);
+ // The entire trip determines urgency, but protected chair/zone segments
+ // retain their authored walking speed. Only open corridors sprint.
+ a.longTrip=!a.carrying&&distance>=155&&enabledClip('run');
  if(prev!=null&&hasClip('standUp')&&a.route.length){
    const d=desks[prev],p=a.route[0];
    if(p.access?.kind==='desk'&&p.access.id===prev&&near(p.x,d.x+p.access.side*CHAIR_SIDE)&&near(p.y,d.y+CHAIR_APPROACH_Y)){
@@ -1326,11 +1337,15 @@ function planRoute(a,dest){
  return best||[];
 }
 function toDesk(id,a=actor(selected),mode='typing',keepCoffee=false){
- if(!a||!ready||gateBusy(a)||transferBusy(a))return;const other=occupancy(id);if(other&&other.id!==a.id){choose(other.id);return;}
+ if(!a||!ready||!desks[id]||gateBusy(a)||transferBusy(a))return false;
+ const other=occupancy(id);if(other&&other.id!==a.id){if(!runtimeControlled)choose(other.id);return false;}
  if(!keepCoffee){cancelGroupMember(a);a.coffeePlan=null;a.carrying=false;}
  if(mode!=='seatPeek'){a.screenNext=null;clearPendingVideo(a.id);}
- if(seated(a)&&a.desk===id){a.mode=mode;if(mode==='typing'&&!String(a.screenKey||'').startsWith('work-'))a.screenKey=a.workKey||'work-main';a.t=0;a.actionStart=simTime;renderUI();return;}
- const d=desks[id];begin(a,planRoute(a,{kind:'desk',id}),id,null,mode);
+ if(seated(a)&&a.desk===id){a.mode=mode;if(mode==='typing'&&!String(a.screenKey||'').startsWith('work-'))a.screenKey=a.workKey||'work-main';a.t=0;a.actionStart=simTime;renderUI();return true;}
+ const d=desks[id],path=planRoute(a,{kind:'desk',id});
+ // An unavailable route must never become instantaneous arrival.
+ if(runtimeControlled&&!path.length&&dist(a,seatRoot(d))>.15)return false;
+ begin(a,path,id,null,mode);return true;
 }
 function toZone(id,a=actor(selected),keepCoffee=false){
  if(!a||!ready||gateBusy(a)||transferBusy(a)||!enabledClip(id))return;
@@ -1347,7 +1362,7 @@ function wander(a=actor(selected)){
  const x=a.x<420?leftAisle:a.x>920?rightAisle:aisle;let y=clamp(a.y+100,128,H-38);
  toFloor({x:x+(a.x>x?-18:18),y},a);
 }
-function goHome(a=actor(selected),mode='typing'){if(!a)return;if(runtimeControlled){if(desks[a.home])toDesk(a.home,a,mode);return;}let d=desks[a.desk??a.home];if(!d||(occupancy(d.id)&&occupancy(d.id).id!==a.id))d=desks.find(d=>!occupancy(d.id));if(d)toDesk(d.id,a,mode);}
+function goHome(a=actor(selected),mode='typing'){if(!a)return false;if(runtimeControlled)return toDesk(a.home,a,mode);let d=desks[a.desk??a.home];if(!d||(occupancy(d.id)&&occupancy(d.id).id!==a.id))d=desks.find(d=>!occupancy(d.id));if(d)toDesk(d.id,a,mode);}
 const SCREEN_BUTTONS={screenMainBtn:'work-main',screenFileBtn:'work-file',screenBrowserBtn:'work-browser',screenWindowsBtn:'work-windows',screenAppBtn:'work-app'};
 const imageLabel=k=>isGameKey(k)?'Giải trí '+k.slice(-2):SCREEN_LABELS[k]||k;
 function startScreen(key,a=actor(selected)){
@@ -1669,11 +1684,64 @@ function autoplay(){
  if(SOLO_EMOTES.includes(activity)){soloAction(activity,a);return;}
  if(enabledClip(activity)&&!zoneOccupancy(activity))toZone(activity,a);
 }
-let lastDrawAt=-Infinity, clientFrames=0;
-function loop(t){const dt=lastTime?Math.min(60,t-lastTime):0;lastTime=t;if(ready&&!paused){simTime+=dt*speed;actors.forEach(a=>step(a,dt));if(runtimeControlled)updatePresence();if(!runtimeControlled||actors.length)stepPet(dt*speed);if(!runtimeControlled){stepGroup();stepTransfer();stepAutoReport();autoplay();}if(simTime-lastUI>500){lastUI=simTime;renderUI();}}
- // Client render: aim for 60 scene paints/sec without a server video stream.
- if(t-lastDrawAt>=1000/60-2){lastDrawAt=t;draw();if(ready)clientFrames++;}
- requestAnimationFrame(loop);}
+let lastDrawAt=-Infinity,clientFrames=0;
+let officeVisible=true,viewportVisible=true;
+const HIDDEN_TICK_MS=100,MAX_HIDDEN_ELAPSED_MS=1200,SIMULATION_STEP_MS=60;
+
+function isOfficeVisible(){
+ return !runtimeControlled||(officeVisible&&viewportVisible&&document.visibilityState!=='hidden');
+}
+function pauseOfficeScreens(){
+ for(const p of screenPlayers.values()){
+  if(!p.video.paused)p.video.pause();
+  p.wanted=false;
+ }
+}
+function setOfficeVisibility(value){
+ if(typeof value!=='boolean')return;
+ officeVisible=value;
+ if(!isOfficeVisible())pauseOfficeScreens();
+}
+function simulationStep(dt){
+ simTime+=dt*speed;
+ actors.forEach(a=>step(a,dt));
+ if(runtimeControlled)updatePresence();
+ if(!runtimeControlled||actors.length)stepPet(dt*speed);
+ if(!runtimeControlled){stepGroup();stepTransfer();stepAutoReport();autoplay();}
+ if(simTime-lastUI>500){lastUI=simTime;renderUI();}
+}
+function advanceSimulation(now,hidden=false){
+ const limit=hidden?MAX_HIDDEN_ELAPSED_MS:SIMULATION_STEP_MS;
+ let remaining=lastTime?clamp(now-lastTime,0,limit):0;
+ lastTime=now;
+ if(!ready||paused)return;
+ while(remaining>0){
+  const dt=Math.min(remaining,SIMULATION_STEP_MS);
+  simulationStep(dt);remaining-=dt;
+ }
+}
+
+function loop(t){
+ if(isOfficeVisible()){
+  advanceSimulation(t);
+  if(t-lastDrawAt>=1000/60-2){lastDrawAt=t;draw();if(ready)clientFrames++;}
+ }
+ requestAnimationFrame(loop);
+}
+// Hidden iframes can lose requestAnimationFrame entirely. Continue the same
+// authored route/clip steps with bounded elapsed time, without drawing.
+let hiddenClock=null;
+function startHiddenClock(){
+ if(hiddenClock!==null)return;
+ hiddenClock=setInterval(()=>{
+  if(!runtimeControlled||isOfficeVisible())return;
+  pauseOfficeScreens();advanceSimulation(performance.now(),true);
+ },HIDDEN_TICK_MS);
+}
+startHiddenClock();
+window.addEventListener('pagehide',()=>{clearInterval(hiddenClock);hiddenClock=null;});
+window.addEventListener('pageshow',startHiddenClock);
+document.addEventListener('visibilitychange',()=>{if(!isOfficeVisible())pauseOfficeScreens();});
 function setPanel(name){
  for(const key of ['life','social','screen']){
    $(key+'Panel').hidden=key!==name;
@@ -1745,11 +1813,63 @@ function setupCameraUI(){
 // Runtime state is separate from the animation asset demo controls.
 let runtimeControlled=parent!==window;
 let pendingRoster=null,lastPresenceCheck=-Infinity,hasReceivedRoster=false;
+let focusedSummon=null;
+
+function validToken(token){
+ return (typeof token==='string'&&token.length>0)||(typeof token==='number'&&Number.isFinite(token));
+}
+
+function effectivePresence(record){
+ return desiredPresence(record,focusedSummon?.id===record.id);
+}
+
+function refreshDesired(){
+ for(const a of actors){
+  const next=effectivePresence(a.record);
+  if(next===a.desired)continue;
+  a.desired=next;a.intent=null;
+ }
+ lastPresenceCheck=-Infinity;
+ updatePresence();
+ if(ready)renderPresenceUI();
+}
+
+function summonAgent(id,token){
+ if(typeof id!=='string'||!id||!validToken(token))return false;
+ runtimeControlled=true;
+ focusedSummon={id,token,ready:false};
+ refreshDesired();
+ checkSummonReady();
+ return true;
+}
+
+function releaseAgent(id,token){
+ if(!focusedSummon||focusedSummon.id!==id||focusedSummon.token!==token)return false;
+ focusedSummon=null;
+ refreshDesired();
+ return true;
+}
+
+function atAssignedPC(a){
+ if(!a||a.desk!==a.home||!['typing','seatedIdle'].includes(a.mode)||
+  ![PRESENCE.ready,PRESENCE.work].includes(a.desired))return false;
+ const home=desks[a.home];
+ if(!home)return false;
+ const seat=seatRoot(home);
+ return near(a.x,seat.x)&&near(a.y,seat.y)&&!a.exitRequested;
+}
+
+function checkSummonReady(){
+ if(!ready||!focusedSummon||focusedSummon.ready||!atAssignedPC(actor(focusedSummon.id)))return;
+ focusedSummon.ready=true;
+ if(parent!==window)parent.postMessage({type:'clawen-agent-ready',id:focusedSummon.id,token:focusedSummon.token},'*');
+}
+
 const IDLE_BREAKS=['coffee','game','rest','toilet','run'];
 const PRESENCE_CHECK_MS=220,IDLE_WAIT_MS=1800,BREAK_DWELL_MS=5800,GAME_DWELL_MS=8000;
 
 function runtimeActor(record,index,initial){
- const model=theme.find(c=>c.id===record.avatar),desired=desiredPresence(record);
+ const model=theme.find(c=>c.id===record.avatar),desired=effectivePresence(record);
  const home=desks[index],seat=seatRoot(home),present=initial&&desired!==PRESENCE.absent;
  return {
   id:record.id,skin:record.avatar,label:record.name,home:index,desk:present?index:null,
@@ -1783,12 +1903,13 @@ function renderPresenceUI(){
  }
  const working=actors.filter(a=>a.desired===PRESENCE.work).length;
  const leisure=actors.filter(a=>a.desired===PRESENCE.leisure).length;
+ const waiting=actors.filter(a=>a.desired===PRESENCE.ready).length;
  const target=actor(selected);
  const player=target?screenPlayers.get(target.id):null;
  const activeScreen=target&&screenKeyFor(target);
  const monitor=player&&activeScreen&&player.video.readyState>=2&&!player.video.paused;
  const monitorStatus=monitor?'Màn hình đang phát':activeScreen?'Màn hình đang tải':'Màn hình tắt';
- $('compactOfficeCount').textContent=desks.length+' agent · '+working+' đang làm việc'+(leisure?' · '+leisure+' nghỉ':'');
+ $('compactOfficeCount').textContent=desks.length+' agent · '+working+' đang làm việc'+(waiting?' · '+waiting+' sẵn sàng':'')+(leisure?' · '+leisure+' nghỉ':'');
  $('compactOfficeState').textContent=target?(actorMode(target)+' · '+monitorStatus):'Chưa có hoạt động';
  $('occupancy').textContent=actors.filter(a=>a.desk!=null).length+' / '+desks.length+' bàn';
  $('liveStatus').textContent=actors.filter(a=>a.desired===PRESENCE.work).length+' agent đang làm việc';
@@ -1808,6 +1929,7 @@ function setRoster(value){
 function applyRoster(roster){
  const previous=new Map(actors.map(a=>[a.id,a]));
  const records=new Map(roster.map(record=>[record.id,record]));
+ if(focusedSummon&&previous.has(focusedSummon.id)&&!records.has(focusedSummon.id))focusedSummon=null;
  // Keep the existing desk order for surviving IDs. New agents append.
  const ordered=[...actors.filter(a=>records.has(a.id)).map(a=>records.get(a.id)),
   ...roster.filter(record=>!previous.has(record.id))];
@@ -1858,7 +1980,7 @@ function applyRoster(roster){
    if(current.mode==='walking')current.mode='idle';
   }
   if(current.mode==='offstage'){current.x=GATE_X+D*.25;current.y=GATE_Y;}
-  const next=desiredPresence(record);
+  const next=effectivePresence(record);
   if(current.desired!==next)current.intent=null;
   if(current.skin!==record.avatar){
    const model=theme.find(c=>c.id===record.avatar);
@@ -1888,14 +2010,21 @@ function dispatchIntent(a){
   startReturning(a);a.intent=a.desired;return;
  }
 
- if(gateBusy(a))return;
+ if(gateBusy(a)){
+  // A summon may arrive before the actor crosses the exit threshold. Redirect
+  // safely from its current access path instead of making it leave and return.
+  const canRedirect=a.desired!==PRESENCE.absent&&a.exitRequested&&a.x<W&&
+   !['leaving','returning'].includes(a.mode)&&a.arrivalMode!=='gateHome';
+  if(!canRedirect)return;
+  a.exitRequested=false;
+ }
  if(a.desired===PRESENCE.absent){
   if(!hasClip('leaving'))return;
   startLeaving(a);a.intent=a.desired;return;
  }
 
  const mode=a.desired===PRESENCE.work?'typing':'seatedIdle';
- goHome(a,mode);a.intent=a.desired;
+ if(goHome(a,mode))a.intent=a.desired;
 }
 
 function chooseLeisure(a){
@@ -1926,11 +2055,13 @@ function updatePresence(){
   if(a.mode==='game'&&dwell>=GAME_DWELL_MS){goHome(a,'seatedIdle');continue;}
   if(['coffee','rest','toilet','run'].includes(a.mode)&&dwell>=BREAK_DWELL_MS)goHome(a,'seatedIdle');
  }
+ checkSummonReady();
 }
 
 function presenceSnapshot(){
  return {
   controlled:runtimeControlled,deskCount:desks.length,world:{width:W,height:H},
+  summon:focusedSummon?{...focusedSummon}:null,visible:isOfficeVisible(),
   agents:actors.map(a=>({id:a.id,name:a.label,avatar:a.skin||a.id,desk:a.desk,home:a.home,
     x:a.x,y:a.y,mode:a.mode,desired:a.desired,openChats:a.record?.openChats||0,
     status:a.record?.status||'idle',assigned:a.record?.assigned===true})),
@@ -1940,8 +2071,14 @@ function presenceSnapshot(){
 }
 
 window.addEventListener('message',event=>{
- if(event.source!==parent||parent===window||event.data?.type!=='clawen-runtime-presence')return;
- setRoster(event.data.agents);
+ if(event.source!==parent||parent===window||!event.data)return;
+ const {type,id,token,visible,agents}=event.data;
+ switch(type){
+  case 'clawen-runtime-presence':setRoster(agents);break;
+  case 'clawen-agent-summon':summonAgent(id,token);break;
+  case 'clawen-agent-release':releaseAgent(id,token);break;
+  case 'clawen-office-visibility':setOfficeVisibility(visible);break;
+ }
 });
 
 function setupUI(){
@@ -2021,4 +2158,12 @@ async function init(){
   });
  }catch(e){$('loadCover').innerHTML='<span>Không tải được assets.</span><small>'+String(e.message).replace(/[<>&]/g,'')+'</small><button id="retryAssets" class="quiet">Tải lại</button>';$('retryAssets')?.addEventListener('click',()=>location.reload());$('liveStatus').textContent='Lỗi tải assets';console.error(e);}
 }
-new ResizeObserver(()=>{fitCanvas();draw();}).observe(room);window.visualViewport?.addEventListener('resize',()=>{fitCanvas();draw();});fitCanvas();requestAnimationFrame(loop);init();
+function resizeOffice(){
+ const rect=room.getBoundingClientRect();
+ viewportVisible=rect.width>0&&rect.height>0;
+ if(!isOfficeVisible()){pauseOfficeScreens();return;}
+ fitCanvas();draw();
+}
+new ResizeObserver(resizeOffice).observe(room);
+window.visualViewport?.addEventListener('resize',resizeOffice);
+resizeOffice();requestAnimationFrame(loop);init();
