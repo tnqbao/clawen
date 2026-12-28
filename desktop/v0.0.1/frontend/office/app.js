@@ -1686,7 +1686,7 @@ function autoplay(){
 }
 let lastDrawAt=-Infinity,clientFrames=0;
 let officeVisible=true,viewportVisible=true;
-const HIDDEN_TICK_MS=100,MAX_HIDDEN_ELAPSED_MS=1200,SIMULATION_STEP_MS=60;
+const HIDDEN_TICK_MS=100,MAX_HIDDEN_ELAPSED_MS=1200,SIMULATION_STEP_MS=60,HIDDEN_SUMMON_SPEED=3;
 
 function isOfficeVisible(){
  return !runtimeControlled||(officeVisible&&viewportVisible&&document.visibilityState!=='hidden');
@@ -1713,6 +1713,10 @@ function simulationStep(dt){
 function advanceSimulation(now,hidden=false){
  const limit=hidden?MAX_HIDDEN_ELAPSED_MS:SIMULATION_STEP_MS;
  let remaining=lastTime?clamp(now-lastTime,0,limit):0;
+ // WebKit can throttle timer callbacks in an undisplayed iframe. Advance
+ // the same collision-safe route and authored clips faster only while
+ // the summoned agent is offscreen; visible movement stays unchanged.
+ if(hidden&&focusedSummon&&!focusedSummon.ready)remaining*=HIDDEN_SUMMON_SPEED;
  lastTime=now;
  if(!ready||paused)return;
  while(remaining>0){
