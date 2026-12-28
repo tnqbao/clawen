@@ -17,6 +17,30 @@ not inspect credentials, sign in, install, update, or validate a provider's
 account. On Windows the CLI must be available as a native .exe; the adapter
 does not invoke shell wrappers (.cmd or .bat).
 
+## Provider settings
+
+OpenRegistry loads the application's private providers.json. Each supported
+provider starts enabled with PATH detection until configured. An explicit
+selection persists its canonical executable path; an empty path restores
+PATH. Installed and enabled are independent. Refresh lists the current local
+executables without starting either CLI. Missing custom binaries stay saved,
+not installed. A malformed settings file fails closed rather than silently
+resetting configuration. Writes replace the private file atomically after a
+successful write and sync, and failed writes do not change memory.
+
+The Wails binding accepts a new custom path only after the user picks it
+through the native file picker. The selected executable must be a regular
+native binary with the supported provider name, or (on Unix) the known
+Codex or Claude npm Node launcher. Windows requires a native .exe. No
+arbitrary shell command is accepted. PATH remains the user's existing
+discovery mechanism. Neither validation nor refresh invokes the executable
+or reads account credentials.
+
+Prepare snapshots the resolved executable and arguments before the service
+inserts a new turn. Disabling a provider rejects new conversations and
+turns. Previously accepted turns keep their selected executable; conversation
+history and provider-native resume IDs are unchanged.
+
 The selected provider uses its own existing login/environment. Provider-native
 session histories still belong to that CLI. Codex ignores user config and
 disables optional browser/app/plugin/hook/subagent features. Claude uses

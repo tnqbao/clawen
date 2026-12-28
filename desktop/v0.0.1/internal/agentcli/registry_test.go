@@ -24,8 +24,8 @@ func TestProviderDetection(t *testing.T) {
 	}
 
 	want := []Provider{
-		{ID: Codex, Name: "Codex", Executable: "codex", Installed: true},
-		{ID: Claude, Name: "Claude Code", Executable: "claude"},
+		{ID: Codex, Name: "Codex", Executable: "codex", Installed: true, Enabled: true},
+		{ID: Claude, Name: "Claude Code", Executable: "claude", Enabled: true},
 	}
 
 	if got := registry.Providers(); !reflect.DeepEqual(got, want) {

@@ -11,6 +11,10 @@ import (
 const processWaitDelay = 2 * time.Second
 
 func runProcess(ctx context.Context, executable string, args []string, req Request, parser eventParser, state *streamState) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
