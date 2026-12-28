@@ -12,6 +12,8 @@ with sync_playwright() as p:
  pg.on('pageerror',lambda e:errors.append(str(e)));pg.on('response',lambda r: errors.append(str(r.status)+' '+r.url) if r.status>=400 else None)
  pg.goto(f'http://127.0.0.1:{sv.server_port}/',wait_until='domcontentloaded')
  pg.wait_for_function("document.querySelector('#officeFrame').contentWindow.clawenDemo?.stats().assetsReady",timeout=90000)
+ pg.evaluate("""()=>document.querySelector('#officeFrame').contentWindow.postMessage({type:'clawen-runtime-presence',agents:[{id:'test-agent',name:'Test agent',avatar:'black',openChats:0,status:'running'}]},location.origin)""")
+ pg.wait_for_function("document.querySelector('#officeFrame').contentWindow.clawenDemo?.getPresence().deskCount===1",timeout=30000)
  def info():return pg.evaluate("""()=>{const f=document.querySelector('#officeFrame'),w=f.contentWindow,c=w.document.querySelector('#office'),r=c.getBoundingClientRect();return {css:[r.width,r.height],backing:[c.width,c.height],ratio:c.width/r.width,...w.clawenDemo.stats()}}""")
  def perf():
   a=info()['frames'];s=time.monotonic();pg.wait_for_timeout(2200);t=time.monotonic()-s;return (info()['frames']-a)/t

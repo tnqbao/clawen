@@ -1,0 +1,43 @@
+// Agent identity belongs to the runtime. A mascot skin is only visual data.
+export const PRESENCE = Object.freeze({ work: 'work', leisure: 'leisure', absent: 'absent' });
+
+const SKINS = new Set(['black', 'orange', 'calico', 'cat4', 'cat5', 'cat6']);
+
+export function desiredPresence(agent) {
+    if (agent.assigned === true || agent.status === 'running') return PRESENCE.work;
+    return agent.openChats > 0 ? PRESENCE.leisure : PRESENCE.absent;
+}
+
+export function normalizeRoster(value) {
+    if (!Array.isArray(value)) return null;
+
+    const seen = new Set();
+    const roster = [];
+
+    for (const agent of value) {
+        if (!agent || typeof agent.id !== 'string' || !agent.id || seen.has(agent.id)) return null;
+        seen.add(agent.id);
+
+        roster.push({
+            id: agent.id,
+            name: typeof agent.name === 'string' && agent.name.trim() ? agent.name.trim() : 'Agent',
+            avatar: SKINS.has(agent.avatar) ? agent.avatar : 'black',
+            openChats: Number.isInteger(agent.openChats) ? Math.max(0, agent.openChats) : 0,
+            status: typeof agent.status === 'string' ? agent.status : 'idle',
+            assigned: agent.assigned === true,
+        });
+    }
+
+    return roster;
+}
+
+export function reservedDesk(index, templates, rowPitch) {
+    const template = templates[index % templates.length];
+
+    return {
+        ...template,
+        id: index,
+        x: templates[index % 2].x,
+        y: templates[0].y + Math.floor(index / 2) * rowPitch,
+    };
+}
