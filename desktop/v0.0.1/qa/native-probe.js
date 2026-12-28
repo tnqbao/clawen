@@ -98,7 +98,11 @@
             }
         }
 
-        const chrome = await until(() => qs('#nativeWindowChrome .window-drag-grip'), 'native window chrome');
+        const chrome = await until(() => {
+            const grip = qs('#nativeWindowChrome .window-drag-grip');
+            return grip && grip.getBoundingClientRect().width > 0 &&
+                !qs('#nativeWindowChrome').parentElement.matches('.provider-settings-topbar') && grip;
+        }, 'native window chrome');
         assert(window.wails.flags.enableResize === true, 'Wails native edge resizing disabled');
         assert(getComputedStyle(chrome).getPropertyValue('--wails-draggable').trim() === 'drag', 'native grip is not draggable');
         assert(getComputedStyle(qs('#windowClose')).getPropertyValue('--wails-draggable').trim() === 'no-drag', 'close is draggable');
