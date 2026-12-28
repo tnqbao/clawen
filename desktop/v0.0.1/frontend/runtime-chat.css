@@ -782,3 +782,39 @@
 .runtime-roster-button { display: flex; align-items: center; gap: 8px; text-align: left; min-height: 29px; padding: 4px 7px; border-radius: 5px; font-size: 13px; }
 .runtime-roster-button svg { width: 15px; height: 15px; color: var(--muted); }
 .runtime-roster-plus { margin-left: auto; color: var(--muted); font-size: 15px; }
+
+/* The roster is the primary navigation; conversations are scoped to each real agent. */
+.runtime-roster-controls { flex-direction: row; align-items: center; justify-content: space-between; padding: 13px 13px 3px; }
+.runtime-roster-label { font-size: 11px; text-transform: uppercase; letter-spacing: .045em; color: var(--muted); font-weight: 600; }
+.runtime-roster-plus { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 6px; color: var(--muted); font-size: 18px; padding: 0; }
+.runtime-live .conversation-list { padding: 2px 8px 9px; }
+.agent-group { margin: 2px 0; }
+.agent-group-header { display: flex; align-items: center; gap: 1px; min-height: 46px; border-radius: 8px; padding: 1px 3px; }
+.agent-group-header:hover { background: var(--hover); }
+.agent-group-header.agent-current { background: var(--selected); }
+.agent-fold { flex: 0 0 16px; display: grid; place-items: center; height: 30px; padding: 0; font-size: 17px; color: var(--muted); border-radius: 4px; }
+.agent-fold[aria-expanded=true] { transform: rotate(90deg); }
+.agent-fold:disabled { visibility: hidden; }
+.agent-row { flex: 1; min-width: 0; text-align: left; display: flex; align-items: center; gap: 9px; height: 44px; padding: 3px 4px; border-radius: 6px; }
+.agent-row:hover, .agent-fold:hover, .agent-new-chat:hover { background: transparent; }
+.agent-row img { width: 33px; height: 33px; border-radius: 8px; flex: none; }
+.agent-row-info { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.agent-row-info strong, .agent-row-info small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-row-info strong { font-size: 13px; font-weight: 600; line-height: 19px; }
+.agent-row-info small { font-size: 11px; line-height: 15px; color: var(--muted); }
+.agent-new-chat { flex: 0 0 25px; height: 25px; font-size: 17px; border-radius: 6px; padding: 0; color: var(--muted); opacity: .45; }
+.agent-group-header:hover .agent-new-chat, .agent-new-chat:focus-visible { opacity: 1; }
+.agent-session-list { border-left: 1px solid var(--line); padding: 2px 0 3px 8px; margin: 0 0 5px 25px; }
+.agent-session-row { display: flex; min-height: 37px; align-items: center; width: 100%; padding: 5px 6px; text-align: left; gap: 7px; border-radius: 6px; }
+.agent-session-row.selected { background: var(--selected); }
+.agent-session-info { min-width: 0; flex: 1; display: grid; gap: 1px; }
+.agent-session-info strong, .agent-session-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-session-info strong { font-size: 12px; font-weight: 500; }
+.agent-session-info small, .agent-session-row time { font-size: 10px; color: var(--muted); }
+.agent-session-row .session-dot { width: 5px; height: 5px; }
+.runtime-project-controls { flex: none; padding: 7px 9px 11px; border-top: 1px solid var(--line); }
+.runtime-project-controls .runtime-roster-button { width: 100%; min-height: 32px; padding: 6px 7px; }
+.runtime-project-plus { color: var(--muted); margin-left: auto; font-size: 16px; }
+.sidebar-empty strong { color: var(--text); font-size: 13px; font-weight: 600; }
+.sidebar-empty p { margin: 6px 0 11px; }
+.sidebar-create-agent { padding: 7px 9px; border-radius: 6px; border: 1px solid var(--line); color: var(--text); font-size: 12px; }

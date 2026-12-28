@@ -197,8 +197,31 @@ export class RuntimeChat {
         });
 
         element('conversationList').addEventListener('click', event => {
-            const row = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-session]');
-            const session = this.sessions.get(row?.dataset.session || '');
+            const targetButton = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+            if (!targetButton) return;
+
+            if (targetButton.dataset.action === 'manage-agents') {
+                window.dispatchEvent(new CustomEvent('clawen:manage-agents'));
+                return;
+            }
+            if (targetButton.dataset.agentToggle) {
+                const expanded = targetButton.getAttribute('aria-expanded') === 'true';
+                targetButton.setAttribute('aria-expanded', String(!expanded));
+                targetButton.closest('.agent-group')!.querySelector<HTMLElement>('.agent-session-list')!.hidden = expanded;
+                return;
+            }
+            if (targetButton.dataset.newAgentChat) {
+                this.openNewSession(targetButton.dataset.newAgentChat);
+                return;
+            }
+            if (targetButton.dataset.agent) {
+                const group = targetButton.closest('.agent-group');
+                group?.querySelector('[data-agent-toggle]')?.setAttribute('aria-expanded', 'true');
+                this.selectAgent(targetButton.dataset.agent);
+                return;
+            }
+
+            const session = this.sessions.get(targetButton.dataset.session || '');
             if (!session) return;
 
             let target = this.workspace.focused();
@@ -342,7 +365,7 @@ export class RuntimeChat {
     renderList(query: string): void {
         const tabs = this.workspace.panes.flatMap(pane => pane.tabs);
         const open = new Set(tabs.flatMap(tab => tab.sessionID ? [tab.sessionID] : []));
-        renderSidebar(this.agents, this.workspace.active().sessionID || '', open,
+        renderSidebar(this.agents, this.workspace.active().sessionID || '', this.workspace.active().agentId, open,
             this.allSessions(), this.providers, query);
     }
 
@@ -472,6 +495,15 @@ export class RuntimeChat {
     }
 
     selectAgent(agentId: AgentID): void {
+        for (const pane of this.workspace.panes) {
+            const tab = pane.tabs.find(item => item.agentId === agentId && !item.sessionID && !item.placeholder);
+            if (!tab) continue;
+
+            this.workspace.activate(pane, tab.id);
+            this.activatePane(pane);
+            return;
+        }
+
         const session = this.allSessions().find(item => item.agentId === agentId);
 
         if (session) {
