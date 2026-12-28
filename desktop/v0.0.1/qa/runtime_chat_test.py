@@ -156,15 +156,18 @@ def wait_content(page, text):
 
 def new_session(page):
     page.locator('#newChat').click()
-    page.locator('#runtimeProvider option[value="claude"]').wait_for(state="attached")
-    assert page.locator('#runtimeProvider option[value="claude"]').is_disabled()
-    page.locator('#runtimeProvider').select_option('codex')
-    assert page.locator('#runtimeCreate').is_disabled()
+    page.locator('#runtimeProviderChoice').click()
+    unavailable = page.locator('[data-pick-provider="claude"]')
+    unavailable.wait_for(state='visible')
+    assert unavailable.is_disabled()
+    page.locator('[data-pick-provider="codex"]').click()
+    page.locator('#draft').fill('normal')
+    assert page.locator('#sendButton').is_disabled()
     page.locator('#runtimePick').click()
-    page.locator('#runtimeTitle').fill('Phiên Minh thứ hai')
-    page.locator('#runtimeCreate').click()
-    page.locator('#settingsDialog').wait_for(state='hidden')
-    page.wait_for_function("document.querySelector('#runtimeSession').options.length === 3")
+    page.wait_for_function("document.querySelector('#runtimePickedPath').textContent==='workspace'")
+    assert page.locator('#sendButton').is_enabled()
+    page.locator('#sendButton').click()
+    page.wait_for_function("document.querySelectorAll('[data-session]').length === 3")
 
 
 def run():
@@ -197,10 +200,6 @@ def run():
             page.locator('[data-agent=black]').click()
             assert page.locator('#draft').input_value() == 'draft minh'
             new_session(page)
-            assert page.locator('#runtimeSession').locator('option').count() == 3
-            assert not page.locator('#draft').input_value()
-            page.locator('#draft').fill('normal')
-            page.locator('#sendButton').click()
             wait_mode(page, 'black', 'typing')
             assert office_modes(page)['orange'] == 'seatedIdle'
             wait_content(page, 'Early ')
@@ -229,25 +228,43 @@ def run():
             # Choosing a cat via the renderer still selects chat without moving the cat.
             page.evaluate("document.querySelector('#officeFrame').contentWindow.clawenDemo.select('cat6')")
             page.wait_for_function("document.querySelector('#chatName').textContent.includes('Trắng')")
-            assert page.locator('#draft').is_disabled()
+            assert page.locator('#draft').is_enabled()
             assert page.locator('#sendButton').is_disabled()
 
             page.locator('[data-agent=black]').click()
-            page.locator('#runtimeSession').select_option('minh-1')
+            page.locator('[data-session=minh-1]').click()
             wait_content(page, 'Historical answer')
             assert page.locator('#draft').input_value() == 'draft minh'
             page.reload()
-            page.wait_for_function("document.querySelector('#runtimeSession').options.length === 3")
-            page.locator('#runtimeSession').select_option('minh-1')
+            page.wait_for_function("document.querySelectorAll('[data-session]').length === 3")
+            page.locator('[data-session=minh-1]').click()
             wait_content(page, 'Historical answer')
 
             # Panel reorder/hide still preserves an actively selected conversation.
             page.locator('#layoutButton').click()
-            page.locator('[data-move=office][data-delta="1"]').click()
+            page.locator('[data-move=office][data-delta="-1"]').click()
             page.locator('[data-show=office]').uncheck()
             page.locator('[data-show=office]').check()
-            assert page.locator('#runtimeSession').input_value() == 'minh-1'
+            assert page.locator('[data-session=minh-1]').get_attribute('aria-current') == 'true'
             page.locator('#layoutButton').click()
+            page.locator('[data-focus=chat]').click()
+            assert page.locator('#panel-office').is_hidden()
+            page.locator('[data-focus=office]').click()
+            assert page.locator('#panel-chat').is_hidden()
+            page.locator('[data-focus=balanced]').click()
+            assert page.locator('#panel-chat').is_visible()
+            assert page.locator('#panel-office').is_visible()
+            assert page.locator('[data-session=minh-1]').get_attribute('aria-current') == 'true'
+            # A custom split survives temporary focus presets and restart.
+            page.locator('[data-focus=office]').click()
+            page.reload()
+            page.wait_for_function("document.body.classList.contains('runtime-live')")
+            assert page.locator('#panel-chat').is_hidden()
+            page.locator('[data-focus=balanced]').click()
+            assert page.locator('#panel-office').is_visible()
+            assert page.locator('#panel-chat').is_visible()
+            page.wait_for_function("document.querySelector('[data-session=minh-1]')?.getAttribute('aria-current') === 'true'")
+            assert page.evaluate("document.querySelector('#panel-office').getBoundingClientRect().x < document.querySelector('#panel-chat').getBoundingClientRect().x")
             page.set_viewport_size({'width':1000,'height':650})
             assert page.evaluate("document.querySelector('#workspace').scrollWidth <= document.querySelector('#workspace').clientWidth + 2")
             page.screenshot(path=str(ROOT/'qa/runtime-chat.png'))
