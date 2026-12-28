@@ -30,10 +30,10 @@ const legacyLayout = (): Layout => ({
 const defaultLayout = (): Layout => binding ? {
     order: ['conversations', 'chat', 'office'],
     visible: { conversations: true, office: false, chat: true },
-    weights: { conversations: 244, chat: 1010, office: 375 },
+    weights: { conversations: 280, chat: 1, office: 300 },
 } : legacyLayout();
 
-const layoutKey = binding ? 'clawen.ui.layout.v3' : 'clawen.ui.layout.v1';
+const layoutKey = binding ? 'clawen.ui.layout.v4' : 'clawen.ui.layout.v1';
 
 function validLayout(value: Layout | null): value is Layout {
     return !!value && Array.isArray(value.order) && value.order.length === all.length
@@ -54,6 +54,10 @@ function loadLayout(): Layout {
         if (validLayout(saved)) return saved;
 
         if (binding) {
+            const v3 = JSON.parse(localStorage.getItem('clawen.ui.layout.v3') || 'null') as Layout | null;
+            const v3Default = v3?.weights.conversations === 244 && v3.weights.chat === 1010 && v3.weights.office === 375;
+            if (validLayout(v3) && !v3Default) return v3;
+
             const prior = JSON.parse(localStorage.getItem('clawen.ui.layout.v2') || 'null') as Layout | null;
             const previousDefault = prior?.order.join() === 'conversations,chat,office'
                 && all.every(key => prior.visible[key])
@@ -92,7 +96,7 @@ function saveLayout(){try{localStorage.setItem(layoutKey,JSON.stringify(layout))
 function fitOffice(){const box=$('officeFramebox');if(box.clientWidth<1||box.clientHeight<1)return;const scale=Math.min(box.clientWidth/1100,box.clientHeight/950);frame.style.width=Math.floor(scale*1100)+'px';frame.style.height=Math.floor(scale*950)+'px'}
 new ResizeObserver(fitOffice).observe($('officeFramebox'));
 function applyLayout(persist=true){
- const v=layout.order.filter(k=>layout.visible[k]);for(const k of all){const p=panels[k];p.hidden=!layout.visible[k];p.style.order=String(v.indexOf(k)*2);p.style.flexGrow=String(layout.weights[k]);p.classList.toggle('solo',v.length===1)}
+ const v=layout.order.filter(k=>layout.visible[k]);for(const k of all){const p=panels[k];p.hidden=!layout.visible[k];p.style.order=String(v.indexOf(k)*2);p.style.flex=binding ? (k==='chat'||v.length===1?'1 1 0':v.includes('chat')?'0 1 '+layout.weights[k]+'px':layout.weights[k]+' 1 0') : layout.weights[k]+' 1 0';p.classList.toggle('solo',v.length===1)}
  splitters.forEach((s,i)=>{s.hidden=i>=v.length-1;s.style.order=String(i*2+1);if(!s.hidden){s.dataset.left=v[i];s.dataset.right=v[i+1];s.setAttribute('aria-label',names[v[i]]+' / '+names[v[i+1]])}});
  if(persist){saveLayout();rememberSplitLayout();}
  $('maximizeOffice').setAttribute('aria-label',v.length===1?'Khôi phục bố cục':'Mở rộng văn phòng');
@@ -145,7 +149,7 @@ function focusPreset(preset: FocusPreset): void {
         order: [...splitLayout.order],
         visible: { ...splitLayout.visible },
         weights: { ...splitLayout.weights },
-    } : defaultLayout();
+    } : { ...defaultLayout(), visible: { conversations: true, chat: true, office: true } };
     else if (preset === 'chat') layout = {
         ...defaultLayout(),
         visible: { conversations: true, chat: true, office: false },
@@ -168,7 +172,13 @@ function setVisible(k:Panel,value:boolean){if(!value&&all.filter(i=>layout.visib
 function move(k:Panel,delta:number){const i=layout.order.indexOf(k),n=i+delta;if(n<0||n>2)return;[layout.order[i],layout.order[n]]=[layout.order[n],layout.order[i]];restorable=null;applyLayout()}
 function resizePair(l:Panel,r:Panel,delta:number,w1:number,w2:number,o1:number,o2:number){
  const m1=parseFloat(getComputedStyle(panels[l]).minWidth)||176,m2=parseFloat(getComputedStyle(panels[r]).minWidth)||176;
- const d=Math.max(m1-w1,Math.min(w2-m2,delta)),total=o1+o2,sum=w1+w2;layout.weights[l]=Math.max(1,total*(w1+d)/sum);layout.weights[r]=Math.max(1,total*(w2-d)/sum);
+ const d=Math.max(m1-w1,Math.min(w2-m2,delta));
+ if (binding && layout.visible.chat) {
+  if(l!=='chat'){layout.weights[l]=Math.round(w1+d);panels[l].style.flexBasis=layout.weights[l]+'px'}
+  if(r!=='chat'){layout.weights[r]=Math.round(w2-d);panels[r].style.flexBasis=layout.weights[r]+'px'}
+  return;
+ }
+ const total=o1+o2,sum=w1+w2;layout.weights[l]=Math.max(1,total*(w1+d)/sum);layout.weights[r]=Math.max(1,total*(w2-d)/sum);
  panels[l].style.flexGrow=String(layout.weights[l]);panels[r].style.flexGrow=String(layout.weights[r])
 }
 for(const s of splitters){

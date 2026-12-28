@@ -104,7 +104,7 @@ class Onboarding {
 
         const heading = node('h1', 'setup-heading', 'Chào mừng đến Clawen');
         heading.id = 'onboardingTitle';
-        const intro = node('p', 'setup-subtitle', 'Sáu agent, một workspace. Kết nối CLI đã cài trên máy để bắt đầu làm việc.');
+        const intro = node('p', 'setup-subtitle', 'Đội ngũ AI của bạn, trong một không gian làm việc riêng.');
 
         const team = node('div', 'onboarding-team');
         team.setAttribute('aria-label', 'Đội agent');
