@@ -125,24 +125,24 @@ func (r *Registry) config(id ProviderID) ProviderConfig {
 	return config
 }
 
-func (r *Registry) resolve(a adapter, config ProviderConfig) (string, error) {
+func (r *Registry) resolve(a adapter, config ProviderConfig) (launchSpec, error) {
 	if config.ExecutablePath == "" {
 		path, err := r.lookPath(a.provider().Executable)
 		if err != nil || !filepath.IsAbs(path) {
-			return "", ErrProviderNotInstalled
+			return launchSpec{}, ErrProviderNotInstalled
 		}
 
 		// PATH is the user's existing CLI discovery mechanism; a package
 		// manager may expose a supported CLI through a symlink or launcher.
-		return filepath.Clean(path), nil
+		return resolveLauncher(a.provider(), filepath.Clean(path))
 	}
 
 	path, err := validateExecutable(a.provider(), config.ExecutablePath)
 	if err != nil || path != config.ExecutablePath {
-		return "", ErrProviderNotInstalled
+		return launchSpec{}, ErrProviderNotInstalled
 	}
 
-	return path, nil
+	return resolveLauncher(a.provider(), path)
 }
 
 func (r *Registry) setting(a adapter, config ProviderConfig) ProviderSetting {
@@ -156,11 +156,11 @@ func (r *Registry) setting(a adapter, config ProviderConfig) ProviderSetting {
 		result.Source = SourcePath
 	}
 
-	path, err := r.resolve(a, config)
+	launcher, err := r.resolve(a, config)
 	result.Installed = err == nil
 
-	if result.Source == SourcePath && result.Installed {
-		result.ExecutablePath = path
+	if result.Source == SourcePath {
+		result.ExecutablePath = launcher.path
 	}
 
 	return result

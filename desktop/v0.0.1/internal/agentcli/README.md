@@ -14,8 +14,8 @@ Wails, storage, and the office view. It does not manage user logins or API keys.
 
 Detection checks the executable on the application's PATH each time; it does
 not inspect credentials, sign in, install, update, or validate a provider's
-account. On Windows the CLI must be available as a native .exe; the adapter
-does not invoke shell wrappers (.cmd or .bat).
+account. On Windows the adapter discovers a native .exe or an exact known npm
+package launcher under PATH; it never invokes .cmd or .bat shell wrappers.
 
 ## Provider settings
 
@@ -30,11 +30,14 @@ successful write and sync, and failed writes do not change memory.
 
 The Wails binding accepts a new custom path only after the user picks it
 through the native file picker. The selected executable must be a regular
-native binary with the supported provider name, or (on Unix) the known
-Codex or Claude npm Node launcher. Windows requires a native .exe. No
-arbitrary shell command is accepted. PATH remains the user's existing
-discovery mechanism. Neither validation nor refresh invokes the executable
-or reads account credentials.
+native binary with the supported provider name, or the exact known Codex
+or Claude npm Node launcher. For npm packages the adapter finds a native
+Node interpreter beside the install prefix, on PATH, or in Windows' usual
+Node installation directory. It invokes that native binary with the
+approved package entrypoint as an argument; no shell is involved.
+A package without a usable Node interpreter is unavailable. PATH remains
+the user's existing discovery mechanism. Neither validation nor refresh
+invokes the provider or reads account credentials.
 
 Prepare snapshots the resolved executable and arguments before the service
 inserts a new turn. Disabling a provider rejects new conversations and

@@ -26,12 +26,19 @@ func openTestRegistry(t *testing.T, path string) *Registry {
 		t.Fatal(err)
 	}
 
+	executable := filepath.Join(filepath.Dir(path), "codex")
+	if _, err := os.Stat(executable); errors.Is(err, os.ErrNotExist) {
+		if err := os.WriteFile(executable, nil, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	r.lookPath = func(name string) (string, error) {
 		if name != "codex" {
 			return "", exec.ErrNotFound
 		}
 
-		return filepath.Join(filepath.Dir(path), name), nil
+		return executable, nil
 	}
 
 	return r
@@ -175,7 +182,7 @@ func TestExecutablePathValidation(t *testing.T) {
 
 func TestApprovedNodePackageLauncher(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("Windows requires a native executable")
+		t.Skip("symlink fixture requires Unix")
 	}
 
 	base := t.TempDir()

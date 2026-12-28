@@ -14,10 +14,15 @@ import (
 )
 
 func TestProviderDetection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(path, nil, 0700); err != nil {
+		t.Fatal(err)
+	}
+
 	registry := NewRegistry()
 	registry.lookPath = func(name string) (string, error) {
 		if name == "codex" {
-			return filepath.Join(t.TempDir(), name), nil
+			return path, nil
 		}
 
 		return "", exec.ErrNotFound

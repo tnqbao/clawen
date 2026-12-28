@@ -94,9 +94,7 @@ func NewRegistry() *Registry {
 
 func lookupProviderExecutable(name string) (string, error) {
 	if runtime.GOOS == "windows" {
-		// Require a native executable. Do not invoke .cmd/.bat shims via
-		// cmd.exe because command-shell quoting is not an argv boundary.
-		return exec.LookPath(name + ".exe")
+		return lookupWindowsProvider(name)
 	}
 
 	return exec.LookPath(name)
@@ -166,7 +164,7 @@ func (r *Registry) Prepare(req Request) (RunFunc, error) {
 
 	r.mu.RLock()
 	config := r.config(req.Provider)
-	path, err := r.resolve(a, config)
+	launcher, err := r.resolve(a, config)
 	r.mu.RUnlock()
 
 	if !config.Enabled {
@@ -177,11 +175,11 @@ func (r *Registry) Prepare(req Request) (RunFunc, error) {
 		return nil, err
 	}
 
-	args := a.args(req)
+	args := append(launcher.prefix, a.args(req)...)
 	return func(ctx context.Context, emit func(Event)) error {
 		state := &streamState{emit: emit, expectedSessionID: req.SessionID}
 
-		err := runProcess(ctx, path, args, req, a.parser(), state)
+		err := runProcess(ctx, launcher.executable, args, req, a.parser(), state)
 		if err != nil {
 			state.send(Event{Kind: Failed, Text: err.Error(), SessionID: state.sessionID})
 			return err
