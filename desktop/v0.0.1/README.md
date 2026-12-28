@@ -38,6 +38,13 @@ npm ci
 ./build/bin/clawen
 ```
 
+For iterative Linux review, use `./build.sh --desktop /path/to/review-profile`.
+This replaces the same user-local executable and Desktop/application-menu
+shortcut on every successful build (no sudo). Reuse the same profile path to
+retain chats and settings; close the review app before replacing it, then launch
+Clawen from the Desktop. The source-only build remains available for CI and
+packaging.
+
 Debian package (optional; resource conversion also requires Pillow):
 `./packaging/build-deb.sh`.
 
