@@ -26,6 +26,7 @@ def run():
             page.add_init_script(f"""
             if (window.parent === window) {{
                 ({MOCK})();
+                window.__terminalOpenDelay = 300;
                 Object.assign(window.go.main.Runtime, {{
                     async ListAgents() {{ return []; }},
                     async ListProjects() {{ return []; }},
@@ -56,6 +57,9 @@ def run():
             assert page.evaluate("terminalTestCalls.open.length") == 0
 
             expect(terminal.locator("#terminalEmpty")).to_be_visible()
+            expect(terminal.locator("#terminalEmptyTitle")).to_have_text("No terminal session")
+            expect(page.locator("body")).to_have_attribute("data-terminal-active", "false")
+            expect(page.locator("body")).to_have_attribute("data-terminal-busy", "false")
             assert terminal.locator("#terminalContainer").evaluate("node => getComputedStyle(node).visibility") == "hidden"
             page.screenshot(path=str(PROOF / "terminal-dock-empty.png"))
 
@@ -82,8 +86,12 @@ def run():
             terminal.locator("#chooseWorkspace").click()
             expect(terminal.locator("#openTerminal")).to_be_enabled()
             terminal.locator("#openTerminal").click()
+            expect(page.locator("body")).to_have_attribute("data-terminal-busy", "true")
+            expect(page.locator("body")).to_have_attribute("data-terminal-active", "true")
             expect(terminal.locator("#closeTerminal")).to_be_enabled()
+            expect(page.locator("body")).to_have_attribute("data-terminal-busy", "false")
             assert page.evaluate("terminalTestCalls.open.length") == 1
+            expect(page.locator("body")).to_have_attribute("data-terminal-active", "true")
 
             expect(terminal.locator("#terminalEmpty")).not_to_be_visible()
             page.evaluate("terminalTestEmit({id:'session-1',kind:'output',data:btoa('\\r\\nfixture@workspace $ ')})")
@@ -91,6 +99,7 @@ def run():
             terminal.locator("#hideTerminal").click()
             expect(page.locator("#terminalDock")).not_to_be_visible()
             assert page.evaluate("terminalTestCalls.close.length") == 0
+            expect(page.locator("body")).to_have_attribute("data-terminal-active", "true")
             expect(draft).to_have_value("Hội thoại đang soạn")
 
             expect(page.locator("#railTerminal")).to_have_attribute("aria-pressed", "false")
@@ -116,6 +125,8 @@ def run():
             terminal.locator("#closeTerminal").click()
             expect(terminal.locator("#openTerminal")).to_be_enabled()
             assert page.evaluate("terminalTestCalls.close") == ["session-1"]
+            expect(page.locator("body")).to_have_attribute("data-terminal-active", "false")
+            expect(page.locator("body")).to_have_attribute("data-terminal-busy", "false")
             expect(terminal.locator("#terminalEmpty")).to_be_visible()
             assert not errors, errors
 

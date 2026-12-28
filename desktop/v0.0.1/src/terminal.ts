@@ -1,5 +1,6 @@
 import type { Terminal as Xterm, ITerminalOptions, ITheme } from "@xterm/xterm";
 import type { FitAddon as Fit } from "@xterm/addon-fit";
+import { t } from "./i18n.js";
 
 interface TerminalSession {
   id: string;
@@ -142,6 +143,7 @@ class TerminalView {
   private pendingInput = 0;
   private inputTail: Promise<void> = Promise.resolve();
   private resizeTimer = 0;
+  private dockLifecycle = "";
 
   constructor() {
     const webview = window as unknown as TerminalWindow;
@@ -198,9 +200,9 @@ class TerminalView {
     if (this.host) {
       this.unsubscribe = this.host.events.EventsOn(EVENT_TOPIC, event => this.receive(event));
     } else {
-      this.emptyTitle.textContent = "Terminal cục bộ";
-      this.emptyText.textContent = "Mở Clawen desktop để sử dụng terminal.";
-      this.status("Terminal chỉ khả dụng trong ứng dụng desktop Clawen.");
+      this.emptyTitle.textContent = t("Local terminal", "Terminal cục bộ");
+      this.emptyText.textContent = t("Open Clawen desktop to use the terminal.", "Mở Clawen desktop để sử dụng terminal.");
+      this.status(t("The terminal is available only in the Clawen desktop app.", "Terminal chỉ khả dụng trong ứng dụng desktop Clawen."));
     }
 
     this.updateButtons();
@@ -221,7 +223,7 @@ class TerminalView {
     this.terminal.options.theme = theme(dark);
     this.hideButton.hidden = false;
     this.expandButton.hidden = false;
-    const label = expanded ? "Thu nhỏ terminal" : "Mở rộng terminal";
+    const label = expanded ? t("Restore terminal size", "Thu nhỏ terminal") : t("Expand terminal", "Mở rộng terminal");
     this.expandButton.title = label;
     this.expandButton.setAttribute("aria-label", label);
     this.expandButton.setAttribute("aria-pressed", String(expanded));
@@ -241,7 +243,19 @@ class TerminalView {
     this.openButton.hidden = active;
     this.closeButton.hidden = !active;
     this.clearButton.disabled = busy || !active;
-    document.body.dataset.terminalActive = String(active || this.opening);
+    const terminalActive = active || this.opening;
+    document.body.dataset.terminalActive = String(terminalActive);
+    document.body.dataset.terminalBusy = String(busy);
+
+    const lifecycle = String(terminalActive) + ':' + String(busy);
+    if (this.dockLifecycle !== lifecycle) {
+      this.dockLifecycle = lifecycle;
+      this.parent?.postMessage({
+        type: "clawen:terminal-lifecycle",
+        active: terminalActive,
+        busy,
+      }, location.origin === "null" ? "*" : location.origin);
+    }
     this.terminal.options.disableStdin = !active || busy;
   }
 
@@ -259,8 +273,8 @@ class TerminalView {
         this.pathLabel.textContent = directory;
         this.pathLabel.title = directory;
         this.chooseButton.title = directory;
-        this.emptyText.textContent = "Workspace đã chọn. Nhấn Mở để bắt đầu phiên.";
-        this.status("Workspace đã chọn. Nhấn Mở terminal để bắt đầu.");
+        this.emptyText.textContent = t("Directory selected. Select Open to start the session.", "Workspace đã chọn. Nhấn Mở để bắt đầu phiên.");
+        this.status(t("Directory selected. Select Open to start the terminal.", "Workspace đã chọn. Nhấn Mở terminal để bắt đầu."));
       }
     } catch (error) {
       this.status(errorText(error));
@@ -281,7 +295,7 @@ class TerminalView {
     this.updateButtons();
     this.terminal.reset();
     this.fitVisible();
-    this.status("Đang mở terminal cục bộ…");
+    this.status(t("Opening local terminal…", "Đang mở terminal cục bộ…"));
 
     try {
       const session = await this.host.bridge.OpenTerminal(
@@ -292,12 +306,12 @@ class TerminalView {
 
       if (this.disposed || this.earlyOverflow) {
         await this.host.bridge.CloseTerminal(session.id);
-        this.status("Đầu ra terminal vượt giới hạn lúc khởi động.");
+        this.status(t("Terminal output exceeded the startup limit.", "Đầu ra terminal vượt giới hạn lúc khởi động."));
         return;
       }
 
       this.sessionID = session.id;
-      this.status("Terminal cục bộ · lệnh do bạn nhập");
+      this.status(t("Local terminal · commands you enter", "Terminal cục bộ · lệnh do bạn nhập"));
       this.pathLabel.textContent = session.cwd;
       this.pathLabel.title = session.cwd;
       this.chooseButton.title = session.cwd;
@@ -343,7 +357,7 @@ class TerminalView {
 
     if (event.kind === "exit") {
       this.sessionID = null;
-      this.status(`Terminal đã kết thúc (mã ${event.exitCode ?? "?"}).`);
+      this.status(t(`Terminal ended (exit code ${event.exitCode ?? "?"}).`, `Terminal đã kết thúc (mã ${event.exitCode ?? "?"}).`));
       this.updateButtons();
       return;
     }
@@ -356,7 +370,7 @@ class TerminalView {
 
       if (this.pendingOutput > MAX_PENDING_OUTPUT_BYTES) {
         this.pendingOutput -= output.length;
-        void this.close("Đã đóng terminal vì đầu ra quá nhanh.");
+        void this.close(t("Terminal closed because output exceeded the buffer limit.", "Đã đóng terminal vì đầu ra quá nhanh."));
         return;
       }
 
@@ -375,7 +389,7 @@ class TerminalView {
 
     const size = this.encoder.encode(data).length;
     if (size > MAX_INPUT_BYTES || this.pendingInput + size > MAX_PENDING_INPUT_BYTES) {
-      this.status("Dữ liệu nhập quá lớn hoặc terminal đang bận. Thử lại từng phần nhỏ.");
+      this.status(t("Input is too large or the terminal is busy. Try smaller chunks.", "Dữ liệu nhập quá lớn hoặc terminal đang bận. Thử lại từng phần nhỏ."));
       return;
     }
 
@@ -419,7 +433,7 @@ class TerminalView {
     }
   }
 
-  private async close(message = "Terminal đã đóng."): Promise<void> {
+  private async close(message = t("Terminal closed.", "Terminal đã đóng.")): Promise<void> {
     const id = this.sessionID;
     if (!this.host || !id || this.closing) return;
 

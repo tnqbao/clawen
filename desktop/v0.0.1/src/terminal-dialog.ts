@@ -96,6 +96,13 @@ window.addEventListener('message', event => {
         sendState();
     }
     if (event.data?.type === 'clawen:terminal-dock-ready') sendState();
+    if (event.data?.type === 'clawen:terminal-lifecycle' &&
+        typeof event.data.active === 'boolean' && typeof event.data.busy === 'boolean') {
+        // Mirror the mounted iframe lifecycle even while the dock is hidden;
+        // app language changes must not tear down an opening/running PTY.
+        document.body.dataset.terminalActive = String(event.data.active);
+        document.body.dataset.terminalBusy = String(event.data.busy);
+    }
 });
 
 function setHeight(height: number): void {
