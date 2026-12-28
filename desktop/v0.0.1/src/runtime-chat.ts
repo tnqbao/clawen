@@ -202,6 +202,11 @@ export class RuntimeChat {
                     this.renderChat();
                     this.activatePane(this.workspace.focused());
                     break;
+                case 'next-pane': {
+                    const index = this.workspace.panes.findIndex(item => item.id === pane.id);
+                    this.activatePane(this.workspace.panes[(index + 1) % this.workspace.panes.length]);
+                    break;
+                }
                 case 'new-tab':
                     this.openNewSession(tab.agentId, pane);
                     break;
