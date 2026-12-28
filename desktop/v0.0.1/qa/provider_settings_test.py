@@ -34,7 +34,9 @@ MOCK = """
         choose(path) { pickedPath = path; },
         reject() { rejectSave = true; },
         updateInstalled(id, installed) {
-            settings = settings.map(p => p.id === id ? {...p,installed} : p);
+            settings = settings.map(p => p.id === id ? {
+                ...p, installed, executablePath: installed ? "/usr/bin/" + id : ""
+            } : p);
             localStorage.setItem(key, JSON.stringify(settings));
         }
     };
@@ -204,11 +206,17 @@ def verify_settings(page):
     expect(dialog.locator(".provider-editor")).to_be_visible()
     dialog.locator("#providerSave").click()
     expect(claude).to_contain_text("Chưa tìm thấy CLI")
+    expect(claude.locator(".provider-card-path")).to_have_text("Không tìm thấy executable")
+    expect(dialog.locator(".provider-list-toolbar")).to_contain_text("0 provider sẵn sàng")
+    expect(codex.locator(".setup-badge")).to_have_attribute("data-state", "disabled")
+    expect(claude.locator(".setup-badge")).to_have_attribute("data-state", "missing")
 
     changed = page.evaluate("providerTest.calls.changed")
     page.evaluate("providerTest.updateInstalled('claude',true)")
     dialog.get_by_role("button", name="Làm mới").click()
     expect(claude).to_contain_text("Sẵn sàng")
+    expect(claude.locator(".provider-card-path")).to_have_text("/usr/bin/claude")
+    expect(dialog.locator(".provider-list-toolbar")).to_contain_text("1 provider sẵn sàng")
     assert page.evaluate("providerTest.calls.changed") > changed
 
     dialog.get_by_role("button", name="Giới thiệu").click()

@@ -54,6 +54,6 @@ with sync_playwright() as pw:
     print("SMALL",layout(),flush=True); assert page.evaluate("document.querySelector('#workspace').scrollWidth<=document.querySelector('#workspace').clientWidth+2")
     page.screenshot(path=str(root/'qa/small.png'))
     print('ERRORS',errors,flush=True);assert not errors
-    print('PASS: office ready, resize, reorder, hide/restore, agent chat, draft, mock provider, no AI call, compact layout',flush=True)
+    print('PASS: office ready, resize, reorder, hide/restore, agent chat, draft, disconnected provider, no AI call, compact layout',flush=True)
     browser.close()
 server.shutdown()
