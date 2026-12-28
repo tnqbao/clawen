@@ -3,3 +3,7 @@ build/bin/
 qa/*.png
 qa/*.log
 frontend/shell.js
+frontend/runtime-client.js
+frontend/runtime-chat.js
+frontend/runtime-chat-view.js
+frontend/runtime-chat-dialog.js

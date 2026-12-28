@@ -1,5 +1,8 @@
+import { runtimeBinding, type AgentID } from './runtime-client.js';
+import { RuntimeChat } from './runtime-chat.js';
+
 type Panel='conversations'|'office'|'chat';
-type Skin='black'|'orange'|'calico'|'cat4'|'cat5'|'cat6';
+type Skin=AgentID;
 interface Agent {id:Skin;name:string;role:string;model:string;mode:string;subject:string;active:boolean;request:string;response:string;steps:string[];tool:string;activity:string}
 const agents:Agent[]=[
 {id:'black',name:'Minh',role:'Planner',model:'Claude Sonnet',mode:'Plan',subject:'Kế hoạch workspace',active:true,request:'Minh, chia việc Phase 2 cho cả nhóm và tiếp tục làm theo bản mockup nhé.',response:'Ok, t sẽ chia việc như sau.',steps:['Phân tích và chốt bố cục','Cam triển khai workspace','Mướp kiểm thử tương tác'],tool:'Đọc cấu trúc dự án',activity:'Minh → Cam: Triển khai bố cục'},
@@ -24,6 +27,18 @@ let layout=loadLayout(),selected:Skin='black',drafts:Partial<Record<Skin,string>
 const panels:Record<Panel,HTMLElement>={conversations:$('panel-conversations'),office:$('panel-office'),chat:$('panel-chat')};
 const splitters=[0,1].map(i=>{const d=document.createElement('div');d.className='splitter';d.setAttribute('role','separator');d.setAttribute('aria-orientation','vertical');d.setAttribute('aria-label','Đổi kích thước panel');d.tabIndex=0;d.id='splitter-'+i;$('workspace').append(d);return d});
 const frame=$<HTMLIFrameElement>('officeFrame');
+
+const binding = runtimeBinding();
+const liveChat = binding ? new RuntimeChat(binding, agents, {
+    toast,
+    openDialog,
+    syncOffice(runningAgents) {
+        if (!officeReady) return;
+
+        frame.contentWindow?.postMessage({type:'clawen-shell-runtime-state', running:runningAgents}, '*');
+    },
+}) : null;
+
 function notifyNative(part:'workspace'|'office'){const w=window as typeof window&{go?:{main?:{Preview?:{Ready:(p:string)=>Promise<unknown>}}}};w.go?.main?.Preview?.Ready(part)?.catch(()=>undefined)}
 function saveLayout(){try{localStorage.setItem('clawen.ui.layout.v1',JSON.stringify(layout))}catch{}}
 function fitOffice(){const box=$('officeFramebox');if(box.clientWidth<1||box.clientHeight<1)return;const scale=Math.min(box.clientWidth/1100,box.clientHeight/950);frame.style.width=Math.floor(scale*1100)+'px';frame.style.height=Math.floor(scale*950)+'px'}
@@ -54,10 +69,21 @@ for(const s of splitters){
 }
 function renderList(){
  const q=$<HTMLInputElement>('searchInput').value.toLocaleLowerCase().trim();
+
+ if (liveChat) {
+    liveChat.renderList(q, teamFilter);
+    return;
+ }
+
  const list=agents.filter(a=>(!teamFilter||(teamFilter==='development'?a.active:!a.active))&&(!q||[a.name,a.role,a.subject,a.model].join(' ').toLocaleLowerCase().includes(q)));
  $('conversationList').innerHTML=list.map(a=>`<button class="conversation ${a.id===selected&&!fresh?'selected':''}" data-agent="${a.id}" aria-current="${a.id===selected&&!fresh?'true':'false'}"><img src="avatars/${a.id}.png" alt=""><div class="conv-txt"><strong>${esc(a.name+' · '+a.role)}</strong><small>${esc(a.subject)}</small></div>${a.active?'<span class="active-dot"></span>':''}</button>`).join('')||'<p style="padding:12px;color:var(--muted)">Không tìm thấy hội thoại.</p>'
 }
 function renderChat(){
+ if (liveChat) {
+    liveChat.renderChat();
+    return;
+ }
+
  const a=byId(selected);$<HTMLImageElement>('chatAvatar').src='avatars/'+a.id+'.png';$('chatName').textContent=a.name+' · '+a.role;$('chatTitle').textContent=fresh?'Hội thoại mới':a.subject;$('modelButton').textContent=a.model;
  $('modelSelect').innerHTML=esc(a.model+' · '+a.mode)+' <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg>';
  const d=$<HTMLTextAreaElement>('draft');d.placeholder='Nhắn '+a.name+' · '+a.role+'…';d.value=drafts[a.id]||'';updateDraft();
@@ -71,26 +97,84 @@ function renderChat(){
 function selectAgent(id:Skin,fromOffice=false){
  if(!agents.some(a=>a.id===id))return;
  if(id===selected&&!fresh)return;
- selected=id;fresh=false;renderChat();if(!layout.visible.chat){layout.visible.chat=true;applyLayout()}
+ selected=id;fresh=false;
+ if (liveChat) liveChat.selectAgent(id);
+ else renderChat();
+
+ if(!layout.visible.chat){layout.visible.chat=true;applyLayout()}
  if(!fromOffice&&officeReady){ignoreOfficeEcho=id;frame.contentWindow?.postMessage({type:'clawen-shell-select',id},'*')}
 }
-function updateDraft(){const d=$<HTMLTextAreaElement>('draft');drafts[selected]=d.value;$('sendButton').classList.toggle('ready',Boolean(d.value.trim()))}
+function updateDraft(){
+    if (liveChat) {
+        liveChat.updateDraft();
+        return;
+    }
+
+    const d=$<HTMLTextAreaElement>('draft');
+    drafts[selected]=d.value;
+    $('sendButton').classList.toggle('ready',Boolean(d.value.trim()));
+}
 let toastTimer=0;
 function toast(msg:string){$('toast').textContent=msg;$('toast').hidden=false;window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>$('toast').hidden=true,2800)}
 function openDialog(title:string,html:string){$('dialogTitle').textContent=title;$('dialogBody').innerHTML=html;const d=$<HTMLDialogElement>('settingsDialog');if(!d.open)d.showModal()}
-const providers=()=>openDialog('Provider AI — preview','<p>V0.0.1 chỉ là giao diện. Chưa lưu key và chưa kết nối bất kỳ provider nào.</p>'+['OpenAI / Codex','Anthropic / Claude','Gemini','OpenCode / ACP','OpenRouter','Local models'].map(n=>'<div class="mock-provider"><b>'+n+'</b><span>Chưa cấu hình</span></div>').join(''));
+function providers() {
+    if (liveChat) {
+        void liveChat.showProviders();
+        return;
+    }
+
+    openDialog('Provider AI — preview','<p>V0.0.1 chỉ là giao diện. Chưa lưu key và chưa kết nối bất kỳ provider nào.</p>'+['OpenAI / Codex','Anthropic / Claude','Gemini','OpenCode / ACP','OpenRouter','Local models'].map(n=>'<div class="mock-provider"><b>'+n+'</b><span>Chưa cấu hình</span></div>').join(''));
+}
+
 $('conversationList').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-agent]');if(b)selectAgent(b.dataset.agent as Skin)});
 $('searchInput').addEventListener('input',renderList);
-document.querySelectorAll<HTMLButtonElement>('.team').forEach(b=>b.addEventListener('click',()=>{teamFilter=teamFilter===b.dataset.team?'':b.dataset.team||'';renderList()}));
-$('newChat').addEventListener('click',()=>{fresh=true;renderChat();$<HTMLTextAreaElement>('draft').focus()});
+document.querySelectorAll<HTMLButtonElement>('.team').forEach(button=>button.addEventListener('click',()=>{
+    teamFilter=teamFilter===button.dataset.team?'':button.dataset.team||'';
+    document.querySelectorAll<HTMLButtonElement>('.team').forEach(item=>{
+        item.dataset.teamActive=String(item.dataset.team===teamFilter);
+    });
+    renderList();
+}));
+$('newChat').addEventListener('click',()=>{
+    if (liveChat) {
+        void liveChat.openNewSession();
+        return;
+    }
+
+    fresh=true;
+    renderChat();
+    $<HTMLTextAreaElement>('draft').focus();
+});
 $('draft').addEventListener('input',updateDraft);
-$('sendButton').addEventListener('click',()=>toast('UI preview: chưa có kết nối AI. Bản nháp vẫn được giữ.'));
-$('draft').addEventListener('keydown',e=>{const k=e as KeyboardEvent;if(k.key==='Enter'&&(k.ctrlKey||k.metaKey)){k.preventDefault();toast('Chưa kết nối AI. Bản nháp vẫn được giữ.')}});
+function sendPrompt() {
+    if (liveChat) {
+        void liveChat.send();
+        return;
+    }
+
+    toast('UI preview: chưa có kết nối AI. Bản nháp vẫn được giữ.');
+}
+
+$('sendButton').addEventListener('click', sendPrompt);
+$('draft').addEventListener('keydown',e=>{
+    const key=e as KeyboardEvent;
+    if(key.key!=='Enter'||(!key.ctrlKey&&!key.metaKey))return;
+
+    key.preventDefault();
+    sendPrompt();
+});
 $('attachButton').addEventListener('click',()=>toast('Tệp đính kèm sẽ có ở phiên bản sau.'));
 $('modelButton').addEventListener('click',providers);$('modelSelect').addEventListener('click',providers);
 $('settingsButton').addEventListener('click',providers);$('settingsBottom').addEventListener('click',providers);
 $('scheduledButton').addEventListener('click',()=>openDialog('Tác vụ định kỳ','<p>Chưa có tác vụ. Đây là khu vực thiết kế trước cho phiên bản sau.</p>'));
-$('chatOptions').addEventListener('click',()=>openDialog('Hội thoại','<p>Quản lý hội thoại sẽ được kết nối với dữ liệu thực ở phiên bản sau.</p>'));
+$('chatOptions').addEventListener('click',()=>{
+    if (liveChat) {
+        void liveChat.openNewSession();
+        return;
+    }
+
+    openDialog('Hội thoại','<p>Quản lý hội thoại sẽ được kết nối với dữ liệu thực ở phiên bản sau.</p>');
+});
 $('closeDialog').addEventListener('click',()=>$<HTMLDialogElement>('settingsDialog').close());
 $('themeButton').addEventListener('click',()=>{document.body.classList.toggle('dark');frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark:document.body.classList.contains('dark')},'*')});
 $('layoutButton').addEventListener('click',()=>{const m=$('layoutMenu');m.hidden=!m.hidden;$('layoutButton').setAttribute('aria-expanded',String(!m.hidden))});
@@ -109,7 +193,20 @@ window.addEventListener('message',e=>{
  if(e.data.type==='clawen-office-raster'){
  const q=e.data;if(Array.isArray(q.css)&&Array.isArray(q.backing)&&q.css.every(Number.isFinite)&&q.backing.every(Number.isFinite)){const w=window as unknown as {go?:{main?:{Preview?:{Raster:(cssW:number,cssH:number,w:number,h:number,dpr:number)=>Promise<unknown>}}}};w.go?.main?.Preview?.Raster(q.css[0],q.css[1],q.backing[0],q.backing[1],Number(q.dpr)||1)?.catch(()=>undefined)}
  }
- if(e.data.type==='clawen-office-ready'){officeReady=true;$('officeStatus').textContent='Mô phỏng';$('officeDot').classList.add('ready');notifyNative('office');if(selected!=='black')frame.contentWindow?.postMessage({type:'clawen-shell-select',id:selected},'*')}
+ if(e.data.type==='clawen-office-ready'){
+    officeReady=true;
+    if (liveChat) liveChat.syncOffice();
+    else $('officeStatus').textContent='Mô phỏng';
+
+    $('officeDot').classList.add('ready');
+    notifyNative('office');
+
+    if(selected!=='black')frame.contentWindow?.postMessage({type:'clawen-shell-select',id:selected},'*');
+ }
  if(e.data.type==='clawen-office-select'&&agents.some(a=>a.id===e.data.id)){if(ignoreOfficeEcho===e.data.id){ignoreOfficeEcho=null;return}selectAgent(e.data.id,true)}
 });
-applyLayout();renderChat();notifyNative('workspace');
+applyLayout();
+if (liveChat) void liveChat.start();
+else renderChat();
+
+notifyNative('workspace');

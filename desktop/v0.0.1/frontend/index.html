@@ -5,6 +5,7 @@
 <title>Clawen · v0.0.1</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="shell.css">
+<link rel="stylesheet" href="runtime-chat.css">
 </head>
 <body>
 <header class="toolbar">
@@ -35,8 +36,12 @@
  </section>
  <section class="panel chat" id="panel-chat" data-panel="chat">
   <header class="panel-header chat-header"><div class="chat-person"><img id="chatAvatar" src="avatars/black.png" alt=""><strong id="chatName">Minh · Planner</strong></div><span id="chatTitle" class="chat-title">Kế hoạch workspace</span><button class="provider-pill" id="modelButton" title="Danh sách provider mẫu">Claude Sonnet</button><button class="icon-btn more" id="chatOptions" title="Tùy chọn hội thoại" aria-label="Tùy chọn hội thoại"><svg viewBox="0 0 20 20"><circle cx="5" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="15" cy="10" r="1"/></svg></button></header>
+  <div class="runtime-session-row" id="runtimeSessionRow" hidden>
+   <div class="runtime-session-select"><select id="runtimeSession" aria-label="Hội thoại của agent"></select><button id="runtimeNewSession" type="button" title="Hội thoại mới" aria-label="Tạo hội thoại mới">+</button></div>
+   <span id="runtimeWorkspace" class="runtime-workspace"></span>
+  </div>
   <article class="transcript" id="transcript" aria-label="Hội thoại mô phỏng"></article>
-  <div class="chat-bottom"><div class="working-status"><i></i><span id="chatStatus">Đang theo dõi tiến độ nhóm…</span></div><div class="composer"><textarea id="draft" placeholder="Nhắn Minh · Planner…" aria-label="Nhập tin nhắn nháp"></textarea><div class="compose-tools"><button id="attachButton" class="round-btn" aria-label="Đính kèm tệp"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button><button id="modelSelect" class="compose-model">Claude Sonnet · Plan <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></button><button class="send-button" id="sendButton" aria-label="Gửi bản nháp minh họa"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button></div></div><p class="preview-note">V0.0.1 · Giao diện mô phỏng, chưa kết nối AI.</p></div>
+  <div class="chat-bottom"><div class="working-status"><i></i><span id="chatStatus">Đang theo dõi tiến độ nhóm…</span></div><div class="composer"><textarea id="draft" placeholder="Nhắn Minh · Planner…" aria-label="Nhập tin nhắn nháp"></textarea><div class="compose-tools"><button id="attachButton" class="round-btn" aria-label="Đính kèm tệp"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button><button id="modelSelect" class="compose-model">Claude Sonnet · Plan <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></button><button class="runtime-cancel" id="runtimeCancel" type="button" hidden>Hủy</button><button class="send-button" id="sendButton" aria-label="Gửi bản nháp minh họa"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button></div></div><p class="preview-note">V0.0.1 · Giao diện mô phỏng, chưa kết nối AI.</p></div>
  </section>
 </main>
 <dialog id="settingsDialog"><header><strong id="dialogTitle">Cài đặt</strong><button id="closeDialog" class="icon-btn" aria-label="Đóng">×</button></header><div id="dialogBody"></div></dialog>
