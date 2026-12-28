@@ -1,10 +1,13 @@
+import { PRESENCE, desiredPresence, normalizeRoster, reservedDesk } from './runtime-presence.js';
+
 const $=id=>document.getElementById(id);
-const W=1100,H=950,D=96;
+const W=1100,BASE_HEIGHT=950,D=96,ROW_PITCH=303;
+let H=BASE_HEIGHT;
 const ROOT={x:96,y:184};
 const BED_FLOOR={x:300,y:646},SLEEP_ROOT={x:175,y:623};
 const TOILET_GATE={x:210,y:876},TOILET_ROOT={x:170.8,y:840.6};
 const BED_SETTLE_MS=780,BED_WAKE_MS=500;
-const GATE_X=1068,GATE_Y=900;const gateBusy=a=>!!(a?.exitRequested||['leaving','returning','offstage'].includes(a?.mode));
+let GATE_X=1068,GATE_Y=900;const gateBusy=a=>!!(a?.exitRequested||['leaving','returning','offstage'].includes(a?.mode));
 const SC=D/192;
 const KEY_Y_OFFSET=(184-102)*SC;
 const PROP_W=196;
@@ -44,7 +47,7 @@ const STATION_LAYOUT=Object.freeze({
 });
 // Independent default work modes, matching Marvis' six roles and five native screen clips.
 const theme=[{id:'black',label:'Minh',initial:0,work:'work-main',phase:0},{id:'orange',label:'Cam',initial:1,work:'work-app',phase:.12},{id:'calico',label:'Tam thể',initial:2,work:'work-windows',phase:.24},{id:'cat4',label:'Mướp',initial:3,work:'work-browser',phase:.05},{id:'cat5',label:'Siamese',initial:4,work:'work-file',phase:.4},{id:'cat6',label:'Trắng',initial:5,work:'work-browser',phase:.55}];
-const desks=[
+const deskTemplates=[
  {id:0,x:480,y:102,desk:'desk_boss',chair:'chair_boss',screen:'screen',pc:'pc_boss'},
  {id:1,x:840,y:102,desk:'desk',chair:'ergonomic_chair',screen:'screen',pc:'pc'},
  {id:2,x:480,y:405,desk:'desk',chair:'chair_boss',screen:'screen',pc:'pc_compact'},
@@ -52,6 +55,7 @@ const desks=[
  {id:4,x:480,y:708,desk:'desk',chair:'chair',screen:'screen',pc:'pc_boss'},
  {id:5,x:840,y:708,desk:'desk',chair:'ergonomic_chair',screen:'screen',pc:'pc_compact'}
 ];
+const desks=deskTemplates.map(d=>({...d}));
 let props={},sheets={},manifest=null,actors=[],selected='black',speed=1,auto=false,paused=false,simTime=0,lastTime=0,lastAuto=0,ready=false;
 const imgs=[];let lastUI=0;
 const SCREEN_LABELS={'work-main':'Làm việc','work-file':'Làm việc với file','work-browser':'Trình duyệt / tìm kiếm','work-windows':'Windows','work-app':'Ứng dụng'};
@@ -59,21 +63,81 @@ let screenCatalog={};const screenPlayers=new Map(),pendingScreenPlayers=new Map(
 const isGameKey=k=>typeof k==='string'&&/^game-(0[1-9]|1[0-6])$/.test(k);
 const gameKey=i=>'game-'+String(i).padStart(2,'0');
 function screenKeyFor(a){
+ if(runtimeControlled&&a.mode==='seatPeek')return a.peekFromScreen||null;
  if(a.mode==='seatPeek'||a.mode==='receiveDocumentSeated'||(seated(a)&&transferBusy(a)))return a.screenKey||a.workKey||'work-main'; // Keep previous content during glance.
  if(a.mode==='game')return isGameKey(a.screenKey)?a.screenKey:'game-01';
  if(a.mode==='typing')return String(a.screenKey||'').startsWith('work-')?a.screenKey:(a.workKey||'work-main');
  return null;
 }
+// Wails' local asset handler does not reliably provide media byte ranges to
+// WebKit. Fetch each small approved clip once, then use its local Blob URL.
+const screenMedia=new Map();
+const screenURLs=new Set();
+let screenMediaActive=true;
+
+function screenSource(file){
+ if(screenMedia.has(file))return screenMedia.get(file);
+ const task=fetch(new URL('screens/'+file,document.baseURI)).then(async response=>{
+   if(!response.ok)throw new Error('Screen media '+response.status);
+   const blob=new Blob([await response.arrayBuffer()],{type:'video/mp4'});
+   if(!screenMediaActive)throw new Error('Screen media closed');
+   const url=URL.createObjectURL(blob);screenURLs.add(url);
+   return url;
+ }).catch(error=>{screenMedia.delete(file);throw error;});
+ screenMedia.set(file,task);
+ return task;
+}
+
 function newVideo(a,key,item){
- const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
- v.setAttribute('muted','');v.setAttribute('playsinline','');v.src='screens/'+item.file;
- v.dataset.screenFor=a.id;v.dataset.screenKey=key;v.hidden=true;v.addEventListener('loadedmetadata',()=>{if(Number.isFinite(v.duration)&&v.duration>0&&a.screenPhase)try{v.currentTime=Math.min(v.duration-.015,v.duration*a.screenPhase)}catch{}},{once:true});document.body?.append(v);
- return {key,video:v,wanted:false,nextRetry:0};
+ const v=document.createElement('video');
+ v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
+ v.setAttribute('muted','');v.setAttribute('playsinline','');
+ v.dataset.screenFor=a.id;v.dataset.screenKey=key;v.hidden=true;
+ v.addEventListener('loadedmetadata',()=>{
+   if(Number.isFinite(v.duration)&&v.duration>0&&a.screenPhase)try{
+     v.currentTime=Math.min(v.duration-.015,v.duration*a.screenPhase);
+   }catch{}
+ },{once:true});
+ document.body?.append(v);
+
+ const player={key,video:v,wanted:false,nextRetry:0,disposed:false,loading:false};
+ attachScreenSource(player,item);
+ return player;
 }
+
+function attachScreenSource(player,item){
+ if(player.disposed||player.loading||player.video.hasAttribute('src'))return;
+ player.loading=true;
+ screenSource(item.file).then(url=>{
+   if(!player.disposed)player.video.src=url;
+ }).catch(()=>{player.nextRetry=simTime+1000;}).finally(()=>{player.loading=false;});
+}
+
+function releaseVideo(player){
+ if(!player)return;
+ player.disposed=true;player.wanted=false;
+ player.video.pause();player.video.removeAttribute('src');
+ player.video.load();player.video.remove();
+}
+
+function disposeScreenPlayer(id){
+ releaseVideo(screenPlayers.get(id));
+ screenPlayers.delete(id);
+}
+
 function clearPendingVideo(id){
- const p=pendingScreenPlayers.get(id);if(!p)return;
- p.video.pause();p.video.removeAttribute('src');p.video.load();p.video.remove();pendingScreenPlayers.delete(id);
+ releaseVideo(pendingScreenPlayers.get(id));
+ pendingScreenPlayers.delete(id);
 }
+
+window.addEventListener('pagehide',()=>{
+ screenMediaActive=false;
+ for(const id of screenPlayers.keys())disposeScreenPlayer(id);
+ for(const id of pendingScreenPlayers.keys())clearPendingVideo(id);
+ for(const url of screenURLs)URL.revokeObjectURL(url);
+ screenURLs.clear();screenMedia.clear();
+});
+window.addEventListener('pageshow',()=>{screenMediaActive=true;});
 function preloadScreen(a,key){
  const item=screenCatalog[key];if(!item)return;
  if(pendingScreenPlayers.get(a.id)?.key===key)return;
@@ -86,16 +150,18 @@ function playerFor(a){
    return null;
  }
  if(!player||player.key!==key){
-   if(player){player.video.pause();player.video.removeAttribute('src');player.video.load();}
-   const old=player,prefetched=pendingScreenPlayers.get(a.id);
+   if(player)releaseVideo(player);
+   const prefetched=pendingScreenPlayers.get(a.id);
    if(prefetched?.key===key){player=prefetched;pendingScreenPlayers.delete(a.id);}
    else{if(prefetched&&!a.screenNext)clearPendingVideo(a.id);player=newVideo(a,key,item);}
-   if(old)old.video.remove();
    screenPlayers.set(a.id,player);
  }
  const v=player.video;v.playbackRate=Math.max(.75,Math.min(2,speed));
  if(paused){if(player.wanted){v.pause();player.wanted=false;}}
- else if(!player.wanted&&simTime>=player.nextRetry){player.wanted=true;v.play()?.catch(()=>{player.wanted=false;player.nextRetry=simTime+1000;});}
+ else if(simTime>=player.nextRetry){
+   if(!v.hasAttribute('src'))attachScreenSource(player,item);
+   else if(!player.wanted){player.wanted=true;v.play()?.catch(()=>{player.wanted=false;player.nextRetry=simTime+1000;});}
+ }
  return player;
 }
 function paintMonitor(cat,r){
@@ -127,7 +193,8 @@ function stopScreenPlayers(){
 const loadImage=url=>new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('Không tải được '+url));im.src=url;});
 const seatRoot=d=>({x:d.x,y:d.y+KEY_Y_OFFSET});
 const aisle=660,leftAisle=330,rightAisle=975;
-const AISLES=[leftAisle,aisle,rightAisle], LANES=[...new Set([...desks.map(d=>d.y+140),900])];
+const AISLES=[leftAisle,aisle,rightAisle];
+let LANES=[...new Set([...desks.map(d=>d.y+140),GATE_Y])];
 const near=(a,b)=>Math.abs(a-b)<.01;
 const zones=[
  {id:'coffee',label:'Quầy cà phê',x:184,y:204,tagX:161,tagY:35,prop:'water_bar',px:20,py:48,pw:278},
@@ -167,7 +234,15 @@ const num=n=>String(n+1).padStart(2,'0');
 let camera={zoom:1,x:W/2,y:H/2},cameraRaster=1,prevRasterBucket=0,zoomSuppressUntil=0;
 const CAMERA_MAX=4,PIXEL_CAP=4500000,MAX_DIM=4096; // desktop-only supersampling budget
 const cameraLeft=()=>camera.x-W/(2*camera.zoom),cameraTop=()=>camera.y-H/(2*camera.zoom);
-function applyCamera(c=ctx){c.setTransform(room.width/W*camera.zoom,0,0,room.height/H*camera.zoom,-cameraLeft()*room.width/W*camera.zoom,-cameraTop()*room.height/H*camera.zoom);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';}
+function viewportGeometry(width,height){
+ const scale=Math.min(width/W,height/H);
+ return {scale,x:(width-W*scale)/2,y:(height-H*scale)/2};
+}
+function applyCamera(c=ctx){
+ const view=viewportGeometry(room.width,room.height),scale=view.scale*camera.zoom;
+ c.setTransform(scale,0,0,scale,view.x-cameraLeft()*scale,view.y-cameraTop()*scale);
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+}
 function cameraVisible(x,y,w,h,pad=0){
  const left=cameraLeft(),top=cameraTop(),right=left+W/camera.zoom,bottom=top+H/camera.zoom;
  return x+w+pad>=left&&x-pad<=right&&y+h+pad>=top&&y-pad<=bottom;
@@ -178,7 +253,8 @@ function syncZoomUI(){
  $('officeStage').dataset.zoomed=String(camera.zoom>1.001);
  for(const el of document.querySelectorAll('#stationOverlay .station-tag')){
   let x=Number(el.dataset.worldX),y=Number(el.dataset.worldY);if(!Number.isFinite(x+y))continue;
-  const vx=(x-cameraLeft())*camera.zoom/W,vy=(y-cameraTop())*camera.zoom/H;
+  const view=viewportGeometry(room.width,room.height);
+  const vx=(view.x+(x-cameraLeft())*camera.zoom*view.scale)/room.width,vy=(view.y+(y-cameraTop())*camera.zoom*view.scale)/room.height;
   el.style.left=(vx*100)+'%';el.style.top=(vy*100)+'%';el.style.visibility=(vx<.01||vx>.99||vy<.01||vy>.99)?'hidden':'';
  }
 }
@@ -198,7 +274,7 @@ function fitCanvas(){
  const rect=room.getBoundingClientRect();if(rect.width<1||rect.height<1)return;
  const dpr=rasterScale(),w=Math.max(1,Math.ceil(rect.width*dpr)),h=Math.max(1,Math.ceil(rect.height*dpr));
  if(room.width!==w||room.height!==h){room.width=w;room.height=h;backdrop=null;}
- cameraRaster=Math.max(room.width/W,room.height/H)*camera.zoom;
+ cameraRaster=viewportGeometry(room.width,room.height).scale*camera.zoom;
  const bucket=Math.ceil(cameraRaster*2)/2;
  if(bucket!==prevRasterBucket){scaledProps.clear();prevRasterBucket=bucket;}
  applyCamera();
@@ -702,7 +778,7 @@ function drawActor(a){
  const frontEmote=!(transferBusy(a)&&a.mode==='ticket')&&(SOLO_EMOTES.includes(a.mode)||CHEER_ROLES.includes(a.mode)||a.mode==='fallen'||a.mode==='recover')&&/front|3q|3\/4|down|rear|up/i.test(facing);
  const flip=chairAction?Boolean(a.chairTransit?.flip&&!rearPhase):!seated(a)&&!sleepPose(a)&&!climbing&&!toiletPhase(a)&&!directional&&!frontEmote&&a.facing==='right';
  if(gateMotion){ctx.save();const ratio=clamp(a.t/clipDuration(a.mode),0,1);ctx.globalAlpha=a.mode==='leaving'?clamp((1-ratio)/.28,0,1):clamp(ratio/.26,0,1);}
- drawFrame(ctx,a.id,clip,(a.mode==='transferReady'||a.petYield)?0:a.mode==='fallen'?clipDuration('fallDown'):sleepPose(a)&&a.mode!=='rest'?0:a.t,{x:a.x,y:a.y,size:D,flip,still:a.petYield||a.mode==='idle'||a.mode==='groupReady'||(a.mode==='transferReady'&&!a.documentCarry),once:climbing||chairAction||manifest.clips[clip]?.loop===false||['toiletSit','toiletRise','pickCoffee','putCoffee','fallen','recover'].includes(a.mode)});
+ drawFrame(ctx,a.skin||a.id,clip,(a.mode==='transferReady'||a.petYield)?0:a.mode==='fallen'?clipDuration('fallDown'):sleepPose(a)&&a.mode!=='rest'?0:a.t,{x:a.x,y:a.y,size:D,flip,still:a.petYield||a.mode==='idle'||a.mode==='groupReady'||(a.mode==='transferReady'&&!a.documentCarry),once:climbing||chairAction||manifest.clips[clip]?.loop===false||['toiletSit','toiletRise','pickCoffee','putCoffee','fallen','recover'].includes(a.mode)});
  if(gateMotion)ctx.restore();
  if(sleepPose(a)){
    const amount=a.mode==='settling'?a.t/BED_SETTLE_MS:a.mode==='waking'?1-a.t/BED_WAKE_MS:1;
@@ -857,6 +933,7 @@ function draw(){
  if(!backdrop)cacheBackdrop();
  stopScreenPlayers();
  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(backdrop,0,0);applyCamera();
+ ctx.save();ctx.beginPath();ctx.rect(cameraLeft(),cameraTop(),W/camera.zoom,H/camera.zoom);ctx.clip();
  for(const z of zones)drawZoneOverlay(z);
  if(ready){
  const depth=[];
@@ -890,11 +967,12 @@ function draw(){
    }
    depth.push({z,draw:()=>drawActor(a)});
  }
- if(pet.visible&&petManifest&&cameraVisible(pet.x-50,pet.y-60,100,72))depth.push({z:pet.y,draw:drawPet});
+ if((!runtimeControlled||actors.length)&&pet.visible&&petManifest&&cameraVisible(pet.x-50,pet.y-60,100,72))depth.push({z:pet.y,draw:drawPet});
  depth.sort((a,b)=>a.z-b.z);for(const p of depth)p.draw();drawConfetti();
  hoverCat=hoverPoint?hitActor(hoverPoint)?.id||null:null;
  if(hoverCat)drawNameTooltip(actor(hoverCat));
  }
+ ctx.restore();
 }
 function drawPortrait(can,id){
  let c=can.getContext('2d');c.clearRect(0,0,192,192);drawFrame(c,id,'walk',0,{x:96,y:184,size:192,still:true});
@@ -902,6 +980,7 @@ function drawPortrait(can,id){
 function stateText(a){if(transferBusy(a))return transferState.kind==='dispatch'?'Trao nhiệm vụ':'Trao báo cáo';if(a.mode==='offstage')return 'Ngoài văn phòng';if(a.exitRequested)return a.arrivalMode==='gateHome'||a.mode==='returning'?'Trở lại văn phòng':'Rời văn phòng';if(seated(a))return 'Bàn '+num(a.desk);if(a.targetDesk!=null)return 'Đến bàn '+num(a.targetDesk);if(a.targetZone)return 'Đến '+zoneMap[a.targetZone].label;if(a.zone)return zoneMap[a.zone].label;return a.mode==='walking'?'Trong lối đi':'Trong văn phòng'}
 function renderUI(){
  if(!ready)return;
+ if(runtimeControlled){renderPresenceUI();return;}
  const a=actor(selected);
  $('catTitle').textContent=a.label;
  $('catState').textContent=actorMode(a);
@@ -967,7 +1046,12 @@ function renderUI(){
  if(transferState){$('cheerGroupBtn').disabled=true;$('talkStandBtn').disabled=true;}
  renderTransferUI();
 }
-function choose(id){selected=id;renderUI();if(parent!==window)parent.postMessage({type:'clawen-office-select',id},'*');}
+function choose(id,notify=true){
+ if(!actor(id))return false;
+ selected=id;renderUI();
+ if(notify&&parent!==window)parent.postMessage({type:'clawen-office-select',id},'*');
+ return true;
+}
 function complete(a){
  a.petYield=false;
  if(a.arrivalMode==='gateHome'){
@@ -980,7 +1064,10 @@ function complete(a){
 
    const home=desks[a.home];
    const available=home&&!occupancy(home.id)?home:desks.find(d=>!occupancy(d.id));
-   if(available)toDesk(available.id,a);
+   if(runtimeControlled){
+     if(a.desired===PRESENCE.absent)startLeaving(a);
+     else if(home)toDesk(home.id,a,a.desired===PRESENCE.work?'typing':'seatedIdle');
+   }else if(available)toDesk(available.id,a);
    else renderUI();
    return;
  }
@@ -990,7 +1077,7 @@ function complete(a){
    a.route=[];a.arrivalMode=null;a.mode='leaving';a.facing='right';a.gateStartX=a.x;a.t=0;a.actionStart=simTime;renderUI();return;
  }
  if(a.targetDesk!=null){
-   let d=desks[a.targetDesk],r=seatRoot(d);a.x=r.x;a.y=r.y;a.desk=d.id;a.home=d.id;
+   let d=desks[a.targetDesk],r=seatRoot(d);a.x=r.x;a.y=r.y;a.desk=d.id;if(!runtimeControlled)a.home=d.id;
    a.targetDesk=null;a.mode=a.arrivalMode||'typing';a.t=0;a.carrying=false;a.coffeePlan=null;
    if(a.mode==='typing'&&!String(a.screenKey||'').startsWith('work-'))a.screenKey=a.workKey||'work-main';
  }
@@ -1045,7 +1132,7 @@ function begin(a,path,target=null,zone=null,arrivalMode='typing'){
  if(chairPhase(a)){
    a.chairPending=pendingDestination(path,target,zone,arrivalMode);a.targetDesk=target;a.targetZone=zone;renderUI();return;
  }
- const prev=a.desk;if(prev!=null)a.home=prev;
+ const prev=a.desk;if(prev!=null&&!runtimeControlled)a.home=prev;
  a.petYield=false;a.desk=null;a.zone=null;a.targetDesk=target;a.targetZone=zone;a.arrivalMode=arrivalMode;a.mode='walking';a.t=0;a.running=false;a.travelClip=null;
  a.route=path.filter((p,i)=>dist(i?path[i-1]:a,p)>.15);
  a.longTrip=!a.carrying&&routeLength(a,a.route)>=155&&enabledClip('run');
@@ -1169,13 +1256,14 @@ function wander(a=actor(selected)){
  const x=a.x<420?leftAisle:a.x>920?rightAisle:aisle;let y=clamp(a.y+100,128,H-38);
  toFloor({x:x+(a.x>x?-18:18),y},a);
 }
-function goHome(a=actor(selected),mode='typing'){let d=desks[a.desk??a.home];if(!d||(occupancy(d.id)&&occupancy(d.id).id!==a.id))d=desks.find(d=>!occupancy(d.id));if(d)toDesk(d.id,a,mode);}
+function goHome(a=actor(selected),mode='typing'){if(!a)return;if(runtimeControlled){if(desks[a.home])toDesk(a.home,a,mode);return;}let d=desks[a.desk??a.home];if(!d||(occupancy(d.id)&&occupancy(d.id).id!==a.id))d=desks.find(d=>!occupancy(d.id));if(d)toDesk(d.id,a,mode);}
 const SCREEN_BUTTONS={screenMainBtn:'work-main',screenFileBtn:'work-file',screenBrowserBtn:'work-browser',screenWindowsBtn:'work-windows',screenAppBtn:'work-app'};
 const imageLabel=k=>isGameKey(k)?'Giải trí '+k.slice(-2):SCREEN_LABELS[k]||k;
 function startScreen(key,a=actor(selected)){
  if(!a||!ready||gateBusy(a)||transferBusy(a)||!screenCatalog[key])return;
  if(isGameKey(key)){
    if(!hasClip('seatPeek'))return;
+   a.peekFromScreen=screenKeyFor(a);
    a.screenNext=key;preloadScreen(a,key);
    if(!screenKeyFor(a))a.screenKey=a.workKey||'work-main';
    goHome(a,'seatPeek');
@@ -1461,17 +1549,18 @@ function step(a,dt){
    if(a.travelClip!==clip){a.travelClip=clip;a.t=0;}
    a.running=running;a.access=p.access||null;
    const m=manifest.clips[clip].movement;
-   const velocity=Math.abs(m?.texturePxPerSecond||manifest.clips.walk.movement.texturePxPerSecond)*SC/1000;
+   const playback=runtimeControlled?1.65:1;
+   const velocity=Math.abs(m?.texturePxPerSecond||manifest.clips.walk.movement.texturePxPerSecond)*SC/1000*playback;
    if(Math.abs(dx)>Math.abs(dy)*.25)a.facing=dx>0?'right':'left';
    const elapsed=Math.min(remain,len/velocity),move=elapsed*velocity;
-   a.t+=elapsed;
+   a.t+=elapsed*playback;
    if(move>=len-.001){a.x=p.x;a.y=p.y;a.route.shift();}
    else{a.x+=dx/len*move;a.y+=dy/len*move;}
    remain-=elapsed;
  }
  if(!a.route.length)complete(a);
 }
-function reset(){transferState=null;autoReport=null;lastTransfer=null;assignments.clear();deskDocuments.clear();transferTargetOwner=null;for(const id of pendingScreenPlayers.keys())clearPendingVideo(id);groupState=null;groupSeq=0;actors=theme.map(c=>{let r=seatRoot(desks[c.initial]);return{id:c.id,label:c.label,desk:c.initial,home:c.initial,targetDesk:null,zone:null,targetZone:null,arrivalMode:null,pending:null,chairPending:null,chairTransit:null,departureDesk:null,groupToken:null,coffeePlan:null,carrying:false,travelClip:null,actionStart:0,access:null,running:false,longTrip:false,x:r.x,y:r.y,mode:'typing',screenKey:c.work,workKey:c.work,screenPhase:c.phase,screenNext:null,t:0,facing:'left',route:[]}});selected='black';pet={x:660,y:242,next:1,t:0,wait:0,facing:'left',clip:'petWalk',visible:pet.visible};hoverCat=null;hoverPoint=null;auto=false;paused=false;speed=1;cafeMugAvailable=true;lastPortrait=null;$('speed').value='1';simTime=0;lastAuto=0;lastUI=0;autoIndex=0;renderUI();}
+function reset(){if(runtimeControlled){applyRoster(pendingRoster||[]);return;}transferState=null;autoReport=null;lastTransfer=null;assignments.clear();deskDocuments.clear();transferTargetOwner=null;for(const id of pendingScreenPlayers.keys())clearPendingVideo(id);groupState=null;groupSeq=0;actors=theme.map(c=>{let r=seatRoot(desks[c.initial]);return{id:c.id,label:c.label,desk:c.initial,home:c.initial,targetDesk:null,zone:null,targetZone:null,arrivalMode:null,pending:null,chairPending:null,chairTransit:null,departureDesk:null,groupToken:null,coffeePlan:null,carrying:false,travelClip:null,actionStart:0,access:null,running:false,longTrip:false,x:r.x,y:r.y,mode:'typing',screenKey:c.work,workKey:c.work,screenPhase:c.phase,screenNext:null,t:0,facing:'left',route:[]}});selected='black';pet={x:660,y:242,next:1,t:0,wait:0,facing:'left',clip:'petWalk',visible:pet.visible};hoverCat=null;hoverPoint=null;auto=false;paused=false;speed=1;cafeMugAvailable=true;lastPortrait=null;$('speed').value='1';simTime=0;lastAuto=0;lastUI=0;autoIndex=0;renderUI();}
 let autoIndex=0;
 function autoplay(){
  if(!auto||groupState||transferState||autoReport||simTime-lastAuto<5000)return;
@@ -1490,7 +1579,7 @@ function autoplay(){
  if(enabledClip(activity)&&!zoneOccupancy(activity))toZone(activity,a);
 }
 let lastDrawAt=-Infinity, clientFrames=0;
-function loop(t){const dt=lastTime?Math.min(60,t-lastTime):0;lastTime=t;if(ready&&!paused){simTime+=dt*speed;actors.forEach(a=>step(a,dt));stepPet(dt*speed);stepGroup();stepTransfer();stepAutoReport();autoplay();if(simTime-lastUI>500){lastUI=simTime;renderUI();}}
+function loop(t){const dt=lastTime?Math.min(60,t-lastTime):0;lastTime=t;if(ready&&!paused){simTime+=dt*speed;actors.forEach(a=>step(a,dt));if(runtimeControlled)updatePresence();if(!runtimeControlled||actors.length)stepPet(dt*speed);if(!runtimeControlled){stepGroup();stepTransfer();stepAutoReport();autoplay();}if(simTime-lastUI>500){lastUI=simTime;renderUI();}}
  // Client render: aim for 60 scene paints/sec without a server video stream.
  if(t-lastDrawAt>=1000/60-2){lastDrawAt=t;draw();if(ready)clientFrames++;}
  requestAnimationFrame(loop);}
@@ -1516,11 +1605,14 @@ function setupSidebarToggles(){
  $('toggleControls').addEventListener('click',()=>{rightHidden=!rightHidden;sync();});
  sync();
 }
-const worldPoint=e=>{const r=room.getBoundingClientRect();return{x:cameraLeft()+(e.clientX-r.left)*W/(r.width*camera.zoom),y:cameraTop()+(e.clientY-r.top)*H/(r.height*camera.zoom)};};
+const worldPoint=e=>{
+ const r=room.getBoundingClientRect(),view=viewportGeometry(r.width,r.height);
+ return {x:cameraLeft()+(e.clientX-r.left-view.x)/(view.scale*camera.zoom),y:cameraTop()+(e.clientY-r.top-view.y)/(view.scale*camera.zoom)};
+};
 function hitActor(p){return [...actors].reverse().find(a=>a.mode!=='offstage'&&Math.abs(a.x-p.x)<D*.41&&p.y>a.y-D+4&&p.y<a.y+9);}
 const cameraGesture={points:new Map(),dragged:false,lastPinch:null};let cameraButtonFocus=null;
 function setupCameraUI(){
- const point=e=>({x:e.clientX,y:e.clientY}),rect=()=>room.getBoundingClientRect(),fraction=(p,r)=>({x:(p.x-r.left)/r.width,y:(p.y-r.top)/r.height});
+ const point=e=>({x:e.clientX,y:e.clientY}),rect=()=>room.getBoundingClientRect(),fraction=(p,r)=>{const v=viewportGeometry(r.width,r.height);return{x:(p.x-r.left-v.x)/(v.scale*W),y:(p.y-r.top-v.y)/(v.scale*H)}};
  const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),len=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
  function selectedCenter(){let a=actor(selected);return a&&a.mode!=='offstage'?{x:a.x,y:a.y-D*.42}:{x:camera.x,y:camera.y};}
  $('zoomIn').addEventListener('click',()=>{if(camera.zoom===1)cameraButtonFocus=selectedCenter();const p=cameraButtonFocus||camera;setCamera(Math.min(CAMERA_MAX,camera.zoom*1.5),p.x,p.y);});
@@ -1544,7 +1636,7 @@ function setupCameraUI(){
   }
   if(Math.hypot(p.x-prev.startX,p.y-prev.startY)>5||cameraGesture.dragged){
    cameraGesture.dragged=true;zoomSuppressUntil=performance.now()+350;
-   if(camera.zoom>1.001){cameraButtonFocus=null;const r=rect();setCamera(camera.zoom,camera.x-dx*W/(r.width*camera.zoom),camera.y-dy*H/(r.height*camera.zoom));}
+   if(camera.zoom>1.001){cameraButtonFocus=null;const r=rect();const scale=viewportGeometry(r.width,r.height).scale*camera.zoom;setCamera(camera.zoom,camera.x-dx/scale,camera.y-dy/scale);}
    else if(prev.type==='touch')window.scrollBy(0,-dy);
   }
  });
@@ -1556,26 +1648,188 @@ function setupCameraUI(){
  }
  room.addEventListener('pointerup',end);room.addEventListener('pointercancel',end);room.addEventListener('lostpointercapture',end);syncZoomUI();
 }
-// The desktop runtime owns worker activity. The renderer only visualizes it.
-let runtimeControlled = false;
+// Runtime state is separate from the animation asset demo controls.
+let runtimeControlled=parent!==window;
+let pendingRoster=null,lastPresenceCheck=-Infinity,hasReceivedRoster=false;
+const IDLE_BREAKS=['coffee','game','rest','toilet','run'];
+const PRESENCE_CHECK_MS=220,IDLE_WAIT_MS=1800,BREAK_DWELL_MS=5800,GAME_DWELL_MS=8000;
 
-window.addEventListener('message', event => {
- if (event.source !== parent || parent === window || event.data?.type !== 'clawen-shell-runtime-state') return;
- if (!ready || !Array.isArray(event.data.running)) return;
+function runtimeActor(record,index,initial){
+ const model=theme.find(c=>c.id===record.avatar),desired=desiredPresence(record);
+ const home=desks[index],seat=seatRoot(home),present=initial&&desired!==PRESENCE.absent;
+ return {
+  id:record.id,skin:record.avatar,label:record.name,home:index,desk:present?index:null,
+  desired,record,intent:present?desired:null,leisureIndex:index%IDLE_BREAKS.length,
+  targetDesk:null,zone:null,targetZone:null,arrivalMode:null,pending:null,chairPending:null,
+  chairTransit:null,departureDesk:null,groupToken:null,coffeePlan:null,carrying:false,
+  travelClip:null,actionStart:simTime,access:null,running:false,longTrip:false,
+  x:present?seat.x:GATE_X+D*.25,y:present?seat.y:GATE_Y,
+  mode:present?(desired===PRESENCE.work?'typing':'seatedIdle'):'offstage',
+  screenKey:model.work,workKey:model.work,screenPhase:(index*.173)%1,
+  screenNext:null,t:0,facing:'left',route:[],
+ };
+}
 
- const ids = new Set(theme.map(cat => cat.id));
- if (!event.data.running.every(id => ids.has(id))) return;
-
- runtimeControlled = true;
- auto = false;
- const running = new Set(event.data.running);
-
- for (const actor of actors) {
-  const mode = running.has(actor.id) ? 'typing' : 'seatedIdle';
-  if (actor.mode === mode && actor.desk != null) continue;
-
-  goHome(actor, mode);
+function renderPresenceUI(){
+ document.body.classList.add('runtime-controlled');
+ let empty=$('runtimeOfficeEmpty');
+ if(!empty){
+  empty=document.createElement('div');empty.id='runtimeOfficeEmpty';
+  empty.className='runtime-office-empty';empty.textContent='Chưa có agent trong văn phòng';
+  $('officeStage').append(empty);
  }
+ empty.hidden=actors.length!==0;
+ $('occupancy').textContent=actors.filter(a=>a.desk!=null).length+' / '+desks.length+' bàn';
+ $('liveStatus').textContent=actors.filter(a=>a.desired===PRESENCE.work).length+' agent đang làm việc';
+}
+
+function setRoster(value){
+ const roster=normalizeRoster(value);
+ if(!roster)return false;
+
+ pendingRoster=roster;
+ runtimeControlled=true;
+ auto=false;
+ if(ready)applyRoster(roster);
+ return true;
+}
+
+function applyRoster(roster){
+ const previous=new Map(actors.map(a=>[a.id,a]));
+ const records=new Map(roster.map(record=>[record.id,record]));
+ // Keep the existing desk order for surviving IDs. New agents append.
+ const ordered=[...actors.filter(a=>records.has(a.id)).map(a=>records.get(a.id)),
+  ...roster.filter(record=>!previous.has(record.id))];
+ const structureChanged=ordered.length!==desks.length||ordered.some((r,i)=>actors[i]?.id!==r.id);
+ const previousGateY=GATE_Y;
+ const initial=!hasReceivedRoster&&pendingRoster!==null;
+ hasReceivedRoster=hasReceivedRoster||pendingRoster!==null;
+
+ if(structureChanged){
+  desks.splice(0,desks.length,...ordered.map((_,i)=>reservedDesk(i,deskTemplates,ROW_PITCH)));
+  H=Math.max(BASE_HEIGHT,(Math.ceil(desks.length/2)-1)*ROW_PITCH+BASE_HEIGHT-2*ROW_PITCH);
+  GATE_X=W+D/2;GATE_Y=H-50;
+  LANES=[...new Set([...desks.map(d=>d.y+140),204,422,BED_FLOOR.y,895,GATE_Y])];
+  camera={zoom:1,x:W/2,y:H/2};cameraButtonFocus=null;backdrop=null;
+  hoverCat=null;hoverPoint=null;
+ }
+
+ for(const [id] of previous){
+  if(!records.has(id)){disposeScreenPlayer(id);clearPendingVideo(id);}
+ }
+
+ actors=ordered.map((record,index)=>{
+  const current=previous.get(record.id);
+  if(!current)return runtimeActor(record,index,initial);
+
+  // Roster compaction can relocate a desk. Translate a seated occupant with
+  // that desk; an in-transit actor uses its new home on the next route.
+  if(current.home!==index){
+   if(seated(current)&&current.desk!=null){
+    const seat=seatRoot(desks[index]);
+    current.x=seat.x;current.y=seat.y;current.desk=index;
+   }else if(current.mode!=='offstage'){
+    // A removed chair can invalidate the old access path. Return from the
+    // office edge rather than walking through a newly placed workstation.
+    disposeScreenPlayer(current.id);clearPendingVideo(current.id);
+    return runtimeActor(record,index,false);
+   }
+   current.home=index;current.targetDesk=null;current.access=null;
+  }
+
+  if(current.exitRequested&&previousGateY!==GATE_Y){
+   if(['leaving','returning'].includes(current.mode)||current.x>=W){
+    disposeScreenPlayer(current.id);clearPendingVideo(current.id);
+    return runtimeActor(record,index,false);
+   }
+   current.exitRequested=false;current.intent=null;
+   current.arrivalMode=null;current.route=[];
+   if(current.mode==='walking')current.mode='idle';
+  }
+  if(current.mode==='offstage'){current.x=GATE_X+D*.25;current.y=GATE_Y;}
+  const next=desiredPresence(record);
+  if(current.desired!==next)current.intent=null;
+  if(current.skin!==record.avatar){
+   const model=theme.find(c=>c.id===record.avatar);
+   current.skin=record.avatar;current.workKey=model.work;current.screenKey=model.work;
+   disposeScreenPlayer(current.id);clearPendingVideo(current.id);
+  }
+
+  current.label=record.name;current.record=record;current.desired=next;
+  return current;
+ });
+ if(!actor(selected))selected=actors[0]?.id||null;
+
+ // Runtime presence never creates fake document tasks or auto-reports.
+ auto=false;transferState=null;autoReport=null;groupState=null;
+ assignments.clear();deskDocuments.clear();
+ if(structureChanged){fitCanvas();syncZoomUI();}
+ lastPresenceCheck=-Infinity;
+ updatePresence();
+ renderPresenceUI();
+}
+
+function dispatchIntent(a){
+ if(a.intent===a.desired)return;
+ if(a.mode==='offstage'){
+  if(a.desired===PRESENCE.absent){a.intent=a.desired;return;}
+  if(!hasClip('returning'))return;
+  startReturning(a);a.intent=a.desired;return;
+ }
+
+ if(gateBusy(a))return;
+ if(a.desired===PRESENCE.absent){
+  if(!hasClip('leaving'))return;
+  startLeaving(a);a.intent=a.desired;return;
+ }
+
+ const mode=a.desired===PRESENCE.work?'typing':'seatedIdle';
+ goHome(a,mode);a.intent=a.desired;
+}
+
+function chooseLeisure(a){
+ for(let attempt=0;attempt<IDLE_BREAKS.length;attempt++){
+  const activity=IDLE_BREAKS[a.leisureIndex++%IDLE_BREAKS.length];
+  if(activity==='game'){
+   if(!hasClip('seatPeek')||!Object.keys(screenCatalog).some(isGameKey))continue;
+   startGame(a,gameKey((a.leisureIndex+Math.floor(a.screenPhase*16))%16+1));
+   return;
+  }
+  if(!enabledClip(activity)||zoneOccupancy(activity))continue;
+  toZone(activity,a);
+  return;
+ }
+}
+
+function updatePresence(){
+ if(!ready||simTime-lastPresenceCheck<PRESENCE_CHECK_MS)return;
+ lastPresenceCheck=simTime;
+
+ for(const a of actors){
+  dispatchIntent(a);
+  if(a.desired!==PRESENCE.leisure||a.intent!==PRESENCE.leisure||gateBusy(a))continue;
+
+  const dwell=simTime-a.actionStart;
+  if(a.mode==='seatedIdle'&&dwell>=IDLE_WAIT_MS){chooseLeisure(a);continue;}
+  if(a.mode==='game'&&dwell>=GAME_DWELL_MS){goHome(a,'seatedIdle');continue;}
+  if(['coffee','rest','toilet','run'].includes(a.mode)&&dwell>=BREAK_DWELL_MS)goHome(a,'seatedIdle');
+ }
+}
+
+function presenceSnapshot(){
+ return {
+  controlled:runtimeControlled,deskCount:desks.length,world:{width:W,height:H},
+  agents:actors.map(a=>({id:a.id,name:a.label,avatar:a.skin||a.id,desk:a.desk,home:a.home,
+    x:a.x,y:a.y,mode:a.mode,desired:a.desired,openChats:a.record?.openChats||0,
+    status:a.record?.status||'idle',assigned:a.record?.assigned===true})),
+  screens:[...screenPlayers.entries()].map(([id,p])=>({id,key:p.key,ready:p.video.readyState,
+    paused:p.video.paused,time:p.video.currentTime,blob:p.video.src.startsWith('blob:')})),
+ };
+}
+
+window.addEventListener('message',event=>{
+ if(event.source!==parent||parent===window||event.data?.type!=='clawen-runtime-presence')return;
+ setRoster(event.data.agents);
 });
 
 function setupUI(){
@@ -1648,7 +1902,9 @@ async function init(){
   window.clawenDemo={version:'10.7',stats:()=>({ready,frames:clientFrames,assetsReady:!!window.__clawenAllAssets,scene:sceneView,dark:darkTheme,previewFrames,zoom:camera.zoom,canvas:[room.width,room.height],cameraRaster,hdLoaded,hdBytes,hdFailures,hdDraws,hdClipDraws:{...hdClipDraws},hdCached:hdCache.size,hdClips:Object.keys(hdManifest?.clips||{}).length}),getCamera:()=>({...camera}),setZoom:(z,x,y)=>setCamera(z,x,y),startTransfer,cancelTransfer,getTransfer:()=>transferState?JSON.parse(JSON.stringify(transferState)):lastTransfer?JSON.parse(JSON.stringify(lastTransfer)):null,getAssignments:()=>Array.from(assignments.values()).map(v=>({...v})),getDeskDocuments:()=>Array.from(deskDocuments.entries()).map(([id,p])=>({id,...p})),getAutoReport:()=>autoReport?{...autoReport}:null,startLeaving,startReturning,getPet:()=>({...pet}),getState:()=>actors.map(a=>({...a,route:a.route.map(p=>({...p}))})),select:choose,toDesk,toZone,goHome,wander,reset,startCarry,soloAction,startMeeting,startSeatedTalk,startScreen,startGame,setScene:setScene,setTheme:setTheme,screenKeys:()=>Object.keys(screenCatalog),groupBeats:GROUP_CHEER_BEATS,getGroup:()=>groupState?{...groupState,members:groupState.members.map(m=>({...m}))}:null,manifest,zones,desks,planRoute};
   const baseStats=window.clawenDemo.stats;
   Object.assign(window.clawenDemo,{
-    stationLayout:id=>stationLayout(desks[id]),
+    stationLayout:id=>desks[id]?stationLayout(desks[id]):null,
+    setRoster,
+    getPresence:presenceSnapshot,
     stats:()=>({...baseStats(),originalStationSet:ORIGINAL_STATION_VERSION})
   });
  }catch(e){$('loadCover').innerHTML='<span>Không tải được assets.</span><small>'+String(e.message).replace(/[<>&]/g,'')+'</small><button id="retryAssets" class="quiet">Tải lại</button>';$('retryAssets')?.addEventListener('click',()=>location.reload());$('liveStatus').textContent='Lỗi tải assets';console.error(e);}

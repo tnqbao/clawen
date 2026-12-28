@@ -10,8 +10,8 @@ window.addEventListener('message',e=>{
  const api=window.clawenDemo;
  if(!api?.stats().ready)return;
  if(e.data.type==='clawen-shell-theme'){api.setTheme(Boolean(e.data.dark));document.body.style.background=e.data.dark?'#25272b':'#f7f7f7';return;}
- if(e.data.type==='clawen-shell-select'&&['black','orange','calico','cat4','cat5','cat6'].includes(e.data.id)){
-  api.select(e.data.id);
+ if(e.data.type==='clawen-shell-select'&&typeof e.data.id==='string'){
+  api.select(e.data.id,false);
  }
 });
 

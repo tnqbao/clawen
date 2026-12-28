@@ -1,6 +1,6 @@
-"""Regression test for the approved V4 furniture and the native desktop office.
+"""Regression test for approved V4 furniture using the bundled asset-demo mode.
 
-Serve the actual embedded frontend locally; no external provider or user data.
+Serve the same actual bundled office locally, without a parent runtime roster.
 Run after building the TypeScript frontend.
 """
 from pathlib import Path
@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "frontend"
 OFFICE = FRONTEND / "office"
-API = "document.querySelector('#officeFrame').contentWindow.clawenDemo"
+API = "window.clawenDemo"
 EXPECTED_CASES = ["pc_boss", "pc", "pc_compact", "pc", "pc_boss", "pc_compact"]
 
 WORKSTATION_PROPS = [
@@ -92,7 +92,7 @@ def verify_browser(base):
         layouts = verify_geometry(page)
         assert page.evaluate(API + ".getState().every(actor => actor.mode === 'typing')")
         ratio = page.evaluate("""() => {
-            const canvas = document.querySelector('#officeFrame').contentDocument.querySelector('#office');
+            const canvas = document.querySelector('#office');
             return canvas.width / canvas.getBoundingClientRect().width;
         }""")
         assert ratio >= 1.9
@@ -116,8 +116,7 @@ def verify_browser(base):
         assert returned["desk"] == 5
 
         # The old public door artwork is not loaded by the embedded native UI.
-        assert page.evaluate("""() => !document.querySelector('#officeFrame')
-            .contentWindow.performance.getEntriesByType('resource').some(entry => entry.name.includes('exit_door'))""")
+        assert page.evaluate("""() => !window.performance.getEntriesByType('resource').some(entry => entry.name.includes('exit_door'))""")
         assert not errors, errors
         browser.close()
 
@@ -130,7 +129,7 @@ def main():
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            verify_browser(f"http://127.0.0.1:{server.server_port}/")
+            verify_browser(f"http://127.0.0.1:{server.server_port}/office/index.html")
         finally:
             server.shutdown()
 
