@@ -6,7 +6,6 @@ frontend/shell.js
 frontend/runtime-client.js
 frontend/runtime-chat.js
 frontend/runtime-chat-view.js
-frontend/runtime-chat-dialog.js
 
 branding_windows_amd64.syso
 
@@ -15,3 +14,5 @@ frontend/terminal/vendor/
 frontend/terminal.js
 frontend/terminal-dialog.js
 frontend/runtime-markdown.js
+frontend/runtime-workspace.js
+frontend/runtime-pane-view.js
