@@ -8,4 +8,7 @@ type ToolActivity struct {
 	ToolID       string `json:"toolId"`
 	ToolCategory string `json:"toolCategory"`
 	ToolStatus   string `json:"toolStatus"`
+	ToolAction   string `json:"toolAction"`
+	StartedAt    int64  `json:"startedAt,omitempty"`
+	UpdatedAt    int64  `json:"updatedAt,omitempty"`
 }

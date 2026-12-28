@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 3
+const schemaVersion = 4
 
 var migrationV1 = []string{
 	`CREATE TABLE sessions (
@@ -50,6 +50,12 @@ var migrationV3 = []string{
 	`ALTER TABLE sessions ADD COLUMN personal INTEGER NOT NULL DEFAULT 0 CHECK (personal IN (0,1))`,
 }
 
+// Existing rows have no semantic detail or end time; never reconstruct either.
+var migrationV4 = []string{
+	`ALTER TABLE tool_activity ADD COLUMN action TEXT NOT NULL DEFAULT 'generic' CHECK (action IN ('generic','list-files','read-file','search-code','git-status','git-diff','git-log','test','build','terminal','edit-file','search-web','browser','app','mcp'))`,
+	`ALTER TABLE tool_activity ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0`,
+}
+
 func (s *Store) migrate(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -66,7 +72,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		return fmt.Errorf("unsupported chat schema version %d (expected at most %d)", version, schemaVersion)
 	}
 
-	migrations := [][]string{migrationV1, migrationV2, migrationV3}
+	migrations := [][]string{migrationV1, migrationV2, migrationV3, migrationV4}
 	for next := version; next < schemaVersion; next++ {
 		if err := applyMigration(ctx, tx, next+1, migrations[next]); err != nil {
 			return err
