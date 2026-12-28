@@ -3,3 +3,7 @@ build/bin/
 qa/*.png
 qa/*.log
 frontend/shell.js
+
+# Bundled pinned third-party terminal assets (npm run build)
+frontend/terminal/vendor/
+frontend/terminal.js

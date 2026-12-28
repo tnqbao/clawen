@@ -1,0 +1,373 @@
+import type { Terminal as Xterm, ITerminalOptions } from "@xterm/xterm";
+import type { FitAddon as Fit } from "@xterm/addon-fit";
+
+interface TerminalSession {
+  id: string;
+  cwd: string;
+}
+
+interface TerminalEvent {
+  id: string;
+  kind: "output" | "exit";
+  data?: string;
+  exitCode?: number;
+}
+
+interface NativeTerminalBridge {
+  PickWorkspace(): Promise<string>;
+  OpenTerminal(cwd: string, cols: number, rows: number): Promise<TerminalSession>;
+  WriteTerminal(id: string, data: string): Promise<void>;
+  ResizeTerminal(id: string, cols: number, rows: number): Promise<void>;
+  CloseTerminal(id: string): Promise<void>;
+}
+
+interface NativeEvents {
+  EventsOn(topic: string, handler: (event: TerminalEvent) => void): () => void;
+}
+
+interface TerminalHost extends Window {
+  go?: { main?: { Runtime?: NativeTerminalBridge } };
+  runtime?: NativeEvents;
+}
+
+interface TerminalWindow extends TerminalHost {
+  Terminal: typeof Xterm;
+  FitAddon: { FitAddon: typeof Fit };
+}
+
+const EVENT_TOPIC = "clawen:terminal";
+const MAX_INPUT_BYTES = 64 * 1024;
+const MAX_PENDING_INPUT_BYTES = 128 * 1024;
+const MAX_PENDING_OUTPUT_BYTES = 1024 * 1024;
+const MIN_DIMENSION = 2;
+const MAX_DIMENSION = 500;
+const RESIZE_DELAY_MS = 100;
+
+function element<T extends HTMLElement>(id: string): T {
+  const result = document.getElementById(id);
+
+  if (!result) {
+    throw new Error(`Missing terminal element: ${id}`);
+  }
+
+  return result as T;
+}
+
+function resolveHost(): { bridge: NativeTerminalBridge; events: NativeEvents } | null {
+  const candidates = [window as TerminalHost];
+
+  try {
+    if (window.parent !== window && window.parent.location.origin === window.location.origin) {
+      candidates.push(window.parent as TerminalHost);
+    }
+  } catch {
+    // An unrelated embedding page must never control the native terminal.
+  }
+
+  for (const host of candidates) {
+    const bridge = host.go?.main?.Runtime;
+    const events = host.runtime;
+
+    if (bridge && typeof bridge.OpenTerminal === "function" && events?.EventsOn) {
+      return { bridge, events };
+    }
+  }
+
+  return null;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function dimension(value: number): number {
+  return Math.max(MIN_DIMENSION, Math.min(MAX_DIMENSION, value));
+}
+
+function decodeOutput(base64: string): Uint8Array {
+  return Uint8Array.from(atob(base64), value => value.charCodeAt(0));
+}
+
+class TerminalView {
+  private readonly chooseButton = element<HTMLButtonElement>("chooseWorkspace");
+  private readonly openButton = element<HTMLButtonElement>("openTerminal");
+  private readonly closeButton = element<HTMLButtonElement>("closeTerminal");
+  private readonly pathLabel = element("workspacePath");
+  private readonly statusLabel = element("terminalStatus");
+  private readonly container = element("terminalContainer");
+  private readonly terminal: Xterm;
+  private readonly fit: Fit;
+  private readonly observer: ResizeObserver;
+  private readonly encoder = new TextEncoder();
+  private readonly host = resolveHost();
+  private unsubscribe: (() => void) | null = null;
+  private directory = "";
+  private sessionID: string | null = null;
+  private opening = false;
+  private choosing = false;
+  private closing = false;
+  private disposed = false;
+  private earlyEvents: TerminalEvent[] = [];
+  private earlyBytes = 0;
+  private earlyOverflow = false;
+  private pendingOutput = 0;
+  private pendingInput = 0;
+  private inputTail: Promise<void> = Promise.resolve();
+  private resizeTimer = 0;
+
+  constructor() {
+    const webview = window as unknown as TerminalWindow;
+    const options: ITerminalOptions = {
+      fontFamily: "monospace",
+      fontSize: 13,
+      cursorBlink: true,
+      disableStdin: true,
+      scrollback: 2000,
+      theme: { background: "#171a20", foreground: "#e1e4eb" },
+      linkHandler: { activate: () => undefined },
+    };
+
+    this.terminal = new webview.Terminal(options);
+    this.fit = new webview.FitAddon.FitAddon();
+    this.terminal.loadAddon(this.fit);
+    this.terminal.open(this.container);
+
+    this.observer = new ResizeObserver(() => this.fit.fit());
+    this.observer.observe(this.container);
+    this.fit.fit();
+
+    this.chooseButton.addEventListener("click", () => void this.choose());
+    this.openButton.addEventListener("click", () => void this.open());
+    this.closeButton.addEventListener("click", () => void this.close());
+
+    this.terminal.onData(data => this.write(data));
+    this.terminal.onResize(() => this.scheduleResize());
+
+    if (this.host) {
+      this.unsubscribe = this.host.events.EventsOn(EVENT_TOPIC, event => this.receive(event));
+    } else {
+      this.status("Terminal chỉ khả dụng trong ứng dụng desktop Clawen.");
+    }
+
+    this.updateButtons();
+
+    window.addEventListener("pagehide", () => this.dispose(), { once: true });
+  }
+
+  private status(text: string): void {
+    this.statusLabel.textContent = text;
+  }
+
+  private updateButtons(): void {
+    const busy = this.choosing || this.opening || this.closing;
+    const active = this.sessionID !== null;
+    this.chooseButton.disabled = !this.host || busy || active;
+    this.openButton.disabled = !this.host || !this.directory || busy || active || this.pendingOutput > 0;
+    this.closeButton.disabled = busy || !active;
+    this.terminal.options.disableStdin = !active || busy;
+  }
+
+  private async choose(): Promise<void> {
+    if (!this.host || this.sessionID || this.choosing || this.opening) return;
+
+    this.choosing = true;
+    this.updateButtons();
+
+    try {
+      const directory = await this.host.bridge.PickWorkspace();
+
+      if (directory && !this.disposed) {
+        this.directory = directory;
+        this.pathLabel.textContent = directory;
+        this.pathLabel.title = directory;
+        this.status("Workspace đã chọn. Nhấn Mở terminal để bắt đầu.");
+      }
+    } catch (error) {
+      this.status(errorText(error));
+    } finally {
+      this.choosing = false;
+      this.updateButtons();
+    }
+  }
+
+  private async open(): Promise<void> {
+    if (!this.host || !this.directory || this.sessionID || this.opening || this.pendingOutput > 0) return;
+
+    this.opening = true;
+    this.earlyEvents = [];
+    this.earlyBytes = 0;
+    this.earlyOverflow = false;
+
+    this.terminal.reset();
+    this.fit.fit();
+    this.updateButtons();
+    this.status("Đang mở terminal cục bộ…");
+
+    try {
+      const session = await this.host.bridge.OpenTerminal(
+        this.directory,
+        dimension(this.terminal.cols),
+        dimension(this.terminal.rows),
+      );
+
+      if (this.disposed || this.earlyOverflow) {
+        await this.host.bridge.CloseTerminal(session.id);
+        this.status("Đầu ra terminal vượt giới hạn lúc khởi động.");
+        return;
+      }
+
+      this.sessionID = session.id;
+      this.status("Terminal cục bộ · lệnh do bạn nhập");
+      this.pathLabel.textContent = session.cwd;
+
+      for (const event of this.earlyEvents) {
+        this.receiveActive(event);
+      }
+
+      this.terminal.focus();
+    } catch (error) {
+      this.status(errorText(error));
+    } finally {
+      this.opening = false;
+      this.earlyEvents = [];
+      this.earlyBytes = 0;
+      this.updateButtons();
+      this.scheduleResize();
+    }
+  }
+
+  private receive(event: TerminalEvent): void {
+    if (this.disposed || !event || typeof event.id !== "string") return;
+
+    if (!this.sessionID && this.opening) {
+      const size = (event.data?.length ?? 0) + 128;
+      this.earlyBytes += size;
+
+      if (this.earlyBytes > MAX_PENDING_OUTPUT_BYTES) {
+        this.earlyOverflow = true;
+        this.earlyEvents = [];
+        return;
+      }
+
+      this.earlyEvents.push(event);
+      return;
+    }
+
+    this.receiveActive(event);
+  }
+
+  private receiveActive(event: TerminalEvent): void {
+    if (event.id !== this.sessionID) return;
+
+    if (event.kind === "exit") {
+      this.sessionID = null;
+      this.status(`Terminal đã kết thúc (mã ${event.exitCode ?? "?"}).`);
+      this.updateButtons();
+      return;
+    }
+
+    if (event.kind !== "output" || !event.data) return;
+
+    try {
+      const output = decodeOutput(event.data);
+      this.pendingOutput += output.length;
+
+      if (this.pendingOutput > MAX_PENDING_OUTPUT_BYTES) {
+        this.pendingOutput -= output.length;
+        void this.close("Đã đóng terminal vì đầu ra quá nhanh.");
+        return;
+      }
+
+      this.terminal.write(output, () => {
+        this.pendingOutput -= output.length;
+        if (this.pendingOutput === 0) this.updateButtons();
+      });
+    } catch (error) {
+      void this.close(errorText(error));
+    }
+  }
+
+  private write(data: string): void {
+    const id = this.sessionID;
+    if (!this.host || !id || this.closing || this.disposed) return;
+
+    const size = this.encoder.encode(data).length;
+    if (size > MAX_INPUT_BYTES || this.pendingInput + size > MAX_PENDING_INPUT_BYTES) {
+      this.status("Dữ liệu nhập quá lớn hoặc terminal đang bận. Thử lại từng phần nhỏ.");
+      return;
+    }
+
+    this.pendingInput += size;
+
+    this.inputTail = this.inputTail.then(async () => {
+      try {
+        if (this.host && this.sessionID === id && !this.closing) {
+          await this.host.bridge.WriteTerminal(id, data);
+        }
+      } catch (error) {
+        this.status(errorText(error));
+      } finally {
+        this.pendingInput -= size;
+      }
+    });
+  }
+
+  private scheduleResize(): void {
+    window.clearTimeout(this.resizeTimer);
+
+    if (!this.host || !this.sessionID || this.disposed) return;
+
+    this.resizeTimer = window.setTimeout(() => void this.resize(), RESIZE_DELAY_MS);
+  }
+
+  private async resize(): Promise<void> {
+    const id = this.sessionID;
+    if (!this.host || !id) return;
+
+    try {
+      await this.host.bridge.ResizeTerminal(
+        id,
+        dimension(this.terminal.cols),
+        dimension(this.terminal.rows),
+      );
+    } catch (error) {
+      if (this.sessionID === id) {
+        this.status(errorText(error));
+      }
+    }
+  }
+
+  private async close(message = "Terminal đã đóng."): Promise<void> {
+    const id = this.sessionID;
+    if (!this.host || !id || this.closing) return;
+
+    this.closing = true;
+    this.updateButtons();
+
+    try {
+      await this.host.bridge.CloseTerminal(id);
+      this.sessionID = null;
+      this.status(message);
+    } catch (error) {
+      this.status(errorText(error));
+    } finally {
+      this.closing = false;
+      this.updateButtons();
+    }
+  }
+
+  private dispose(): void {
+    this.disposed = true;
+    this.observer.disconnect();
+    this.unsubscribe?.();
+    window.clearTimeout(this.resizeTimer);
+
+    if (this.sessionID && this.host) {
+      void this.host.bridge.CloseTerminal(this.sessionID).catch(() => undefined);
+    }
+
+    this.terminal.dispose();
+  }
+}
+
+new TerminalView();
