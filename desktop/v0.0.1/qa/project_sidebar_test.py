@@ -28,6 +28,7 @@ def run():
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,args=['--no-sandbox','--disable-gpu','--renderer-process-limit=1'])
             page=browser.new_page(viewport={'width':1440,'height':850})
+            page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
             page.route('**/office/**',lambda route:route.fulfill(status=200,content_type='text/html',body=''))
             page.add_init_script("window.addEventListener('clawen:runtime-ready',e=>window.__ready=e.detail);"+FIXTURE+PROJECTS)
             page.goto(f'http://127.0.0.1:{server.server_port}/')

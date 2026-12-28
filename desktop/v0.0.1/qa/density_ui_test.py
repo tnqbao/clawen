@@ -36,6 +36,7 @@ def run():
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,args=["--no-sandbox","--disable-gpu","--renderer-process-limit=1"])
             page=browser.new_page(viewport={"width":1440,"height":850})
+            page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
             errors=[]
             page.on("pageerror",lambda error:errors.append(str(error)))
             page.route("**/office/**",lambda route: route.fulfill(status=200,content_type="text/html",body=""))

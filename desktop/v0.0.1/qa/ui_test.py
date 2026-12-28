@@ -10,6 +10,7 @@ errors=[]
 with sync_playwright() as pw:
     browser=pw.chromium.launch(headless=True,args=['--no-sandbox','--renderer-process-limit=1','--disable-gpu'])
     page=browser.new_page(viewport={'width':1440,'height':850},device_scale_factor=1)
+    page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('response',lambda r: errors.append(str(r.status)+' '+r.url) if r.status>=400 else None)
     page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='domcontentloaded')

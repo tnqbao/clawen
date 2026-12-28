@@ -7,6 +7,7 @@ from runtime_chat_test import ROOT, FIXTURE, Handler
 
 def open_page(browser, server, empty=False):
     page = browser.new_page(viewport={"width":1440,"height":850})
+    page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     script = "window.addEventListener('clawen:runtime-ready',e=>window.__ready=e.detail);" + FIXTURE

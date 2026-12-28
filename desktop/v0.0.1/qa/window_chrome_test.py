@@ -15,6 +15,7 @@ def run():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
             page = browser.new_page(viewport={"width": 1440, "height": 850})
+            page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
             page.add_init_script(FIXTURE + """
                 if (window === window.top) {
                     window.windowTest = { minimized: 0, maximized: false, closed: 0 };

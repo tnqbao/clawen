@@ -209,6 +209,7 @@ def run():
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=['--no-sandbox','--renderer-process-limit=1','--disable-gpu'])
             page = browser.new_page(viewport={'width':1440,'height':850})
+            page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
             page.add_init_script("""window.addEventListener('clawen:runtime-ready',e=>window.__ready=e.detail);
                 window.__holdArrival = true;
                 window.addEventListener('message', event => {

@@ -125,6 +125,7 @@ def run():
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=['--no-sandbox'])
             page = browser.new_page(viewport={'width':1440,'height':850})
+            page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
             unavailable = FIXTURE.replace("{id:'codex',name:'Codex',installed:true", "{id:'codex',name:'Codex',installed:false")
             page.add_init_script("if(window === window.top) {" + EMPTY + LIFECYCLE + "}\n" + unavailable)
             page.on('pageerror', lambda error: errors.append(str(error)))
@@ -153,6 +154,8 @@ def run():
             page.close()
 
             page = browser.new_page(viewport={'width':1440,'height':850})
+
+            page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
             page.add_init_script("if(window === window.top) {" + POPULATED + SECOND + LIFECYCLE + "}\n" + FIXTURE)
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='domcontentloaded')

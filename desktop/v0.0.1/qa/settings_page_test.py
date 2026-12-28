@@ -19,6 +19,7 @@ def run():
             browser = pw.chromium.launch(headless=True, args=['--no-sandbox', '--disable-gpu', '--renderer-process-limit=1'])
             for width, height in [(1440, 850), (960, 700), (390, 844)]:
                 page = browser.new_page(viewport={'width': width, 'height': height})
+                page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.route('**/office/**', lambda route: route.fulfill(status=200, content_type='text/html', body=''))

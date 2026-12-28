@@ -232,6 +232,7 @@ def verify_settings(page):
 
 def page_with_fixture(browser, url, reduced_motion="no-preference", native=True, mode="new"):
     page = browser.new_page(viewport={"width": 1440, "height": 850}, reduced_motion=reduced_motion)
+    page.add_init_script("try{localStorage.setItem('clawen.ui.language.v1','vi')}catch{}")
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     if native:
