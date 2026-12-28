@@ -94,7 +94,7 @@ function install(runtime: WindowRuntime): void {
 
     function rightmostHeader(): HTMLElement | undefined {
         const headers = [...workspace.querySelectorAll<HTMLElement>(
-            '#paneWorkspace .pane-tabbar, #panel-office > .panel-header',
+            '#paneWorkspace .pane-tabbar, #panel-office > .panel-header, .provider-settings-topbar',
         )].filter(visible);
 
         // Both headers usually share the first row. A three-pane workspace
@@ -136,6 +136,7 @@ function install(runtime: WindowRuntime): void {
     new MutationObserver(scheduleMount).observe(paneWorkspace, {
         childList: true, attributes: true, attributeFilter: ['data-panes', 'data-direction'],
     });
+    window.addEventListener('clawen:settings-visibility', scheduleMount);
     window.addEventListener('resize', () => {
         scheduleMount();
         void updateMaximised();

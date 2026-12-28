@@ -44,7 +44,7 @@ with sync_playwright() as pw:
     page.locator('#resetLayout').click();page.locator('#layoutButton').click();assert layout()['office']['x']<layout()['chat']['x']
     page.evaluate("document.querySelector('#officeFrame').contentWindow.clawenDemo.setZoom(1)")
     # Re-enable default and open settings (no credentials).
-    page.locator('#modelButton').click();assert 'Chưa kết nối desktop' in page.locator('#providerSettingsDialog').inner_text();page.keyboard.press('Escape')
+    page.locator('#modelButton').click();assert 'Chưa kết nối desktop' in page.locator('#providerSettingsPage').inner_text();page.keyboard.press('Escape')
     page.locator('#sendButton').click();assert 'chưa có kết nối AI' in page.locator('#toast').inner_text()
     assert page.locator('#draft').input_value()=='Unsent planner draft'
     page.locator('#draft').fill('')

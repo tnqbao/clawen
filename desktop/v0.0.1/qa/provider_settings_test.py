@@ -151,16 +151,17 @@ def startup(page, ready=True, has_sessions=False):
 def open_settings(page):
     if page.evaluate("window.__providerSettingsIntegrated"):
         page.locator("#settingsBottom").click()
-        expect(page.locator("#providerSettingsDialog")).to_be_visible()
+        expect(page.locator("#providerSettingsPage")).to_be_visible()
+        page.locator('[data-section=providers]').click()
         return
 
     page.evaluate("""window.dispatchEvent(new CustomEvent('clawen:open-settings',
         {detail:{section:'providers'}}))""")
-    expect(page.locator("#providerSettingsDialog")).to_be_visible()
+    expect(page.locator("#providerSettingsPage")).to_be_visible()
 
 
 def verify_settings(page):
-    dialog = page.locator("#providerSettingsDialog")
+    dialog = page.locator("#providerSettingsPage")
     codex = dialog.locator('.provider-card[data-provider="codex"]')
     claude = dialog.locator('.provider-card[data-provider="claude"]')
     expect(codex).to_contain_text("Đã phát hiện CLI")
@@ -253,7 +254,7 @@ def verify_onboarding(page):
     page.screenshot(path=str(ROOT / "qa/onboarding-first-launch.png"))
     dialog.locator("#onboardingConfigure").click()
     expect(dialog).to_have_count(0)
-    expect(page.locator("#providerSettingsDialog")).to_be_visible()
+    expect(page.locator("#providerSettingsPage")).to_be_visible()
     assert page.evaluate("localStorage.getItem('clawen.setup.completed.v1')") == "true"
 
 
@@ -273,12 +274,12 @@ def verify_no_repeat(page):
 def run():
     handler = functools.partial(QuietHandler, directory=str(FRONTEND))
 
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+    with http.server.HTTPServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}/"
 
         with sync_playwright() as runner:
-            browser = runner.chromium.launch(headless=True, args=["--no-sandbox"])
+            browser = runner.chromium.launch(headless=True, args=["--no-sandbox","--disable-gpu","--renderer-process-limit=1"])
 
             page, errors = page_with_fixture(browser, url)
             verify_onboarding(page)
@@ -328,11 +329,11 @@ def run():
             page.evaluate("window.dispatchEvent(new Event('clawen:runtime-starting'))")
             expect(page.locator(".setup-loading")).to_have_count(0)
             open_settings(page)
-            expect(page.locator("#providerSettingsDialog")).to_contain_text("Chưa kết nối desktop")
+            expect(page.locator("#providerSettingsPage")).to_contain_text("Chưa kết nối desktop")
             expect(page.locator(".provider-card")).to_have_count(0)
             expect(page.locator(".provider-catalog summary")).to_have_attribute("aria-disabled", "true")
             page.keyboard.press("Escape")
-            expect(page.locator("#providerSettingsDialog")).not_to_be_visible()
+            expect(page.locator("#providerSettingsPage")).not_to_be_visible()
             assert not errors, errors
 
             browser.close()

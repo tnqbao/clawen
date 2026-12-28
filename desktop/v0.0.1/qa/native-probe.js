@@ -81,6 +81,16 @@
             'window controls mounted outside existing chrome');
         report('native frameless controls and drag/resize bridge verified');
 
+        await click('#settingsBottom');
+        await until(() => qs('#providerSettingsPage') && !qs('#providerSettingsPage').hidden, 'native settings route');
+        assert(!qs('#providerSettingsPage').matches('dialog'), 'settings is still modal');
+        await until(() => qs('#nativeWindowChrome')?.parentElement.matches('.provider-settings-topbar'), 'native settings window chrome');
+        await click('[data-section=providers]');
+        await until(() => qs('#providerSettingsPage .provider-card'), 'native provider list');
+        await click('#settingsBack');
+        await until(() => qs('#providerSettingsPage').hidden && !qs('#nativeWindowChrome')?.parentElement.matches('.provider-settings-topbar'), 'native return from settings');
+        report('native settings route, provider list, window controls and return verified');
+
         if (fixture.phase === 'restart') return restart();
 
         let agent;

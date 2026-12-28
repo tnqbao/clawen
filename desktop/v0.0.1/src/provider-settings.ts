@@ -1,3 +1,4 @@
+import { mountRosterSettings } from './roster-dialog.js';
 import { providerMark } from './provider-mark.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import { runtimeBinding, errorText, type ProviderConfiguration, type ProviderSetting, type RuntimeBinding } from './runtime-client.js';
@@ -5,7 +6,31 @@ import { runtimeBinding, errorText, type ProviderConfiguration, type ProviderSet
 type ProviderSettingsBinding = Required<Pick<RuntimeBinding,
     'ListProviderSettings' | 'ConfigureProvider' | 'PickProviderExecutable'>>;
 
-type SettingsSection = 'providers' | 'about';
+type SettingsSection = 'general' | 'appearance' | 'agents' | 'providers' | 'projects' | 'about';
+
+const SECTIONS: Record<SettingsSection, { title: string; description: string; icon: string; group: string }> = {
+    general: { title: 'Tổng quan', description: 'Thiết lập chung cho không gian làm việc.', icon: 'M3 9l7-6 7 6v8H3zM8 17v-5h4v5', group: 'Ứng dụng' },
+    appearance: { title: 'Giao diện', description: 'Màu sắc và bố cục workspace.', icon: 'M10 3a7 7 0 1 0 7 7h-7zM13 3v4h4', group: 'Ứng dụng' },
+    agents: { title: 'AI agents', description: 'Quản lý đội ngũ AI, persona và quyền hạn.', icon: 'M4 6h12v11H4zM8 10h.1m4 0h.1M7 14h6M10 3v3', group: 'Agents' },
+    providers: { title: 'Providers', description: 'Quản lý CLI agent và xác thực trên máy.', icon: 'M7 3v5m6-5v5M5 8h10v3a5 5 0 0 1-10 0zm5 8v3', group: 'Agents' },
+    projects: { title: 'Dự án & workspace', description: 'Quản lý các thư mục làm việc cục bộ.', icon: 'M3 6h5l2 2h7v9H3z', group: 'Workspace' },
+    about: { title: 'Giới thiệu', description: 'Thông tin về Clawen và dữ liệu local-first.', icon: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 6v5m0-7h.01', group: 'Thông tin' },
+};
+
+function settingsIcon(path: string): SVGSVGElement {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 20 20');
+    svg.setAttribute('aria-hidden', 'true');
+    const line = document.createElementNS(ns, 'path');
+    line.setAttribute('d', path);
+    svg.append(line);
+    return svg;
+}
+
+function isSection(section: string | undefined): section is SettingsSection {
+    return !!section && Object.hasOwn(SECTIONS, section);
+}
 type Operation = 'refresh' | 'pick' | 'save' | 'auth';
 
 const OPEN_SETTINGS = 'clawen:open-settings';
@@ -56,13 +81,16 @@ function draftFrom(provider: ProviderSetting, enable = provider.enabled): Provid
 }
 
 export class ProviderSettings {
-    private readonly dialog = node('dialog', 'provider-settings');
+    private readonly page = node('section', 'provider-settings');
+    private readonly crumb = node('strong', 'settings-current');
+    private readonly search = node('input', 'settings-search-input');
+    private readonly groups = new Map<string, HTMLElement>();
     private readonly title = node('h1', 'setup-heading', 'Providers');
     private readonly subtitle = node('p', 'setup-subtitle');
     private readonly body = node('div', 'provider-settings-body');
     private readonly notice = node('p', 'setup-notice');
     private readonly nav = new Map<SettingsSection, HTMLButtonElement>();
-    private section: SettingsSection = 'providers';
+    private section: SettingsSection = 'general';
     private providers: ProviderSetting[] = [];
     private draft?: ProviderConfiguration;
     private operation?: Operation;
@@ -72,68 +100,122 @@ export class ProviderSettings {
     private error = false;
 
     constructor() {
-        this.dialog.id = 'providerSettingsDialog';
+        this.page.id = 'providerSettingsPage';
+        this.page.hidden = true;
+        this.page.setAttribute('aria-labelledby', 'providerSettingsTitle');
         this.title.id = 'providerSettingsTitle';
-        this.dialog.setAttribute('aria-labelledby', this.title.id);
         this.notice.setAttribute('role', 'status');
         this.notice.setAttribute('aria-live', 'polite');
 
         const rail = node('aside', 'provider-settings-rail');
-        const label = node('strong', 'provider-settings-brand', 'Cài đặt');
+        const back = button('', 'settings-back');
+        back.id = 'settingsBack';
+        back.append(settingsIcon('M13 4l-6 6 6 6M7 10h10'), node('span', '', 'Quay lại ứng dụng'));
+        back.addEventListener('click', () => this.close());
+
+        const searchBox = node('label', 'settings-search');
+        this.search.type = 'search';
+        this.search.placeholder = 'Tìm cài đặt';
+        this.search.setAttribute('aria-label', 'Tìm cài đặt');
+        this.search.addEventListener('input', () => this.filterNavigation());
+        searchBox.append(settingsIcon('M8.5 3a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zm4 10 4.5 4.5'), this.search);
+
         const navigation = node('nav', 'provider-settings-nav');
         navigation.setAttribute('aria-label', 'Mục cài đặt');
+        for (const [key, item] of Object.entries(SECTIONS)) {
+            const section = key as SettingsSection;
+            let group = this.groups.get(item.group);
+            if (!group) {
+                group = node('section', 'settings-nav-group');
+                group.append(node('span', 'settings-nav-label', item.group));
+                navigation.append(group);
+                this.groups.set(item.group, group);
+            }
 
-        for (const [section, text] of [
-            ['providers', 'Providers'],
-            ['about', 'Giới thiệu'],
-        ] as const) {
-            const item = button(text, 'provider-settings-nav-item');
-            item.dataset.section = section;
-            item.addEventListener('click', () => this.selectSection(section));
-            this.nav.set(section, item);
-            navigation.append(item);
+            const entry = button('', 'provider-settings-nav-item');
+            entry.dataset.section = section;
+            entry.append(settingsIcon(item.icon), node('span', '', item.title));
+            entry.addEventListener('click', () => this.selectSection(section));
+            this.nav.set(section, entry);
+            group.append(entry);
         }
 
-        rail.append(label, navigation, node('span', 'provider-settings-local', 'CLAWEN · LOCAL WORKSPACE'));
+        const footer = node('div', 'provider-settings-local');
+        const logo = node('img');
+        logo.src = 'logo-mark.png';
+        logo.alt = '';
+        footer.append(logo, node('span', '', 'Clawen · v0.0.2'));
+        rail.append(back, searchBox, navigation, footer);
 
         const main = node('section', 'provider-settings-main');
+        const topbar = node('header', 'provider-settings-topbar');
+        const breadcrumb = node('div', 'settings-breadcrumb');
+        breadcrumb.append(node('span', '', 'Cài đặt'), settingsIcon('m8 5 5 5-5 5'), this.crumb);
+        topbar.append(breadcrumb);
+
+        const scroll = node('div', 'settings-scroll');
+        const content = node('div', 'settings-content');
         const header = node('header', 'provider-settings-header');
-        const heading = node('div');
-        heading.append(this.title, this.subtitle);
-        const close = button('×', 'setup-close');
-        close.setAttribute('aria-label', 'Đóng cài đặt');
-        close.addEventListener('click', () => this.dialog.close());
-        header.append(heading, close);
-
-        main.append(header, this.notice, this.body);
-        this.dialog.append(rail, main);
-        document.body.append(this.dialog);
-
-        this.dialog.addEventListener('close', () => {
-            this.revision++;
-            this.operation = undefined;
-            this.draft = undefined;
-            this.opener?.focus();
-            this.opener = undefined;
-        });
+        header.append(this.title, this.subtitle);
+        content.append(header, this.notice, this.body);
+        scroll.append(content);
+        main.append(topbar, scroll);
+        this.page.append(rail, main);
+        (document.getElementById('workspace') || document.body).append(this.page);
 
         window.addEventListener(OPEN_SETTINGS, event => {
             const requested = (event as CustomEvent<{ section?: string }>).detail?.section;
-            this.open(requested === 'about' ? 'about' : 'providers');
+            this.open(isSection(requested) ? requested : 'general');
+        });
+        window.addEventListener('clawen:close-settings', () => this.close());
+        document.getElementById('railTerminal')?.addEventListener('click', () => this.close(), true);
+        document.addEventListener('keydown', event => {
+            if (this.page.hidden || event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) return;
+
+            event.preventDefault();
+            this.close();
         });
     }
 
-    get connected(): boolean {
-        return !!binding();
-    }
+    get connected(): boolean { return !!binding(); }
 
-    open(section: SettingsSection = 'providers'): void {
-        if (!this.dialog.open) {
+    open(section: SettingsSection = 'general'): void {
+        if (this.page.hidden) {
             this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-            this.dialog.showModal();
+            this.page.hidden = false;
+            document.body.classList.add('settings-active');
+            this.search.value = '';
+            this.filterNavigation();
+            document.getElementById('settingsBottom')?.setAttribute('aria-pressed', 'true');
+            window.dispatchEvent(new CustomEvent('clawen:settings-visibility'));
         }
 
         this.selectSection(section);
+        this.nav.get(section)?.focus();
+    }
+
+    private close(): void {
+        if (this.page.hidden) return;
+
+        this.revision++;
+        this.operation = undefined;
+        this.draft = undefined;
+        this.page.hidden = true;
+        this.body.replaceChildren();
+        document.body.classList.remove('settings-active');
+        document.getElementById('settingsBottom')?.setAttribute('aria-pressed', 'false');
+        window.dispatchEvent(new CustomEvent('clawen:settings-visibility'));
+        this.opener?.focus();
+        this.opener = undefined;
+    }
+
+    private filterNavigation(): void {
+        const query = this.search.value.trim().toLocaleLowerCase();
+        for (const [section, item] of this.nav) {
+            const entry = SECTIONS[section];
+            item.hidden = ![entry.title, entry.group, entry.description].join(' ').toLocaleLowerCase().includes(query);
+        }
+        for (const group of this.groups.values()) group.hidden = !group.querySelector('button:not([hidden])');
     }
 
     private selectSection(section: SettingsSection): void {
@@ -142,6 +224,7 @@ export class ProviderSettings {
         this.section = section;
         this.draft = undefined;
         this.setNotice('');
+        this.page.querySelector('.settings-scroll')?.scrollTo(0, 0);
 
         if (section === 'providers') {
             void this.refresh();
@@ -192,13 +275,13 @@ export class ProviderSettings {
     }
 
     private render(): void {
-        this.title.textContent = this.section === 'providers' ? 'Providers' : 'Giới thiệu';
-        this.subtitle.textContent = this.section === 'providers'
-            ? 'Quản lý CLI agent và đường dẫn executable trên máy này.'
-            : 'Không gian làm việc local-first của bạn.';
+        const section = SECTIONS[this.section];
+        this.title.textContent = section.title;
+        this.crumb.textContent = section.title;
+        this.subtitle.textContent = section.description;
 
-        for (const [section, item] of this.nav) {
-            item.setAttribute('aria-current', section === this.section ? 'page' : 'false');
+        for (const [key, item] of this.nav) {
+            item.setAttribute('aria-current', key === this.section ? 'page' : 'false');
             item.disabled = !!this.operation;
         }
 
@@ -207,9 +290,12 @@ export class ProviderSettings {
         this.notice.hidden = !this.message;
         this.body.replaceChildren();
 
-        if (this.section === 'about') {
-            this.renderAbout();
-            return;
+        switch (this.section) {
+            case 'general': this.renderGeneral(); return;
+            case 'appearance': this.renderAppearance(); return;
+            case 'agents': mountRosterSettings(this.body, 'agents', () => this.close()); return;
+            case 'projects': mountRosterSettings(this.body, 'projects', () => this.close()); return;
+            case 'about': this.renderAbout(); return;
         }
 
         const provider = this.providers.find(item => item.id === this.draft?.id);
@@ -219,6 +305,57 @@ export class ProviderSettings {
         }
 
         this.renderList();
+    }
+
+    private settingGroup(label: string, ...rows: HTMLElement[]): void {
+        const group = node('section', 'settings-group');
+        group.append(node('h2', 'settings-group-title', label));
+        const list = node('div', 'settings-row-list');
+        list.append(...rows);
+        group.append(list);
+        this.body.append(group);
+    }
+
+    private row(title: string, description: string, control: HTMLElement): HTMLElement {
+        const row = node('div', 'settings-row');
+        const text = node('div', 'settings-row-copy');
+        text.append(node('strong', '', title), node('small', '', description));
+        row.append(text, control);
+        return row;
+    }
+
+    private renderGeneral(): void {
+        const providers = button('Quản lý');
+        providers.addEventListener('click', () => this.selectSection('providers'));
+        const workspace = button('Quản lý');
+        workspace.addEventListener('click', () => this.selectSection('projects'));
+
+        this.settingGroup('Ứng dụng', this.row('Clawen', 'Local AI agent workspace', node('span', 'setup-muted', 'v0.0.2')));
+        this.settingGroup('Không gian làm việc',
+            this.row('AI Providers', 'Kết nối với CLI agent đã cài trên máy.', providers),
+            this.row('Dự án và workspace', 'Đăng ký và quản lý thư mục làm việc.', workspace));
+        this.settingGroup('Hội thoại',
+            this.row('Gửi tin nhắn', 'Shift hoặc Ctrl + Enter để xuống dòng.', node('kbd', '', 'Enter')),
+            this.row('Phiên làm việc', 'Hội thoại và thiết lập lưu trên máy.', node('span', 'setup-muted', 'Local-first')));
+    }
+
+    private renderAppearance(): void {
+        const theme = node('div', 'settings-segmented');
+        const dark = document.body.classList.contains('dark');
+        for (const mode of ['light', 'dark'] as const) {
+            const choice = button(mode === 'light' ? 'Sáng' : 'Tối', 'settings-choice');
+            choice.setAttribute('aria-pressed', String(dark === (mode === 'dark')));
+            choice.addEventListener('click', () => {
+                if (document.body.classList.contains('dark') !== (mode === 'dark')) document.getElementById('themeButton')?.click();
+                this.render();
+            });
+            theme.append(choice);
+        }
+
+        const reset = button('Đặt lại');
+        reset.addEventListener('click', () => document.getElementById('resetLayout')?.click());
+        this.settingGroup('Chủ đề', this.row('Giao diện ứng dụng', 'Áp dụng cho chat, workspace và văn phòng.', theme));
+        this.settingGroup('Bố cục', this.row('Bố cục mặc định', 'Khôi phục vị trí các panel, không xóa hội thoại.', reset));
     }
 
     private renderAbout(): void {

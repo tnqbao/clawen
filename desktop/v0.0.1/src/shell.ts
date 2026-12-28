@@ -161,8 +161,8 @@ function applyLayout(persist = true): void {
     updateFocusPresets();
     renderLayoutMenu();
     if (liveChat) {
-        liveChat.setChatVisibility(visible.chat);
-        if (officeReady) frame.contentWindow?.postMessage({ type: 'clawen-office-visibility', visible: visible.office }, '*');
+        liveChat.setChatVisibility(visible.chat && !document.body.classList.contains('settings-active'));
+        if (officeReady) frame.contentWindow?.postMessage({ type: 'clawen-office-visibility', visible: visible.office && !document.body.classList.contains('settings-active') }, '*');
     }
     requestAnimationFrame(fitOffice);
 }
@@ -398,12 +398,16 @@ function sendPrompt() {
 $('sendButton').addEventListener('click', sendPrompt);
 $('draft').addEventListener('keydown', event => handleComposerKey(event as KeyboardEvent, sendPrompt));
 $('attachButton').addEventListener('click',()=>toast('Tệp đính kèm sẽ có ở phiên bản sau.'));
-$('modelButton').addEventListener('click',openSettings);
-$('modelSelect').addEventListener('click',openSettings);
+function openProviders(): void {
+    window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { section: 'providers' } }));
+}
+$('modelButton').addEventListener('click',openProviders);
+$('modelSelect').addEventListener('click',openProviders);
 
 $('settingsButton').addEventListener('click',openSettings);
 $('settingsBottom').addEventListener('click',openSettings);
 $('railChat').addEventListener('click', () => {
+    window.dispatchEvent(new Event('clawen:close-settings'));
     if (isNarrow()) {
         narrowPrimary = 'chat';
         narrowSidebar = false;
@@ -414,7 +418,11 @@ $('railChat').addEventListener('click', () => {
     layout.visible.office = false;
     applyLayout();
 });
-$('railOffice').addEventListener('click', () => setVisible('office', !displayedPanels().office));
+$('railOffice').addEventListener('click', () => {
+    const wasSettings = document.body.classList.contains('settings-active');
+    window.dispatchEvent(new Event('clawen:close-settings'));
+    setVisible('office', wasSettings || !displayedPanels().office);
+});
 $('scheduledButton').addEventListener('click',()=>openDialog('Tác vụ định kỳ','<p>Chưa có tác vụ. Đây là khu vực thiết kế trước cho phiên bản sau.</p>'));
 $('chatOptions').addEventListener('click',()=>{
     if (liveChat) {
@@ -450,7 +458,7 @@ $('maximizeOffice').addEventListener('click',()=>{
  restorable=JSON.parse(JSON.stringify(layout));layout.visible={conversations:false,office:true,chat:false};applyLayout(false)
 });
 document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && isNarrow() && narrowSidebar) {
+    if (event.key === 'Escape' && !document.body.classList.contains('settings-active') && isNarrow() && narrowSidebar) {
         narrowSidebar = false;
         applyLayout(false);
         $('sidebarToggle').focus();
@@ -466,7 +474,7 @@ window.addEventListener('message',e=>{
     officeReady=true;
     if (liveChat) {
         liveChat.syncOffice();
-        frame.contentWindow?.postMessage({type:'clawen-office-visibility',visible:displayedPanels().office},'*');
+        frame.contentWindow?.postMessage({type:'clawen-office-visibility',visible:displayedPanels().office && !document.body.classList.contains('settings-active')},'*');
         liveChat.officeAvailable();
         frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark:document.body.classList.contains('dark')},'*');
     }
@@ -484,6 +492,7 @@ window.addEventListener('message',e=>{
 });
 if (binding) installRosterControls(binding);
 const providerSettings = installProviderSettings();
+window.addEventListener('clawen:settings-visibility', () => applyLayout(false));
 installOnboarding(providerSettings, agents);
 
 applyLayout();
