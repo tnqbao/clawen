@@ -98,10 +98,19 @@
         await send('fixture-stop');
         await status(session.id, 'running');
         await until(async () => (await api().ListMessages(session.id)).some(m => m.content.includes('fixture-stop-partial')), 'partial data');
+        await verifyOfficePlayback(session.agentId);
+        assert((await getSession(session.id)).status === 'running', 'long turn stopped before video verification');
         await click('[data-action=cancel]');
         await status(session.id, 'cancelled');
         await assertMessages(session.id, 'fixture-stop-partial');
         report('cancelled streamed turn');
+
+        await click('.tab-active [data-action=close-tab]');
+        await until(() => presence()?.agents.find(actor => actor.id === session.agentId)?.desired === 'absent',
+            'closed last actual tab leaves office');
+        report('office presence desired absent after closing last tab');
+        await click('#railOffice');
+        await click('[data-session="' + session.id + '"]');
 
         await send('fixture-retry');
         await status(session.id, 'failed');
@@ -125,6 +134,33 @@
         await terminal();
         report('SCREEN terminal-closed');
         report('PASS first');
+    }
+
+    function presence() {
+        return qs('#officeFrame')?.contentWindow?.clawenDemo?.getPresence?.();
+    }
+
+    async function verifyOfficePlayback(agentId) {
+        if (qs('#railOffice').getAttribute('aria-pressed') !== 'true') await click('#railOffice');
+
+        await until(() => {
+            const actor = presence()?.agents.find(item => item.id === agentId);
+            return actor?.desired === 'work' && actor.mode === 'typing';
+        }, 'running agent typing in office', 30000);
+
+        const screen = await until(() => presence()?.screens.find(item =>
+            item.id === agentId && item.key.startsWith('work-') && item.blob && item.ready >= 2 && !item.paused),
+            'native WebKit Blob monitor video', 20000);
+
+        await pause(1200);
+        const advanced = await until(() => presence()?.screens.find(item => item.id === agentId &&
+            item.blob && item.ready >= 2 && !item.paused && Math.abs(item.time - screen.time) > 0.1),
+            'native WebKit monitor video advancement', 3000);
+
+        report('office video active ' + JSON.stringify({ key: advanced.key, ready: advanced.ready,
+            blob: advanced.blob, before: screen.time, after: advanced.time }));
+        report('SCREEN office');
+        await pause(1200);
     }
 
     async function assertToolActivity(sessionId) {
