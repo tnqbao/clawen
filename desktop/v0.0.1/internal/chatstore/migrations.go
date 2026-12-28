@@ -2,10 +2,11 @@ package chatstore
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 )
 
-const schemaVersion = 1
+const schemaVersion = 2
 
 var migrationV1 = []string{
 	`CREATE TABLE sessions (
@@ -55,23 +56,30 @@ func (s *Store) migrate(ctx context.Context) error {
 		return fmt.Errorf("read schema version: %w", err)
 	}
 
-	if version == schemaVersion {
-		return tx.Commit()
+	if version < 0 || version > schemaVersion {
+		return fmt.Errorf("unsupported chat schema version %d (expected at most %d)", version, schemaVersion)
 	}
 
-	if version != 0 {
-		return fmt.Errorf("unsupported chat schema version %d (expected %d)", version, schemaVersion)
-	}
-
-	for _, statement := range migrationV1 {
-		if _, err := tx.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("migrate chat schema: %w", err)
+	migrations := [][]string{migrationV1, migrationV2}
+	for next := version; next < schemaVersion; next++ {
+		if err := applyMigration(ctx, tx, next+1, migrations[next]); err != nil {
+			return err
 		}
 	}
 
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", schemaVersion)); err != nil {
+	return tx.Commit()
+}
+
+func applyMigration(ctx context.Context, tx *sql.Tx, version int, statements []string) error {
+	for _, statement := range statements {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("migrate chat schema to %d: %w", version, err)
+		}
+	}
+
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
 		return fmt.Errorf("set schema version: %w", err)
 	}
 
-	return tx.Commit()
+	return nil
 }

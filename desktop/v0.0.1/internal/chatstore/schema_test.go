@@ -72,8 +72,8 @@ func TestListQueriesUseIndexes(t *testing.T) {
 		args      []any
 		index     string
 	}{
-		{"SELECT " + sessionColumns + " FROM sessions ORDER BY updated_at DESC, id", nil, "sessions_updated"},
-		{"SELECT " + sessionColumns + " FROM sessions WHERE agent_id = ? ORDER BY updated_at DESC, id", []any{"black"}, "sessions_agent_updated"},
+		{"SELECT " + sessionColumns + sessionJoin + " ORDER BY sessions.updated_at DESC, sessions.id", nil, "sessions_updated"},
+		{"SELECT " + sessionColumns + sessionJoin + " WHERE agent_id = ? ORDER BY sessions.updated_at DESC, sessions.id", []any{"black"}, "sessions_agent_updated"},
 		{"SELECT " + messageColumns + " FROM messages WHERE session_id = ? ORDER BY sequence", []any{"session-1"}, "sqlite_autoindex_messages"},
 	}
 

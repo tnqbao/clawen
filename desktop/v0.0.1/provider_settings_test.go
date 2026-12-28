@@ -49,8 +49,9 @@ printf '%s\n' '{"type":"turn.completed"}'
 		t.Fatal(err)
 	}
 
+	workspace := t.TempDir()
 	binding := &Runtime{
-		service: service, registry: registry,
+		service: service, registry: registry, pickedWorkspaces: map[string]struct{}{workspace: {}},
 		pickedProviderPaths: make(map[agentcli.ProviderID]string),
 	}
 	defer binding.shutdown(context.Background())
@@ -60,8 +61,13 @@ printf '%s\n' '{"type":"turn.completed"}'
 		t.Fatalf("provider settings: %+v, %v", settings, err)
 	}
 
+	agent, err := binding.CreateAgent(chatstore.AgentInput{Name: "Fixture", Avatar: "black", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	session, err := binding.CreateSession(chatstore.SessionInput{
-		AgentID: "black", Provider: "codex", WorkingDir: t.TempDir(), Title: "History",
+		AgentID: agent.ID, Provider: "codex", WorkingDir: workspace, Title: "History",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +94,7 @@ printf '%s\n' '{"type":"turn.completed"}'
 	}
 
 	if _, err := binding.CreateSession(chatstore.SessionInput{
-		AgentID: "orange", Provider: "codex", WorkingDir: t.TempDir(),
+		AgentID: agent.ID, Provider: "codex", WorkingDir: workspace,
 	}); !errors.Is(err, agentruntime.ErrDisabled) {
 		t.Fatalf("disabled provider accepted conversation: %v", err)
 	}

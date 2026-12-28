@@ -60,11 +60,34 @@ func newService(t *testing.T, store *chatstore.Store, registry Registry, publish
 	return service
 }
 
+func testAgent(t *testing.T, store Store, avatar string) chatstore.Agent {
+	t.Helper()
+
+	agents, err := store.ListAgents(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, agent := range agents {
+		if agent.Name == avatar {
+			return agent
+		}
+	}
+
+	agent, err := store.CreateAgent(context.Background(), chatstore.AgentInput{Name: avatar, Avatar: avatar, Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return agent
+}
+
 func createSession(t *testing.T, service *Service, agent, dir string) chatstore.Session {
 	t.Helper()
 
+	identity := testAgent(t, service.store, agent)
 	session, err := service.CreateSession(chatstore.SessionInput{
-		AgentID: agent, Provider: "codex", WorkingDir: dir, Title: "My task",
+		AgentID: identity.ID, Provider: "codex", WorkingDir: dir, Title: "My task",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +149,7 @@ func TestStreamingPersistenceAndResume(t *testing.T) {
 	}
 
 	event := terminalEvent(t, events, first.ID)
-	if event.Status != chatstore.StatusCompleted || event.AgentID != "black" {
+	if event.Status != chatstore.StatusCompleted || event.AgentID != session.AgentID {
 		t.Fatalf("unexpected terminal event: %+v", event)
 	}
 
@@ -249,8 +272,9 @@ func TestRecoverInterrupted(t *testing.T) {
 	store := openStore(t, path)
 	ctx := context.Background()
 
+	identity := testAgent(t, store, "black")
 	session, err := store.CreateSession(ctx, chatstore.SessionInput{
-		AgentID: "black", Provider: "codex", WorkingDir: t.TempDir(), Title: "Interrupted",
+		AgentID: identity.ID, Provider: "codex", WorkingDir: t.TempDir(), Title: "Interrupted",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -270,7 +294,7 @@ func TestRecoverInterrupted(t *testing.T) {
 	}
 
 	service := newService(t, openStore(t, path), fakeRegistry{}, nil)
-	sessions, err := service.ListSessions("black")
+	sessions, err := service.ListSessions(identity.ID)
 	if err != nil || len(sessions) != 1 || sessions[0].Status != chatstore.StatusInterrupted {
 		t.Fatalf("recovered sessions: %+v, %v", sessions, err)
 	}
@@ -343,6 +367,7 @@ func TestValidation(t *testing.T) {
 	store := openStore(t, filepath.Join(t.TempDir(), "sessions.sqlite3"))
 	service := newService(t, store, fakeRegistry{}, nil)
 	picked := t.TempDir()
+	identity := testAgent(t, store, "black")
 
 	cases := []struct {
 		name  string
@@ -354,26 +379,26 @@ func TestValidation(t *testing.T) {
 			want: ErrAgent,
 		},
 		{
-			name: "provider", input: chatstore.SessionInput{AgentID: "black", Provider: "shell", WorkingDir: picked},
+			name: "provider", input: chatstore.SessionInput{AgentID: identity.ID, Provider: "shell", WorkingDir: picked},
 			want: ErrProvider,
 		},
 		{
-			name: "not installed", input: chatstore.SessionInput{AgentID: "black", Provider: "claude", WorkingDir: picked},
+			name: "not installed", input: chatstore.SessionInput{AgentID: identity.ID, Provider: "claude", WorkingDir: picked},
 			want: ErrNotInstalled,
 		},
 		{
-			name: "relative directory", input: chatstore.SessionInput{AgentID: "black", Provider: "codex", WorkingDir: "."},
+			name: "relative directory", input: chatstore.SessionInput{AgentID: identity.ID, Provider: "codex", WorkingDir: "."},
 			want: ErrWorkspace,
 		},
 		{
 			name: "missing directory", input: chatstore.SessionInput{
-				AgentID: "black", Provider: "codex", WorkingDir: filepath.Join(picked, "missing"),
+				AgentID: identity.ID, Provider: "codex", WorkingDir: filepath.Join(picked, "missing"),
 			},
 			want: ErrWorkspace,
 		},
 		{
 			name: "long title", input: chatstore.SessionInput{
-				AgentID: "black", Provider: "codex", WorkingDir: picked, Title: strings.Repeat("x", maxTitleBytes+1),
+				AgentID: identity.ID, Provider: "codex", WorkingDir: picked, Title: strings.Repeat("x", maxTitleBytes+1),
 			},
 			want: ErrTitle,
 		},

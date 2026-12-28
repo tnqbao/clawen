@@ -26,8 +26,13 @@ func openTestStore(t testing.TB, path string) *Store {
 func createTestSession(t testing.TB, store *Store, agentID string) Session {
 	t.Helper()
 
+	agent, err := store.CreateAgent(context.Background(), AgentInput{
+		Name: agentID, Avatar: "black", Provider: "codex",
+	})
+	must(t, err)
+
 	session, err := store.CreateSession(context.Background(), SessionInput{
-		AgentID: agentID, Provider: "codex", WorkingDir: "/workspace",
+		AgentID: agent.ID, Provider: "codex", WorkingDir: t.TempDir(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -83,8 +88,8 @@ func TestPersistenceAndOrdering(t *testing.T) {
 	got, err := store.GetSession(ctx, created.ID)
 	must(t, err)
 	if got.Title != "Xin chào Clawen" || got.ProviderSessionID != "cli-session-123" ||
-		got.Status != StatusCompleted || got.AgentID != "black" ||
-		got.Provider != "codex" || got.WorkingDir != "/workspace" {
+		got.Status != StatusCompleted || got.AgentID != created.AgentID ||
+		got.Provider != "codex" || got.WorkingDir != created.WorkingDir {
 		t.Fatalf("unexpected session: %+v", got)
 	}
 
@@ -94,7 +99,7 @@ func TestPersistenceAndOrdering(t *testing.T) {
 		t.Fatalf("unexpected session order: %+v", sessions)
 	}
 
-	filtered, err := store.ListSessions(ctx, "orange")
+	filtered, err := store.ListSessions(ctx, other.AgentID)
 	must(t, err)
 	if len(filtered) != 1 || filtered[0].ID != other.ID {
 		t.Fatalf("unexpected filtered sessions: %+v", filtered)
