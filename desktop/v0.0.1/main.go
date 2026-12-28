@@ -16,8 +16,7 @@ import (
 //go:embed all:frontend
 var frontend embed.FS
 
-// Preview exposes only local UI readiness. There is no agent engine,
-// shell access, API key storage, or network service in version 0.0.1.
+// Preview exposes local UI readiness and raster diagnostics.
 type Preview struct{}
 
 func (p *Preview) Ready(part string) {
@@ -39,14 +38,21 @@ func main() {
 		log.Fatal(err)
 	}
 	preview := &Preview{}
+	runtime := &Runtime{}
 	if err = wails.Run(&options.App{
 		Title: "Clawen",
 		Width: 1440, Height: 850, MinWidth: 940, MinHeight: 640,
 		BackgroundColour: options.NewRGB(248, 249, 250),
 		AssetServer:      &assetserver.Options{Assets: assets},
-		OnDomReady:       func(_ context.Context) { log.Print("Clawen 0.0.1 desktop UI loaded") },
-		Bind:             []interface{}{preview},
-		Linux:            &linux.Options{ProgramName: "clawen", WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
+		OnStartup:        runtime.startup,
+		OnShutdown:       runtime.shutdown,
+		OnDomReady:       func(_ context.Context) { log.Print("Clawen 0.0.2 desktop UI loaded") },
+		Bind:             []interface{}{preview, runtime},
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId:               "com.gauas.clawen",
+			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) { runtime.restoreWindow() },
+		},
+		Linux: &linux.Options{ProgramName: "clawen", WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
 	}); err != nil {
 		log.Fatal(fmt.Errorf("launch Clawen: %w", err))
 	}

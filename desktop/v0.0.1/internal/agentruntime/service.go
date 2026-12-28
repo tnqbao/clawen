@@ -1,0 +1,393 @@
+// Package agentruntime coordinates persistent chat turns and local CLI providers.
+package agentruntime
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"gauas.local/clawen/internal/agentcli"
+	"gauas.local/clawen/internal/chatstore"
+)
+
+const (
+	MaxConcurrentRuns = 6
+	MaxPromptBytes    = 64 * 1024
+	MaxResponseBytes  = 4 * 1024 * 1024
+	maxTitleBytes     = 256
+	operationTimeout  = 15 * time.Second
+	runTimeout        = time.Hour
+)
+
+var (
+	ErrClosed       = errors.New("agent runtime is closed")
+	ErrAgent        = errors.New("unknown agent")
+	ErrSession      = errors.New("conversation not found")
+	ErrProvider     = errors.New("unknown agent provider")
+	ErrNotInstalled = errors.New("agent CLI is not installed or is unavailable")
+	ErrWorkspace    = errors.New("select an existing workspace directory")
+	ErrPrompt       = errors.New("enter a non-empty prompt of at most 64 KiB")
+	ErrBusy         = errors.New("this conversation already has a running turn")
+	ErrCapacity     = errors.New("six conversations are already running; stop or wait for one")
+	ErrStorage      = errors.New("could not access conversation history")
+	ErrTitle        = errors.New("conversation title must be at most 256 bytes")
+)
+
+type Store interface {
+	CreateSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
+	GetSession(context.Context, string) (chatstore.Session, error)
+	ListSessions(context.Context, string) ([]chatstore.Session, error)
+	ListMessages(context.Context, string) ([]chatstore.Message, error)
+	StartTurn(context.Context, string, string) (chatstore.Turn, error)
+	AppendAssistant(context.Context, string, string) error
+	SaveProviderSession(context.Context, string, string) error
+	FinishTurn(context.Context, string, chatstore.Status, string) error
+	RecoverInterrupted(context.Context) (int64, error)
+	Close() error
+}
+
+type Registry interface {
+	Providers() []agentcli.Provider
+	Run(context.Context, agentcli.Request, func(agentcli.Event)) error
+}
+
+type ProviderInfo struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Installed bool   `json:"installed"`
+}
+
+type EventKind string
+
+const (
+	EventDelta  EventKind = "delta"
+	EventStatus EventKind = "status"
+	EventError  EventKind = "error"
+)
+
+type Event struct {
+	AgentID   string           `json:"agentId"`
+	SessionID string           `json:"sessionId"`
+	TurnID    string           `json:"turnId"`
+	Kind      EventKind        `json:"kind"`
+	Delta     string           `json:"delta,omitempty"`
+	Status    chatstore.Status `json:"status,omitempty"`
+	Error     string           `json:"error,omitempty"`
+}
+
+type Service struct {
+	store    Store
+	registry Registry
+	publish  func(Event)
+
+	// The lifecycle lock prevents the store from closing during an RPC.
+	lifecycle sync.RWMutex
+	closed    bool
+	closeOnce sync.Once
+	closeErr  error
+
+	// Reserve a session before inserting its turn. Other sessions can run
+	// concurrently; the lock is not held while a provider is executing.
+	runsMu sync.Mutex
+	runs   map[string]context.CancelFunc
+	wg     sync.WaitGroup
+}
+
+func New(store Store, registry Registry, publish func(Event)) (*Service, error) {
+	ctx, cancel := operationContext()
+	defer cancel()
+
+	if _, err := store.RecoverInterrupted(ctx); err != nil {
+		return nil, ErrStorage
+	}
+
+	return &Service{
+		store: store, registry: registry, publish: publish,
+		runs: make(map[string]context.CancelFunc),
+	}, nil
+}
+
+func operationContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), operationTimeout)
+}
+
+func validAgent(id string) bool {
+	switch id {
+	case "black", "orange", "cat4", "calico", "cat5", "cat6":
+		return true
+	default:
+		return false
+	}
+}
+
+// Workspace resolves the user's explicit local directory without exposing
+// platform filesystem errors (which can contain private paths).
+func Workspace(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", ErrWorkspace
+	}
+
+	resolved, err := filepath.EvalSymlinks(filepath.Clean(path))
+	if err != nil {
+		return "", ErrWorkspace
+	}
+
+	info, err := os.Stat(resolved)
+	if err != nil || !info.IsDir() {
+		return "", ErrWorkspace
+	}
+
+	return resolved, nil
+}
+
+func (s *Service) ListProviders() ([]ProviderInfo, error) {
+	s.lifecycle.RLock()
+	defer s.lifecycle.RUnlock()
+
+	if s.closed {
+		return nil, ErrClosed
+	}
+
+	providers := s.registry.Providers()
+	result := make([]ProviderInfo, 0, len(providers))
+
+	for _, provider := range providers {
+		result = append(result, ProviderInfo{
+			ID: string(provider.ID), Name: provider.Name, Installed: provider.Installed,
+		})
+	}
+
+	return result, nil
+}
+
+func (s *Service) installedProvider(id string) (agentcli.ProviderID, error) {
+	for _, provider := range s.registry.Providers() {
+		if string(provider.ID) != id {
+			continue
+		}
+
+		if !provider.Installed {
+			return "", ErrNotInstalled
+		}
+
+		return provider.ID, nil
+	}
+
+	return "", ErrProvider
+}
+
+func (s *Service) CreateSession(input chatstore.SessionInput) (chatstore.Session, error) {
+	s.lifecycle.RLock()
+	defer s.lifecycle.RUnlock()
+
+	if s.closed {
+		return chatstore.Session{}, ErrClosed
+	}
+
+	if !validAgent(input.AgentID) {
+		return chatstore.Session{}, ErrAgent
+	}
+
+	if _, err := s.installedProvider(input.Provider); err != nil {
+		return chatstore.Session{}, err
+	}
+
+	if len(input.Title) > maxTitleBytes || !utf8.ValidString(input.Title) {
+		return chatstore.Session{}, ErrTitle
+	}
+
+	workspace, err := Workspace(input.WorkingDir)
+	if err != nil {
+		return chatstore.Session{}, err
+	}
+
+	input.WorkingDir = workspace
+	input.Title = strings.TrimSpace(input.Title)
+
+	ctx, cancel := operationContext()
+	defer cancel()
+
+	session, err := s.store.CreateSession(ctx, input)
+	if err != nil {
+		return chatstore.Session{}, ErrStorage
+	}
+
+	return session, nil
+}
+
+func (s *Service) ListSessions(agentID string) ([]chatstore.Session, error) {
+	s.lifecycle.RLock()
+	defer s.lifecycle.RUnlock()
+
+	if s.closed {
+		return nil, ErrClosed
+	}
+
+	if agentID != "" && !validAgent(agentID) {
+		return nil, ErrAgent
+	}
+
+	ctx, cancel := operationContext()
+	defer cancel()
+
+	sessions, err := s.store.ListSessions(ctx, agentID)
+	if err != nil {
+		return nil, ErrStorage
+	}
+
+	if sessions == nil {
+		sessions = []chatstore.Session{}
+	}
+
+	return sessions, nil
+}
+
+func (s *Service) ListMessages(sessionID string) ([]chatstore.Message, error) {
+	s.lifecycle.RLock()
+	defer s.lifecycle.RUnlock()
+
+	if s.closed {
+		return nil, ErrClosed
+	}
+
+	if strings.TrimSpace(sessionID) == "" {
+		return nil, ErrSession
+	}
+
+	ctx, cancel := operationContext()
+	defer cancel()
+
+	messages, err := s.store.ListMessages(ctx, sessionID)
+	if err != nil {
+		return nil, ErrStorage
+	}
+
+	if messages == nil {
+		messages = []chatstore.Message{}
+	}
+
+	return messages, nil
+}
+
+func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
+	s.lifecycle.RLock()
+	defer s.lifecycle.RUnlock()
+
+	if s.closed {
+		return chatstore.Turn{}, ErrClosed
+	}
+
+	if strings.TrimSpace(sessionID) == "" {
+		return chatstore.Turn{}, ErrSession
+	}
+
+	if strings.TrimSpace(prompt) == "" || len(prompt) > MaxPromptBytes || !utf8.ValidString(prompt) {
+		return chatstore.Turn{}, ErrPrompt
+	}
+
+	s.runsMu.Lock()
+	defer s.runsMu.Unlock()
+
+	if _, exists := s.runs[sessionID]; exists {
+		return chatstore.Turn{}, ErrBusy
+	}
+
+	if len(s.runs) >= MaxConcurrentRuns {
+		return chatstore.Turn{}, ErrCapacity
+	}
+
+	ctx, cancel := operationContext()
+	defer cancel()
+
+	session, err := s.store.GetSession(ctx, sessionID)
+	if err != nil {
+		return chatstore.Turn{}, ErrSession
+	}
+
+	provider, err := s.installedProvider(session.Provider)
+	if err != nil {
+		return chatstore.Turn{}, err
+	}
+
+	workspace, err := Workspace(session.WorkingDir)
+	if err != nil || workspace != session.WorkingDir {
+		return chatstore.Turn{}, ErrWorkspace
+	}
+
+	turn, err := s.store.StartTurn(ctx, session.ID, prompt)
+	if err != nil {
+		return chatstore.Turn{}, ErrStorage
+	}
+
+	runCtx, stop := context.WithTimeout(context.Background(), runTimeout)
+	s.runs[sessionID] = stop
+	s.wg.Add(1)
+
+	request := agentcli.Request{
+		Provider: provider, Prompt: prompt, WorkingDirectory: workspace,
+		SessionID: session.ProviderSessionID,
+	}
+
+	go s.execute(runCtx, stop, session, turn, request)
+
+	return turn, nil
+}
+
+// Cancel is idempotent so a completed turn racing the stop button is safe.
+func (s *Service) Cancel(sessionID string) error {
+	s.lifecycle.RLock()
+	defer s.lifecycle.RUnlock()
+
+	if s.closed {
+		return ErrClosed
+	}
+
+	if strings.TrimSpace(sessionID) == "" {
+		return ErrSession
+	}
+
+	s.runsMu.Lock()
+	defer s.runsMu.Unlock()
+
+	if cancel, exists := s.runs[sessionID]; exists {
+		cancel()
+	}
+
+	return nil
+}
+
+func (s *Service) emit(event Event) {
+	s.lifecycle.RLock()
+	closed := s.closed
+	s.lifecycle.RUnlock()
+
+	if !closed && s.publish != nil {
+		s.publish(event)
+	}
+}
+
+// Close cancels and joins all provider processes before the store is closed.
+// CLI adapters are responsible for cancelling the whole subprocess group.
+func (s *Service) Close() error {
+	s.closeOnce.Do(func() {
+		s.lifecycle.Lock()
+		s.closed = true
+		s.lifecycle.Unlock()
+
+		s.runsMu.Lock()
+		for _, cancel := range s.runs {
+			cancel()
+		}
+		s.runsMu.Unlock()
+
+		s.wg.Wait()
+		s.closeErr = s.store.Close()
+	})
+
+	return s.closeErr
+}

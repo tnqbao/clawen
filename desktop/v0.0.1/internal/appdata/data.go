@@ -1,0 +1,92 @@
+// Package appdata locates private local state and prevents concurrent recovery
+// of the same SQLite database by two application instances.
+package appdata
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+)
+
+const databaseName = "sessions.sqlite3"
+
+var ErrInUse = errors.New("another Clawen instance is using this data directory")
+
+type Directory struct {
+	DatabasePath string
+	lock         *os.File
+}
+
+func Open() (*Directory, error) {
+	base, err := dataHome()
+	if err != nil {
+		return nil, err
+	}
+
+	return openDirectory(filepath.Join(base, "clawen"))
+}
+
+func dataHome() (string, error) {
+	switch runtime.GOOS {
+	case "linux":
+		if value := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(value) {
+			return value, nil
+		}
+
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+
+		return filepath.Join(home, ".local", "share"), nil
+	case "windows":
+		if value := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(value) {
+			return value, nil
+		}
+	}
+
+	return os.UserConfigDir()
+}
+
+func openDirectory(path string) (*Directory, error) {
+	if err := os.MkdirAll(path, 0700); err != nil {
+		return nil, err
+	}
+
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return nil, errors.New("Clawen data directory must be a regular directory")
+	}
+
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0700 {
+		if err := os.Chmod(path, 0700); err != nil {
+			return nil, err
+		}
+	}
+
+	lock, err := os.OpenFile(filepath.Join(path, "instance.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := lockExclusive(lock); err != nil {
+		lock.Close()
+		return nil, ErrInUse
+	}
+
+	return &Directory{
+		DatabasePath: filepath.Join(path, databaseName),
+		lock:         lock,
+	}, nil
+}
+
+// Close releases the OS lock. The lock file is deliberately retained:
+// replacing it could allow two processes to acquire locks on different inodes.
+func (d *Directory) Close() error {
+	return d.lock.Close()
+}

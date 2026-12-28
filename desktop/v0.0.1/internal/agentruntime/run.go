@@ -1,0 +1,147 @@
+package agentruntime
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"gauas.local/clawen/internal/agentcli"
+	"gauas.local/clawen/internal/chatstore"
+)
+
+const (
+	providerFailure = "Agent CLI failed. Check its installation, authentication and configuration."
+	responseLimit   = "Agent response exceeded the local size limit."
+	runExpired      = "Agent reached the maximum run duration."
+	persistenceLost = "Could not save the agent response to local history."
+)
+
+type runState struct {
+	bytes   int
+	failure string
+}
+
+func (s *Service) execute(
+	ctx context.Context,
+	stop context.CancelFunc,
+	session chatstore.Session,
+	turn chatstore.Turn,
+	request agentcli.Request,
+) {
+	defer s.wg.Done()
+	defer stop()
+
+	base := Event{
+		AgentID: session.AgentID, SessionID: session.ID, TurnID: turn.ID,
+	}
+
+	s.emit(statusEvent(base, chatstore.StatusRunning, ""))
+
+	state := runState{}
+	err := s.registry.Run(ctx, request, func(event agentcli.Event) {
+		if state.failure != "" || ctx.Err() != nil {
+			return
+		}
+
+		switch event.Kind {
+		case agentcli.TextDelta:
+			state.failure = s.persistDelta(base, event.Text, &state)
+		case agentcli.SessionStarted:
+			state.failure = s.persistProviderSession(turn.ID, event.SessionID)
+		}
+
+		if state.failure != "" {
+			stop()
+		}
+	})
+
+	s.finish(ctx, base, state.failure, err)
+}
+
+func (s *Service) persistDelta(base Event, delta string, state *runState) string {
+	if delta == "" {
+		return ""
+	}
+
+	delta = strings.ToValidUTF8(delta, "\uFFFD")
+	if len(delta) > MaxResponseBytes-state.bytes {
+		return responseLimit
+	}
+
+	ctx, cancel := operationContext()
+	defer cancel()
+
+	if err := s.store.AppendAssistant(ctx, base.TurnID, delta); err != nil {
+		return persistenceLost
+	}
+
+	state.bytes += len(delta)
+	base.Kind = EventDelta
+	base.Delta = delta
+	s.emit(base)
+
+	return ""
+}
+
+func (s *Service) persistProviderSession(turnID, providerSessionID string) string {
+	if providerSessionID == "" {
+		return ""
+	}
+
+	ctx, cancel := operationContext()
+	defer cancel()
+
+	if err := s.store.SaveProviderSession(ctx, turnID, providerSessionID); err != nil {
+		return persistenceLost
+	}
+
+	return ""
+}
+
+func finalStatus(ctx context.Context, failure string, runErr error) (chatstore.Status, string) {
+	switch {
+	case failure != "":
+		return chatstore.StatusFailed, failure
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return chatstore.StatusFailed, runExpired
+	case errors.Is(ctx.Err(), context.Canceled):
+		return chatstore.StatusCancelled, ""
+	case runErr != nil:
+		return chatstore.StatusFailed, providerFailure
+	default:
+		return chatstore.StatusCompleted, ""
+	}
+}
+
+func statusEvent(base Event, status chatstore.Status, message string) Event {
+	base.Kind = EventStatus
+	base.Status = status
+	base.Error = message
+	return base
+}
+
+func (s *Service) finish(ctx context.Context, base Event, failure string, runErr error) {
+	// Linearize cancellation with final persistence. A racing Stop before this
+	// lock wins; after it the durable terminal state owns the result.
+	s.runsMu.Lock()
+
+	status, message := finalStatus(ctx, failure, runErr)
+
+	writeCtx, cancel := operationContext()
+	err := s.store.FinishTurn(writeCtx, base.TurnID, status, message)
+	cancel()
+
+	delete(s.runs, base.SessionID)
+	s.runsMu.Unlock()
+
+	if err != nil {
+		// A storage failure cannot be advertised as a durable terminal state.
+		// Recovery marks stale running turns interrupted at the next startup.
+		base.Kind = EventError
+		base.Error = persistenceLost
+		s.emit(base)
+		return
+	}
+
+	s.emit(statusEvent(base, status, message))
+}
