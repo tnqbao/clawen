@@ -52,7 +52,11 @@ type codexParser struct {
 type codexEvent struct {
 	Type     string `json:"type"`
 	ThreadID string `json:"thread_id"`
-	Item     struct {
+	Error    struct {
+		Message string `json:"message"`
+	} `json:"error"`
+	Message string `json:"message"`
+	Item    struct {
 		ID       string `json:"id"`
 		Type     string `json:"type"`
 		Text     string `json:"text"`
@@ -76,6 +80,14 @@ func (p *codexParser) parse(line []byte, s *streamState) error {
 		s.complete = true
 	case "turn.failed":
 		s.rejected = true
+		if failure := classifyFailure(event.Error.Message); failure != nil {
+			s.diagnostic = failure
+		}
+	case "error":
+		// Codex may emit transient errors while retrying. Classify only if the run fails.
+		if failure := classifyFailure(event.Message); failure != nil {
+			s.diagnostic = failure
+		}
 	}
 
 	return nil

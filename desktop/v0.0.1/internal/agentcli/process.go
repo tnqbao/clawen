@@ -2,7 +2,6 @@ package agentcli
 
 import (
 	"context"
-	"io"
 	"os/exec"
 	"strings"
 	"time"
@@ -21,7 +20,8 @@ func runProcess(ctx context.Context, executable string, args []string, req Reque
 	cmd := exec.CommandContext(runCtx, executable, args...)
 	cmd.Dir = req.WorkingDirectory
 	cmd.Stdin = strings.NewReader(req.Prompt)
-	cmd.Stderr = io.Discard
+	diagnostics := &diagnosticBuffer{}
+	cmd.Stderr = diagnostics
 	cmd.WaitDelay = processWaitDelay
 	configureProcess(cmd)
 
@@ -37,7 +37,7 @@ func runProcess(ctx context.Context, executable string, args []string, req Reque
 			return ctx.Err()
 		}
 
-		return ErrRunFailed
+		return ErrCLIStart
 	}
 
 	stopClose := context.AfterFunc(runCtx, func() { stdout.Close() })
@@ -50,8 +50,17 @@ func runProcess(ctx context.Context, executable string, args []string, req Reque
 	}
 
 	waitErr := cmd.Wait()
+	knownFailure := diagnostics.classify()
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+
+	failed := waitErr != nil || readErr != nil || state.rejected
+	if failed && state.diagnostic != nil {
+		return state.diagnostic
+	}
+	if failed && knownFailure != nil {
+		return knownFailure
 	}
 
 	if readErr != nil {

@@ -225,6 +225,7 @@ func (p *claudeParser) toolResults(event claudeEvent, s *streamState) {
 func (p *claudeParser) result(event claudeEvent, s *streamState) error {
 	if event.IsError || event.Subtype != "success" {
 		s.rejected = true
+		s.diagnostic = classifyFailure(event.Result)
 		return nil
 	}
 
