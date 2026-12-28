@@ -1,0 +1,175 @@
+// Package agentcli adapts installed agent CLIs to a common local event stream.
+package agentcli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+)
+
+type ProviderID string
+
+const (
+	Codex  ProviderID = "codex"
+	Claude ProviderID = "claude"
+)
+
+type Provider struct {
+	ID         ProviderID `json:"id"`
+	Name       string     `json:"name"`
+	Executable string     `json:"executable"`
+	Installed  bool       `json:"installed"`
+}
+
+type Request struct {
+	Provider         ProviderID `json:"provider"`
+	Prompt           string     `json:"prompt"`
+	WorkingDirectory string     `json:"workingDirectory"`
+	SessionID        string     `json:"sessionId"`
+}
+
+type EventKind string
+
+const (
+	SessionStarted EventKind = "session_started"
+	TextDelta      EventKind = "text_delta"
+	Completed      EventKind = "completed"
+	Failed         EventKind = "failed"
+)
+
+type Event struct {
+	Kind      EventKind `json:"kind"`
+	Text      string    `json:"text,omitempty"`
+	SessionID string    `json:"sessionId,omitempty"`
+}
+
+var (
+	ErrInvalidRequest       = errors.New("invalid agent request")
+	ErrProviderNotInstalled = errors.New("agent CLI not installed or not available on PATH")
+	ErrOutputLimit          = errors.New("agent output exceeds the configured limit")
+	ErrInvalidStream        = errors.New("invalid or incomplete agent event stream")
+	ErrRunFailed            = errors.New("agent CLI run failed")
+)
+
+const maxPromptBytes = 1 << 20
+
+var sessionIDPattern = regexp.MustCompile(`^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$`)
+
+type adapter interface {
+	provider() Provider
+	args(Request) []string
+	parser() eventParser
+}
+
+type eventParser interface {
+	parse([]byte, *streamState) error
+}
+
+type Registry struct {
+	adapters []adapter
+	lookPath func(string) (string, error)
+}
+
+// NewRegistry discovers the supported executable names on the process PATH.
+// Installed means the CLI executable is available, not that it is authenticated.
+func NewRegistry() *Registry {
+	return &Registry{
+		adapters: []adapter{codexAdapter{}, claudeAdapter{}},
+		lookPath: lookupProviderExecutable,
+	}
+}
+
+func lookupProviderExecutable(name string) (string, error) {
+	if runtime.GOOS == "windows" {
+		// Require a native executable. Do not invoke .cmd/.bat shims via
+		// cmd.exe because command-shell quoting is not an argv boundary.
+		return exec.LookPath(name + ".exe")
+	}
+
+	return exec.LookPath(name)
+}
+
+func (r *Registry) Providers() []Provider {
+	providers := make([]Provider, 0, len(r.adapters))
+	for _, a := range r.adapters {
+		p := a.provider()
+		_, err := r.lookPath(p.Executable)
+		p.Installed = err == nil
+		providers = append(providers, p)
+	}
+
+	return providers
+}
+
+func (r *Registry) find(id ProviderID) (adapter, error) {
+	for _, a := range r.adapters {
+		if a.provider().ID == id {
+			return a, nil
+		}
+	}
+
+	return nil, fmt.Errorf("%w: unknown provider", ErrInvalidRequest)
+}
+
+func validateRequest(req Request) error {
+	switch {
+	case strings.TrimSpace(req.Prompt) == "":
+		return fmt.Errorf("%w: prompt is empty", ErrInvalidRequest)
+	case len(req.Prompt) > maxPromptBytes:
+		return fmt.Errorf("%w: prompt is too large", ErrInvalidRequest)
+	case !filepath.IsAbs(req.WorkingDirectory):
+		return fmt.Errorf("%w: working directory must be absolute", ErrInvalidRequest)
+	case req.SessionID != "" && !sessionIDPattern.MatchString(req.SessionID):
+		return fmt.Errorf("%w: session ID must be a UUID", ErrInvalidRequest)
+	}
+
+	info, err := os.Stat(req.WorkingDirectory)
+	if err != nil || !info.IsDir() {
+		return fmt.Errorf("%w: working directory is unavailable", ErrInvalidRequest)
+	}
+
+	return nil
+}
+
+// Run executes one turn synchronously. Each event is delivered in order to emit,
+// which must return promptly. The caller owns the session and cancellation context.
+func (r *Registry) Run(ctx context.Context, req Request, emit func(Event)) error {
+	state := &streamState{emit: emit, expectedSessionID: req.SessionID}
+
+	err := r.run(ctx, req, state)
+	if err != nil {
+		state.send(Event{Kind: Failed, Text: err.Error(), SessionID: state.sessionID})
+		return err
+	}
+
+	state.send(Event{Kind: Completed, SessionID: state.sessionID})
+	return nil
+}
+
+func (r *Registry) run(ctx context.Context, req Request, state *streamState) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if err := validateRequest(req); err != nil {
+		return err
+	}
+
+	a, err := r.find(req.Provider)
+	if err != nil {
+		return err
+	}
+
+	path, err := r.lookPath(a.provider().Executable)
+	if err != nil {
+		return ErrProviderNotInstalled
+	}
+
+	return runProcess(ctx, path, a.args(req), req, a.parser(), state)
+}
