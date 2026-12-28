@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { handleComposerKey } from './composer-keyboard.js';
 import {
     errorText, isTerminal, providerAvailable, subscribeToRuns,
@@ -82,6 +83,14 @@ export class RuntimeChat {
         this.desk = new DeskReadiness(command => this.hooks.summon(command), () => this.refreshComposers());
     }
 
+    canChangeLanguage(): boolean {
+        return this.initialized && !this.folderPicking && !this.checkingProviders
+            && !this.queuedPrompts.size && !this.pendingSends.size && !this.creating.size
+            && !this.picking.size && !this.cancelPending.size && !this.loading.size
+            && !this.localTurns.size && !this.historyTimers.size
+            && !this.allSessions().some(session => session.status === 'running');
+    }
+
     setChatVisibility(visible: boolean): void {
         if (visible === this.chatVisible) return;
 
@@ -126,7 +135,7 @@ export class RuntimeChat {
         if (queued) {
             if (!queued.dispatching && this.desk.state(queued.tab.agentId) === 'unconfirmed') {
                 this.removeQueued(queued);
-                this.hooks.toast('Chưa xác nhận agent đã về bàn. Tin nhắn vẫn ở bản nháp.');
+                this.hooks.toast(t('The agent has not confirmed its return to the desk. Your message remains a draft.', 'Chưa xác nhận agent đã về bàn. Tin nhắn vẫn ở bản nháp.'));
             }
             return;
         }
@@ -139,7 +148,7 @@ export class RuntimeChat {
         window.dispatchEvent(new CustomEvent('clawen:runtime-starting'));
         this.eventsConnected = !!subscribeToRuns(event => this.onRunEvent(event));
 
-        if (!this.eventsConnected) this.initializationError = 'Không thể kết nối luồng sự kiện của runtime.';
+        if (!this.eventsConnected) this.initializationError = t('Unable to connect to the runtime event stream.', 'Không thể kết nối luồng sự kiện của runtime.');
 
         this.workspace.setRoster(this.agents.map(agent => agent.id));
         this.bindUI();
@@ -225,7 +234,7 @@ export class RuntimeChat {
                     break;
                 case 'close-tab':
                     if (this.queuedPrompts.has(button.dataset.tab || '')) {
-                        this.hooks.toast('Hủy tin nhắn đang chờ trước khi đóng hội thoại.');
+                        this.hooks.toast(t('Cancel the queued message before closing the chat.', 'Hủy tin nhắn đang chờ trước khi đóng hội thoại.'));
                         break;
                     }
                     this.workspace.closeTab(pane, button.dataset.tab || '');
@@ -254,7 +263,7 @@ export class RuntimeChat {
                 }
                 case 'close-pane':
                     if (pane.tabs.some(item => this.queuedPrompts.has(item.id))) {
-                        this.hooks.toast('Hủy tin nhắn đang chờ trước khi đóng khung.');
+                        this.hooks.toast(t('Cancel the queued message before closing the pane.', 'Hủy tin nhắn đang chờ trước khi đóng khung.'));
                         break;
                     }
                     this.workspace.closePane(pane);
@@ -614,17 +623,17 @@ export class RuntimeChat {
         const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working
             && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
 
-        let status = 'Sẵn sàng';
-        if (!this.initialized) status = 'Đang kết nối runtime…';
-        else if (!this.eventsConnected) status = 'Không thể nhận sự kiện runtime';
-        else if (pending || picking) status = 'Đang chuẩn bị…';
-        else if (!this.agent(tab).id) status = 'Tạo hoặc chọn AI agent';
-        else if (!available) status = 'CLI chưa khả dụng';
+        let status = t('Ready', 'Sẵn sàng');
+        if (!this.initialized) status = t('Connecting to runtime…', 'Đang kết nối runtime…');
+        else if (!this.eventsConnected) status = t('Unable to receive runtime events', 'Không thể nhận sự kiện runtime');
+        else if (pending || picking) status = t('Getting ready…', 'Đang chuẩn bị…');
+        else if (!this.agent(tab).id) status = t('Create or select an AI agent', 'Tạo hoặc chọn AI agent');
+        else if (!available) status = t('CLI unavailable', 'CLI chưa khả dụng');
         else if (working) status = statusLabel(session!.status);
-        else if (desk === 'returning') status = this.agent(tab).name + ' đang về bàn…';
-        else if (desk === 'unconfirmed') status = 'Chưa xác nhận agent đã về bàn · gọi lại';
-        else if (desk === 'away') status = 'Agent đang nghỉ · nhập tin để gọi về';
-        else if (desk === 'inactive') status = 'Chọn hội thoại để gọi agent';
+        else if (desk === 'returning') status = this.agent(tab).name + t(' is returning to the desk…', ' đang về bàn…');
+        else if (desk === 'unconfirmed') status = t('Agent return not confirmed · call again', 'Chưa xác nhận agent đã về bàn · gọi lại');
+        else if (desk === 'away') status = t('Agent is away · type to call back', 'Agent đang nghỉ · nhập tin để gọi về');
+        else if (desk === 'inactive') status = t('Select a chat to call the agent', 'Chọn hội thoại để gọi agent');
         else if (session) status = statusLabel(session.status);
 
         updateComposer(view, {
@@ -707,13 +716,13 @@ export class RuntimeChat {
 
         this.hooks.syncOffice(roster);
         this.syncDesk();
-        document.querySelector<HTMLElement>('.office-caption')!.textContent = roster.length + ' agent';
+        document.querySelector<HTMLElement>('.office-caption')!.textContent = roster.length + t(roster.length === 1 ? ' agent' : ' agents', ' agent');
         const active = roster.filter(agent => agent.status === 'running');
         const present = roster.filter(agent => agent.status === 'running' || agent.openChats > 0);
-        element('officeStatus').textContent = active.length ? active.length + ' đang làm việc' : present.length + ' đang có mặt';
+        element('officeStatus').textContent = active.length ? active.length + t(' working', ' đang làm việc') : present.length + t(' present', ' đang có mặt');
         element('activityText').textContent = active.length
             ? active.map(agent => agent.name + ' · ' + agent.activityLabel).join(', ')
-            : 'Không có tác vụ đang chạy';
+            : t('No tasks running', 'Không có tác vụ đang chạy');
     }
 
     private openRegisteredWorkspace(workspace: StoredWorkspace): void {
@@ -846,7 +855,7 @@ export class RuntimeChat {
     private async submitPrompt(queued: QueuedPrompt): Promise<void> {
         const { pane, tab, prompt, retry } = queued;
         if (!this.agent(tab).id || !providerAvailable(this.provider(tab))) {
-            this.hooks.toast('Agent hoặc CLI chưa khả dụng. Tin nhắn vẫn ở bản nháp.');
+            this.hooks.toast(t('Agent or CLI unavailable. Your message remains a draft.', 'Agent hoặc CLI chưa khả dụng. Tin nhắn vẫn ở bản nháp.'));
             return;
         }
 

@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { AGENT_IDS, type AgentID, type AgentIdentity, type AvatarID, type RuntimeBinding, type RunStatus } from './runtime-client.js';
 
 import type { WorkScreen } from './tool-display.js';
@@ -19,7 +20,7 @@ export interface OfficeWork {
 }
 
 export const EMPTY_AGENT: AgentIdentity = {
-    id: '', name: 'Chọn AI agent', role: '',
+    id: '', name: t('Choose AI agent', 'Chọn AI agent'), role: '',
 };
 
 export function toIdentity(agent: StoredAgent): AgentIdentity {
@@ -48,7 +49,7 @@ export function officeRoster(
         openChats: openCounts.get(agent.id) || 0,
         status: running.has(agent.id) ? 'running' : 'idle',
         ...(running.has(agent.id) ? activity.get(agent.id) || {
-            screenKey: 'work-main', activityLabel: 'Đang xử lý yêu cầu',
+            screenKey: 'work-main', activityLabel: t('Processing request', 'Đang xử lý yêu cầu'),
         } : {}),
     }));
 }

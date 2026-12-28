@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { providerMark } from './provider-mark.js';
 import { providerAvailable, type AgentIdentity, type ChatSession, type Provider } from './runtime-client.js';
 import { EMPTY_AGENT } from './runtime-roster.js';
@@ -61,43 +62,43 @@ function find<T extends HTMLElement>(root: HTMLElement, role: string): T {
 export function createPaneView(pane: ChatPane): PaneView {
     const root = create('section', 'chat-pane');
     root.dataset.pane = pane.id;
-    root.setAttribute('aria-label', 'Khung hội thoại');
+    root.setAttribute('aria-label', t('Chat pane', 'Khung hội thoại'));
     root.innerHTML = `
         <div class="pane-tabbar">
-            <div data-part="tabs" class="pane-tabs" role="tablist" aria-label="Phiên đang mở"></div>
+            <div data-part="tabs" class="pane-tabs" role="tablist" aria-label="${t('Open sessions', 'Phiên đang mở')}"></div>
             <div class="pane-actions">
-                <button type="button" data-action="next-pane" data-part="switch-pane" class="pane-icon pane-switch" title="Chuyển khung hội thoại" aria-label="Chuyển khung hội thoại">Khung</button>
-                <button type="button" data-action="new-tab" class="pane-icon" title="Hội thoại mới" aria-label="Hội thoại mới"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
-                <button type="button" data-action="split-horizontal" class="pane-icon" title="Tách cạnh nhau" aria-label="Tách cạnh nhau"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M10 4v12"/></svg></button>
-                <button type="button" data-action="split-vertical" class="pane-icon" title="Tách trên dưới" aria-label="Tách trên dưới"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M3 10h14"/></svg></button>
-                <button type="button" data-action="add-pane" data-part="add-pane" class="pane-icon" title="Thêm khung thứ ba" aria-label="Thêm khung thứ ba"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 4v12m1-6h7M13.5 5.5v3m-1.5-1.5h3"/></svg></button>
-                <button type="button" data-action="close-pane" data-part="close-pane" class="pane-icon" title="Đóng khung" aria-label="Đóng khung"><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+                <button type="button" data-action="next-pane" data-part="switch-pane" class="pane-icon pane-switch" title="${t('Switch chat pane', 'Chuyển khung hội thoại')}" aria-label="${t('Switch chat pane', 'Chuyển khung hội thoại')}">${t('Pane', 'Khung')}</button>
+                <button type="button" data-action="new-tab" class="pane-icon" title="${t('New chat', 'Hội thoại mới')}" aria-label="${t('New chat', 'Hội thoại mới')}"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+                <button type="button" data-action="split-horizontal" class="pane-icon" title="${t('Split side by side', 'Tách cạnh nhau')}" aria-label="${t('Split side by side', 'Tách cạnh nhau')}"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M10 4v12"/></svg></button>
+                <button type="button" data-action="split-vertical" class="pane-icon" title="${t('Split top and bottom', 'Tách trên dưới')}" aria-label="${t('Split top and bottom', 'Tách trên dưới')}"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M3 10h14"/></svg></button>
+                <button type="button" data-action="add-pane" data-part="add-pane" class="pane-icon" title="${t('Add third pane', 'Thêm khung thứ ba')}" aria-label="${t('Add third pane', 'Thêm khung thứ ba')}"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 4v12m1-6h7M13.5 5.5v3m-1.5-1.5h3"/></svg></button>
+                <button type="button" data-action="close-pane" data-part="close-pane" class="pane-icon" title="${t('Close pane', 'Đóng khung')}" aria-label="${t('Close pane', 'Đóng khung')}"><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
             </div>
         </div>
         <header class="pane-heading">
             <div data-part="heading" class="pane-title"></div>
             <div data-part="context" class="pane-context"></div>
         </header>
-        <article data-part="transcript" class="pane-transcript" aria-label="Lịch sử hội thoại"></article>
+        <article data-part="transcript" class="pane-transcript" aria-label="${t('Conversation history', 'Lịch sử hội thoại')}"></article>
         <footer class="pane-bottom">
             <div data-part="status" class="pane-status" role="status"></div>
             <div class="pane-composer">
                 <div data-part="availability" class="pane-availability" hidden>
                     <div class="availability-copy"><strong data-part="availability-title"></strong><span data-part="availability-hint"></span></div>
-                    <button type="button" data-action="provider-settings" class="pane-secondary">Cài đặt CLI</button>
-                    <button type="button" data-action="refresh-provider" data-part="refresh" class="pane-secondary">Kiểm tra lại</button>
+                    <button type="button" data-action="provider-settings" class="pane-secondary">${t('CLI settings', 'Cài đặt CLI')}</button>
+                    <button type="button" data-action="refresh-provider" data-part="refresh" class="pane-secondary">${t('Check again', 'Kiểm tra lại')}</button>
                 </div>
-                <textarea data-part="draft" class="pane-draft" aria-label="Nhập yêu cầu" placeholder="Nhập yêu cầu cho agent…"></textarea>
+                <textarea data-part="draft" class="pane-draft" aria-label="${t('Enter request', 'Nhập yêu cầu')}" placeholder="${t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…')}"></textarea>
                 <div class="pane-composer-controls">
                     <div data-part="setup" class="pane-setup">
-                        <details class="pane-menu"><summary data-part="agent-choice" aria-label="Chọn agent"></summary><div data-part="agent-options" class="pane-options"></div></details>
-                        <details class="pane-menu"><summary data-part="provider-choice" aria-label="Chọn CLI"></summary><div data-part="provider-options" class="pane-options"></div></details>
-                        <button type="button" data-action="pick-workspace" data-part="workspace-button" class="pane-workspace-button"><svg viewBox="0 0 20 20"><path d="M2.5 5h6l2 2h7v9h-15z"/></svg><span data-part="workspace-label">Chọn thư mục</span></button>
+                        <details class="pane-menu"><summary data-part="agent-choice" aria-label="${t('Select agent', 'Chọn agent')}"></summary><div data-part="agent-options" class="pane-options"></div></details>
+                        <details class="pane-menu"><summary data-part="provider-choice" aria-label="${t('Select CLI', 'Chọn CLI')}"></summary><div data-part="provider-options" class="pane-options"></div></details>
+                        <button type="button" data-action="pick-workspace" data-part="workspace-button" class="pane-workspace-button"><svg viewBox="0 0 20 20"><path d="M2.5 5h6l2 2h7v9h-15z"/></svg><span data-part="workspace-label">${t('Select folder', 'Chọn thư mục')}</span></button>
                     </div>
                     <div class="pane-send-actions">
-                        <span class="pane-keyboard-hint" title="Enter gửi, Shift/Ctrl+Enter xuống dòng">Enter ↵</span>
-                        <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" hidden>Dừng</button>
-                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="Gửi yêu cầu" title="Gửi yêu cầu (Enter)"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button>
+                        <span class="pane-keyboard-hint" title="${t('Enter to send, Shift/Ctrl+Enter for a new line', 'Enter gửi, Shift/Ctrl+Enter xuống dòng')}">Enter ↵</span>
+                        <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" hidden>${t('Stop', 'Dừng')}</button>
+                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="${t('Send request', 'Gửi yêu cầu')}" title="${t('Send request (Enter)', 'Gửi yêu cầu (Enter)')}"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button>
                     </div>
                 </div>
             </div>
@@ -141,7 +142,7 @@ export function renderTabs(
     view.closePane.hidden = paneCount === 1;
     view.addPane.hidden = paneCount < 2 || paneCount >= MAX_PANES;
     view.switchPane.hidden = paneCount === 1;
-    view.switchPane.textContent = paneCount + ' khung';
+    view.switchPane.textContent = paneCount + t(paneCount === 1 ? ' pane' : ' panes', ' khung');
 
     const nodes = pane.tabs.map(tab => {
         const session = tab.sessionID ? sessions.get(tab.sessionID) : undefined;
@@ -154,13 +155,13 @@ export function renderTabs(
         button.dataset.tab = tab.id;
         button.setAttribute('role', 'tab');
         button.setAttribute('aria-selected', String(active));
-        button.title = session?.title || 'Hội thoại mới';
-        button.append(avatar(agent), create('span', '', session?.title || (agent.id ? agent.name : 'Hội thoại mới')));
+        button.title = session?.title || t('New chat', 'Hội thoại mới');
+        button.append(avatar(agent), create('span', '', session?.title || (agent.id ? agent.name : t('New chat', 'Hội thoại mới'))));
         if (session) button.append(statusDot(session.status));
 
         const close = actionButton('close-tab', '×', 'pane-tab-close');
         close.dataset.tab = tab.id;
-        close.setAttribute('aria-label', 'Đóng tab ' + button.title);
+        close.setAttribute('aria-label', t('Close tab ', 'Đóng tab ') + button.title);
         group.append(button, close);
         return group;
     });
@@ -181,20 +182,20 @@ function option(action: string, value: string, title: string, detail: string, se
 export function renderPaneContext(view: PaneView, model: PaneContext): void {
     const { tab, session, agent, agents, providers } = model;
     const provider = providers.find(item => item.id === tab.provider);
-    view.heading.textContent = session?.title || 'Hội thoại mới';
+    view.heading.textContent = session?.title || t('New chat', 'Hội thoại mới');
     const personal = !tab.workingDir || !!(session && 'personal' in session && session.personal);
-    view.context.textContent = personal ? 'Cá nhân' : projectName(tab.workingDir);
-    view.context.title = personal ? 'Cá nhân' : tab.workingDir;
-    view.draft.placeholder = agent.id ? 'Nhắn ' + agent.name + '…' : 'Tạo AI agent để bắt đầu…';
+    view.context.textContent = personal ? t('Personal', 'Cá nhân') : projectName(tab.workingDir);
+    view.context.title = personal ? t('Personal', 'Cá nhân') : tab.workingDir;
+    view.draft.placeholder = agent.id ? t('Message ', 'Nhắn ') + agent.name + '…' : t('Create an AI agent to get started…', 'Tạo AI agent để bắt đầu…');
     view.setup.hidden = !!session;
 
     const providerLabel = create('span', 'pane-footer-provider');
     if (provider) providerLabel.append(providerMark(provider.id));
-    providerLabel.append(create('span', '', provider?.name || tab.provider || 'Chưa chọn CLI'));
-    const folder = create('span', 'pane-footer-path', personal ? 'Cá nhân' : projectName(tab.workingDir));
+    providerLabel.append(create('span', '', provider?.name || tab.provider || t('No CLI selected', 'Chưa chọn CLI')));
+    const folder = create('span', 'pane-footer-path', personal ? t('Personal', 'Cá nhân') : projectName(tab.workingDir));
     if (!personal) folder.title = tab.workingDir;
-    const permission = create('span', 'pane-permission', 'Chỉ đọc');
-    permission.title = 'CLI chạy ở chế độ quyền hạn chế';
+    const permission = create('span', 'pane-permission', t('Read-only', 'Chỉ đọc'));
+    permission.title = t('CLI runs with restricted permissions', 'CLI chạy ở chế độ quyền hạn chế');
     view.footer.replaceChildren(...(session ? [providerLabel, folder, permission] : [permission]));
 
     if (session) return;
@@ -208,49 +209,49 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
 
     view.providerChoice.replaceChildren();
     if (provider) view.providerChoice.append(providerMark(provider.id));
-    view.providerChoice.append(create('span', '', provider?.name || 'Chọn CLI'));
+    view.providerChoice.append(create('span', '', provider?.name || t('Select CLI', 'Chọn CLI')));
     const items = providers.map(item => {
-        const detail = item.enabled === false ? 'Đã tắt trong Cài đặt' : item.installed ? 'Đã phát hiện CLI' : 'Chưa phát hiện CLI';
+        const detail = item.enabled === false ? t('Disabled in Settings', 'Đã tắt trong Cài đặt') : item.installed ? t('CLI detected', 'Đã phát hiện CLI') : t('CLI not detected', 'Chưa phát hiện CLI');
         const button = option('pick-provider', item.id, item.name, detail, item.id === tab.provider);
         button.prepend(providerMark(item.id));
         button.disabled = !providerAvailable(item);
         return button;
     });
-    view.providerOptions.replaceChildren(...(items.length ? items : [create('p', 'pane-options-empty', 'Chưa có CLI khả dụng.')]));
+    view.providerOptions.replaceChildren(...(items.length ? items : [create('p', 'pane-options-empty', t('No CLI available.', 'Chưa có CLI khả dụng.'))]));
 
-    view.workspaceLabel.textContent = tab.workingDir ? projectName(tab.workingDir) : 'Cá nhân';
-    view.workspaceButton.title = tab.workingDir || 'Chọn dự án hoặc thư mục (tùy chọn)';
+    view.workspaceLabel.textContent = tab.workingDir ? projectName(tab.workingDir) : t('Personal', 'Cá nhân');
+    view.workspaceButton.title = tab.workingDir || t('Choose a project or folder (optional)', 'Chọn dự án hoặc thư mục (tùy chọn)');
 }
 
 export function updateComposer(view: PaneView, state: ComposerState): void {
     view.draft.disabled = state.pending || state.picking;
     view.send.disabled = !state.enabled;
     view.cancel.hidden = !state.working && !state.queued;
-    view.cancel.textContent = state.queued ? 'Hủy gửi' : 'Dừng';
+    view.cancel.textContent = state.queued ? t('Cancel send', 'Hủy gửi') : t('Stop', 'Dừng');
     view.cancel.disabled = state.cancelling;
     view.root.querySelectorAll<HTMLButtonElement>('[data-action=retry-turn]').forEach(button => {
         button.disabled = state.pending || state.working || !providerAvailable(state.provider);
     });
     view.workspaceButton.disabled = state.pending || state.picking;
     view.refresh.disabled = state.refreshing;
-    view.refresh.textContent = state.refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại';
+    view.refresh.textContent = state.refreshing ? t('Checking…', 'Đang kiểm tra…') : t('Check again', 'Kiểm tra lại');
     const transcriptOwnsStatus = !!state.session && !state.pending && !state.picking
         && state.session.status !== 'idle' && !!view.transcript.querySelector('.runtime-message-status');
-    view.status.hidden = state.queued || (!state.canCallAgent && (state.status === 'Sẵn sàng' || transcriptOwnsStatus));
+    view.status.hidden = state.queued || (!state.canCallAgent && (state.status === t('Ready', 'Sẵn sàng') || transcriptOwnsStatus));
     view.status.replaceChildren(
         statusDot(state.working ? 'running' : state.session?.status || 'idle'),
         create('span', '', state.status),
     );
-    if (state.canCallAgent) view.status.append(actionButton('call-agent', 'Gọi về bàn', 'pane-call-agent'));
+    if (state.canCallAgent) view.status.append(actionButton('call-agent', t('Call to desk', 'Gọi về bàn'), 'pane-call-agent'));
 
     const unavailable = !providerAvailable(state.provider);
     const signedOut = state.provider?.authStatus === 'unauthenticated';
     view.availability.hidden = !unavailable && !signedOut;
-    view.availabilityTitle.textContent = signedOut ? 'CLI báo chưa đăng nhập' : state.session
-        ? 'CLI của phiên này chưa khả dụng'
-        : state.installedAny ? 'Chọn CLI khả dụng' : 'Chưa cài CLI';
-    view.availabilityHint.textContent = signedOut ? 'Đăng nhập trực tiếp bằng CLI trên máy này.' : state.session
-        ? 'Kiểm tra cấu hình CLI hoặc tạo hội thoại mới.'
-        : 'Cài hoặc bật CLI trong Cài đặt, sau đó kiểm tra lại.';
+    view.availabilityTitle.textContent = signedOut ? t('CLI reports not signed in', 'CLI báo chưa đăng nhập') : state.session
+        ? t('CLI for this session is unavailable', 'CLI của phiên này chưa khả dụng')
+        : state.installedAny ? t('Choose an available CLI', 'Chọn CLI khả dụng') : t('CLI not installed', 'Chưa cài CLI');
+    view.availabilityHint.textContent = signedOut ? t('Sign in using the CLI on this device.', 'Đăng nhập trực tiếp bằng CLI trên máy này.') : state.session
+        ? t('Check CLI configuration or start a new chat.', 'Kiểm tra cấu hình CLI hoặc tạo hội thoại mới.')
+        : t('Install or enable a CLI in Settings, then check again.', 'Cài hoặc bật CLI trong Cài đặt, sau đó kiểm tra lại.');
     view.root.classList.toggle('pane-running', state.working);
 }

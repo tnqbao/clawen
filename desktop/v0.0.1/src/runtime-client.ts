@@ -1,3 +1,4 @@
+import { t, locale } from './i18n.js';
 import { MASCOTS, type Mascot, type RosterBinding } from './roster-client.js';
 
 export const AGENT_IDS = MASCOTS;
@@ -161,6 +162,32 @@ export function isTerminal(status: RunStatus | undefined): boolean {
 }
 
 const errorLabels: Record<string, string> = {
+    'agent runtime is closed': 'Runtime agent đã đóng.',
+    'unknown agent': 'Không tìm thấy agent.',
+    'conversation not found': 'Không tìm thấy hội thoại.',
+    'unknown agent provider': 'Không tìm thấy provider của agent.',
+    'agent CLI is not installed or is unavailable': 'CLI chưa được cài đặt hoặc không khả dụng.',
+    'agent provider is disabled; enable it in Settings': 'Provider đã bị tắt; hãy bật lại trong Cài đặt.',
+    'select an existing workspace directory': 'Chọn một thư mục workspace hiện có.',
+    'could not access personal chat workspace': 'Không truy cập được workspace hội thoại cá nhân.',
+    'enter a non-empty prompt of at most 64 KiB': 'Nhập yêu cầu không rỗng, tối đa 64 KiB.',
+    'this conversation already has a running turn': 'Hội thoại này đang xử lý một yêu cầu.',
+    'six conversations are already running; stop or wait for one': 'Sáu hội thoại đang chạy; hãy dừng hoặc chờ một hội thoại.',
+    'could not access conversation history': 'Không truy cập được lịch sử hội thoại.',
+    'conversation title must be at most 256 bytes': 'Tiêu đề hội thoại tối đa 256 byte.',
+    'this folder is already registered': 'Thư mục này đã được đăng ký.',
+    'agent provider is disabled': 'Provider đã bị tắt.',
+    'could not read or save local provider settings': 'Không đọc hoặc lưu được cấu hình provider trên máy.',
+    'choose the supported provider executable': 'Chọn executable của provider được hỗ trợ.',
+    'agent CLI not installed or not available on PATH': 'CLI chưa được cài đặt hoặc không có trong PATH.',
+    'invalid agent request': 'Yêu cầu agent không hợp lệ.',
+    'agent output exceeds the configured limit': 'Phản hồi agent vượt giới hạn cấu hình.',
+    'invalid or incomplete agent event stream': 'Luồng sự kiện agent không hợp lệ hoặc không đầy đủ.',
+    'agent CLI run failed': 'CLI không hoàn thành yêu cầu.',
+    'The CLI returned an incomplete or unsupported response. Check its version.': 'CLI trả về phản hồi không đầy đủ hoặc không hỗ trợ. Kiểm tra phiên bản.',
+    'Agent response exceeded the local size limit.': 'Phản hồi vượt giới hạn kích thước trên máy.',
+    'Agent reached the maximum run duration.': 'Agent đã vượt thời gian chạy tối đa.',
+    'Could not save the agent response to local history.': 'Không lưu được phản hồi vào lịch sử trên máy.',
     'Agent CLI failed. Check its installation, authentication and configuration.': 'CLI không hoàn thành lượt chat. Kiểm tra provider hoặc thử lại.',
     'Could not start the agent CLI. Check the configured executable and working directory.': 'Không khởi động được CLI. Kiểm tra executable và thư mục.',
     'The agent CLI reports an authentication error. Check sign-in in Provider settings.': 'CLI báo lỗi xác thực. Kiểm tra đăng nhập trong Cài đặt provider.',
@@ -172,7 +199,7 @@ const errorLabels: Record<string, string> = {
 
 export function errorText(error: unknown): string {
     const message = error instanceof Error ? error.message
-        : typeof error === 'string' ? error : 'Không thể thực hiện yêu cầu.';
+        : typeof error === 'string' ? error : t('Unable to complete the request.', 'Không thể thực hiện yêu cầu.');
 
-    return errorLabels[message] || message;
+    return locale() === 'vi' ? errorLabels[message] || message : message;
 }
