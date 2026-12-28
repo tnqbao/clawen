@@ -213,16 +213,20 @@ export class RuntimeChat {
             if (targetButton.dataset.agentToggle) {
                 const expanded = targetButton.getAttribute('aria-expanded') === 'true';
                 targetButton.setAttribute('aria-expanded', String(!expanded));
-                targetButton.closest('.agent-group')!.querySelector<HTMLElement>('.agent-session-list')!.hidden = expanded;
+                const group = targetButton.closest<HTMLElement>('.agent-group')!;
+                group.dataset.userCollapsed = String(expanded);
+                group.querySelector<HTMLElement>('.agent-session-list')!.hidden = expanded;
                 return;
             }
             if (targetButton.dataset.newAgentChat) {
+                const group = targetButton.closest<HTMLElement>('.agent-group');
+                if (group) group.dataset.userCollapsed = 'false';
                 this.openNewSession(targetButton.dataset.newAgentChat);
                 return;
             }
             if (targetButton.dataset.agent) {
-                const group = targetButton.closest('.agent-group');
-                group?.querySelector('[data-agent-toggle]')?.setAttribute('aria-expanded', 'true');
+                const group = targetButton.closest<HTMLElement>('.agent-group');
+                if (group) group.dataset.userCollapsed = 'false';
                 this.selectAgent(targetButton.dataset.agent);
                 return;
             }

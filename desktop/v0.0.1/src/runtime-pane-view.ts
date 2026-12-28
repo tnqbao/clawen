@@ -177,7 +177,7 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
     view.heading.textContent = session?.title || 'Hội thoại mới';
     const personal = !tab.workingDir || !!(session && 'personal' in session && session.personal);
     view.context.textContent = personal ? 'Cá nhân' : projectName(tab.workingDir);
-    view.context.title = tab.workingDir;
+    view.context.title = personal ? 'Cá nhân' : tab.workingDir;
     view.draft.placeholder = agent.id ? 'Nhắn ' + agent.name + '…' : 'Tạo AI agent để bắt đầu…';
     view.setup.hidden = !!session;
 
@@ -226,7 +226,7 @@ export function updateComposer(view: PaneView, state: ComposerState): void {
     view.workspaceButton.disabled = state.pending || state.picking;
     view.refresh.disabled = state.refreshing;
     view.refresh.textContent = state.refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại';
-    view.status.hidden = state.status === 'Sẵn sàng' || state.status === 'Chọn thư mục làm việc';
+    view.status.hidden = state.status === 'Sẵn sàng';
     view.status.replaceChildren(
         statusDot(state.working ? 'running' : state.session?.status || 'idle'),
         create('span', '', state.status),

@@ -122,7 +122,7 @@ export function renderSidebar(
 ): void {
     const list = element('conversationList');
     const previous = new Map([...list.querySelectorAll<HTMLElement>('[data-agent-group]')].map(group => [
-        group.dataset.agentGroup, group.querySelector<HTMLButtonElement>('[data-agent-toggle]')?.getAttribute('aria-expanded') === 'true',
+        group.dataset.agentGroup, group.dataset.userCollapsed,
     ]));
     const providerNames = new Map(providers.map(provider => [provider.id, provider.name]));
     const byAgent = new Map<string, ChatSession[]>();
@@ -156,7 +156,10 @@ export function renderSidebar(
         const group = create('section', 'agent-group');
         group.dataset.agentGroup = agent.id;
         const active = agent.id === selectedAgent;
-        const expanded = !!query || (previous.get(agent.id) ?? (active || pending.length > 0 || chats.some(chat => openSessions.has(chat.id))));
+        const preference = previous.get(agent.id);
+        if (preference !== undefined) group.dataset.userCollapsed = preference;
+        const expanded = !!query || preference === 'false' || (preference !== 'true'
+            && (active || pending.length > 0 || chats.some(chat => openSessions.has(chat.id))));
         const current = allChats.find(session => session.status === 'running');
         const header = create('div', 'agent-group-header' + (active ? ' agent-current' : ''));
         const toggle = create('button', 'agent-fold', '›');
