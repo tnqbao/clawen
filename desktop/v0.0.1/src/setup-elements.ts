@@ -15,9 +15,3 @@ export function setupButton(text: string, className = 'setup-secondary'): HTMLBu
     button.type = 'button';
     return button;
 }
-
-export function setupError(error: unknown): string {
-    if (error instanceof Error) return error.message;
-
-    return typeof error === 'string' ? error : 'Không thể thực hiện yêu cầu.';
-}

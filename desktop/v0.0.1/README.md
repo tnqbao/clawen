@@ -9,17 +9,19 @@ lives in package metadata rather than a duplicate source tree.
 - Six persistent visual agent identities; separate conversation IDs, native
   provider resume IDs, workspaces, ordered user/assistant messages and drafts.
 - Codex and Claude Code adapters using installed executables and their existing
-  authentication. CLI availability does not imply authentication. No API keys
-  are copied or stored by Clawen.
+  authentication. CLI availability does not imply authentication. Manage enabled
+  providers, automatic PATH discovery and manually picked executable paths via
+  the bottom-left Settings icon. No API keys are copied or stored by Clawen.
 - Explicit directory selection, real streamed assistant output, local SQLite
   history, cancellation and interrupted-run recovery. Office cats visualize
   running conversations rather than simulated workload when the runtime is connected.
 - User-initiated interactive local terminal (Linux PTY, Windows ConPTY). Open
   the terminal panel, choose a directory and click **Mở terminal**. The shell
   runs only what you type; agent chat does not control it.
-- The approved V4 office workstation and six static role avatars, with the
-  existing move/resize/hide workspace layout, HiDPI rendering and 50 office clips
-  retained for the static preview.
+- Chat-first workspace with up to three independent chat panes, grouped
+  conversations and optional office view. Head-only static chat avatars and
+  original animated mascots only during actual startup or skippable first-run
+  onboarding; V4 office, HiDPI rendering and 50 clips remain intact.
 
 The chat runtime uses conservative read-only/plan provider modes. It does not
 grant arbitrary agent writes, bypass approvals, install or authenticate CLI
@@ -55,6 +57,8 @@ the user's data directory (Linux: `$XDG_DATA_HOME/clawen` or
 `~/.local/share/clawen`; Windows: local app data `clawen`). The runtime holds a
 cross-process directory lock to prevent concurrent recovery, marks unfinished
 turns interrupted on startup and cancels live runs before clean shutdown.
+Provider enablement and selected executable paths are kept in local
+`providers.json` within the same private data directory.
 
 The runtime permits at most six concurrent chat turns (one per conversation),
 a 64 KiB prompt, 4 MiB assistant response and one hour per run. Terminal IO is
@@ -71,6 +75,8 @@ go test -tags 'desktop,production,webkit2_41' ./...
 go test -race ./internal/...
 python3 qa/ui_test.py
 python3 qa/runtime_chat_test.py
+python3 qa/workspace_ux_test.py
+python3 qa/provider_settings_test.py
 python3 qa/terminal_ui_test.py
 python3 qa/terminal_dialog_test.py
 python3 qa/office_v4_test.py

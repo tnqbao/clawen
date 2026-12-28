@@ -14,6 +14,18 @@ export interface Provider {
     enabled?: boolean;
 }
 
+export interface ProviderConfiguration {
+    id: string;
+    enabled: boolean;
+    executablePath: string;
+}
+
+export interface ProviderSetting extends ProviderConfiguration {
+    name: string;
+    installed: boolean;
+    source: 'path' | 'custom';
+}
+
 export type RunStatus = 'idle' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
 export interface SessionInput {
@@ -63,6 +75,9 @@ export interface RunEvent {
 
 export interface RuntimeBinding {
     ListProviders(): Promise<Provider[]>;
+    ListProviderSettings?(): Promise<ProviderSetting[]>;
+    ConfigureProvider?(input: ProviderConfiguration): Promise<ProviderSetting>;
+    PickProviderExecutable?(id: string): Promise<string>;
     ListSessions(agentID: string): Promise<ChatSession[]>;
     ListMessages(sessionID: string): Promise<ChatMessage[]>;
     CreateSession(input: SessionInput): Promise<ChatSession>;

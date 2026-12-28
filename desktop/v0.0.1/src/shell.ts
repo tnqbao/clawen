@@ -1,5 +1,7 @@
 import { runtimeBinding, type AgentID } from './runtime-client.js';
 import { RuntimeChat } from './runtime-chat.js';
+import { installProviderSettings } from './provider-settings.js';
+import { installOnboarding } from './onboarding.js';
 
 type Panel='conversations'|'office'|'chat';
 type Skin=AgentID;
@@ -249,15 +251,9 @@ function updateDraft(){
 let toastTimer=0;
 function toast(msg:string){$('toast').textContent=msg;$('toast').hidden=false;window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>$('toast').hidden=true,2800)}
 function openDialog(title:string,html:string){$('dialogTitle').textContent=title;$('dialogBody').innerHTML=html;const d=$<HTMLDialogElement>('settingsDialog');if(!d.open)d.showModal()}
-function providers() {
-    if (liveChat) {
-        void liveChat.showProviders();
-        return;
-    }
-
-    openDialog('Provider AI — preview','<p>V0.0.1 chỉ là giao diện. Chưa lưu key và chưa kết nối bất kỳ provider nào.</p>'+['OpenAI / Codex','Anthropic / Claude','Gemini','OpenCode / ACP','OpenRouter','Local models'].map(n=>'<div class="mock-provider"><b>'+n+'</b><span>Chưa cấu hình</span></div>').join(''));
+function openSettings() {
+    window.dispatchEvent(new CustomEvent('clawen:open-settings'));
 }
-
 $('conversationList').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-agent]');if(b)selectAgent(b.dataset.agent as Skin)});
 $('searchInput').addEventListener('input',renderList);
 document.querySelectorAll<HTMLButtonElement>('.team').forEach(button=>button.addEventListener('click',()=>{
@@ -296,15 +292,8 @@ $('draft').addEventListener('keydown',e=>{
     sendPrompt();
 });
 $('attachButton').addEventListener('click',()=>toast('Tệp đính kèm sẽ có ở phiên bản sau.'));
-$('modelButton').addEventListener('click',providers);$('modelSelect').addEventListener('click',providers);
-function openSettings() {
-    if (liveChat) {
-        window.dispatchEvent(new CustomEvent('clawen:open-settings'));
-        return;
-    }
-
-    providers();
-}
+$('modelButton').addEventListener('click',openSettings);
+$('modelSelect').addEventListener('click',openSettings);
 
 $('settingsButton').addEventListener('click',openSettings);
 $('settingsBottom').addEventListener('click',openSettings);
@@ -368,6 +357,9 @@ window.addEventListener('message',e=>{
  }
  if(e.data.type==='clawen-office-select'&&agents.some(a=>a.id===e.data.id)){if(ignoreOfficeEcho===e.data.id){ignoreOfficeEcho=null;return}selectAgent(e.data.id,true)}
 });
+const providerSettings = installProviderSettings();
+installOnboarding(providerSettings, agents);
+
 applyLayout();
 if (liveChat) void liveChat.start();
 else renderChat();

@@ -48,6 +48,7 @@ MOCK = """
         async ListProviders() { return settings.map(({id,name,installed,enabled}) => ({id,name,installed,enabled})); },
         async ListSessions() {
             if (window.__providerTestMode === 'failure') throw new Error("Fixture startup failure");
+            if (window.__providerTestMode === 'pending') await new Promise(resolve => providerTest.releaseStartup = resolve);
             if (window.__providerTestMode === 'existing') return [{
                 id:'existing-session',agentId:'black',provider:'codex',workingDir:'/tmp/workspace',
                 title:'Existing conversation',providerSessionId:'',status:'idle',
@@ -113,6 +114,7 @@ def mount(page):
     # The layout PR owns shell wiring. Mount the exact same modules in the
     # independent fixture if the integration has not linked them yet.
     page.evaluate("""async agents => {
+        window.__providerSettingsIntegrated = !!document.querySelector('link[href="provider-settings.css"]');
         for (const name of ['provider-settings.css','onboarding.css']) {
             if (document.querySelector('link[href="' + name + '"]')) continue;
 
@@ -128,7 +130,8 @@ def mount(page):
 
 
 def startup(page, ready=True, has_sessions=False):
-    if page.evaluate("window.providerTest?.calls.ready > 0"):
+    if page.evaluate("window.__providerSettingsIntegrated"):
+        page.wait_for_function("providerTest.calls.ready > 0")
         expect(page.locator(".setup-loading")).to_have_count(0)
         return
 
@@ -141,6 +144,11 @@ def startup(page, ready=True, has_sessions=False):
 
 
 def open_settings(page):
+    if page.evaluate("window.__providerSettingsIntegrated"):
+        page.locator("#settingsBottom").click()
+        expect(page.locator("#providerSettingsDialog")).to_be_visible()
+        return
+
     page.evaluate("""window.dispatchEvent(new CustomEvent('clawen:open-settings',
         {detail:{section:'providers'}}))""")
     expect(page.locator("#providerSettingsDialog")).to_be_visible()
@@ -154,6 +162,7 @@ def verify_settings(page):
     expect(claude).to_contain_text("Đã tắt")
     expect(dialog.locator(".provider-card")).to_have_count(2)
 
+    page.evaluate("document.body.classList.remove('dark')")
     page.screenshot(path=str(ROOT / "qa/provider-settings-light.png"))
     page.evaluate("document.body.classList.add('dark')")
     page.screenshot(path=str(ROOT / "qa/provider-settings-dark.png"))
@@ -246,6 +255,7 @@ def verify_no_repeat(page):
     open_settings(page)
     expect(page.locator('.provider-card[data-provider="codex"]')).to_contain_text("Đã tắt")
     expect(page.locator('.provider-card[data-provider="claude"]')).to_contain_text("Sẵn sàng")
+    page.screenshot(path=str(ROOT / "qa/provider-settings-gear-dark.png"))
     page.keyboard.press("Escape")
 
 
@@ -264,6 +274,17 @@ def run():
             verify_settings(page)
             verify_no_repeat(page)
             assert not errors, errors
+            page.close()
+
+            page, errors = page_with_fixture(browser, url, mode="pending")
+            if page.evaluate("window.__providerSettingsIntegrated"):
+                expect(page.locator(".setup-loading")).to_be_visible()
+                page.wait_for_function("providerTest.releaseStartup !== undefined")
+                page.screenshot(path=str(ROOT / "qa/startup-loading.png"))
+                page.evaluate("providerTest.releaseStartup()")
+                startup(page)
+                expect(page.locator("#onboardingDialog")).to_be_visible()
+                assert not errors, errors
             page.close()
 
             page, errors = page_with_fixture(browser, url, reduced_motion="reduce")

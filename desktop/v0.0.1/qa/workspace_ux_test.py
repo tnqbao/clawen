@@ -141,8 +141,12 @@ def run():
             page.locator('[data-part=provider-choice]').click()
             page.locator('[data-action=provider-settings]').click()
             assert page.evaluate("window.__settingsOpen.section") == 'providers'
+            assert page.locator('#providerSettingsDialog').is_visible()
+            page.keyboard.press('Escape')
             page.locator('#settingsBottom').click()
             assert page.evaluate("Object.keys(window.__settingsOpen).length") == 0
+            assert page.locator('#providerSettingsDialog').is_visible()
+            page.keyboard.press('Escape')
             screenshot(page,'pane-empty-unavailable-1440.png',(1440,850))
             screenshot(page,'pane-empty-unavailable-1000.png',(1000,650))
             page.close()

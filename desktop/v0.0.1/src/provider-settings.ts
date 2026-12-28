@@ -1,29 +1,8 @@
-import { setupButton as button, setupElement as node, setupError } from './setup-elements.js';
+import { setupButton as button, setupElement as node } from './setup-elements.js';
+import { runtimeBinding, errorText, type ProviderConfiguration, type ProviderSetting, type RuntimeBinding } from './runtime-client.js';
 
-export interface ProviderSetting {
-    id: string;
-    name: string;
-    enabled: boolean;
-    installed: boolean;
-    executablePath: string;
-    source: 'path' | 'custom';
-}
-
-interface ProviderConfiguration {
-    id: string;
-    enabled: boolean;
-    executablePath: string;
-}
-
-interface ProviderSettingsBinding {
-    ListProviderSettings(): Promise<ProviderSetting[]>;
-    ConfigureProvider(input: ProviderConfiguration): Promise<ProviderSetting>;
-    PickProviderExecutable(id: string): Promise<string>;
-}
-
-interface NativeSettingsWindow extends Window {
-    go?: { main?: { Runtime?: Partial<ProviderSettingsBinding> } };
-}
+type ProviderSettingsBinding = Required<Pick<RuntimeBinding,
+    'ListProviderSettings' | 'ConfigureProvider' | 'PickProviderExecutable'>>;
 
 type SettingsSection = 'providers' | 'about';
 type Operation = 'refresh' | 'pick' | 'save';
@@ -32,7 +11,7 @@ const OPEN_SETTINGS = 'clawen:open-settings';
 const PROVIDERS_CHANGED = 'clawen:providers-changed';
 
 function binding(): ProviderSettingsBinding | undefined {
-    const runtime = (window as NativeSettingsWindow).go?.main?.Runtime;
+    const runtime = runtimeBinding();
     if (!runtime ||
         typeof runtime.ListProviderSettings !== 'function' ||
         typeof runtime.ConfigureProvider !== 'function' ||
@@ -192,7 +171,7 @@ export class ProviderSettings {
         } catch (error) {
             if (revision !== this.revision) return;
 
-            this.setNotice(setupError(error), true);
+            this.setNotice(errorText(error), true);
         } finally {
             if (revision === this.revision) {
                 this.operation = undefined;
@@ -438,7 +417,7 @@ export class ProviderSettings {
         } catch (error) {
             if (revision !== this.revision) return;
 
-            this.setNotice(setupError(error), true);
+            this.setNotice(errorText(error), true);
         } finally {
             if (revision === this.revision) {
                 this.operation = undefined;
@@ -467,7 +446,7 @@ export class ProviderSettings {
         } catch (error) {
             if (revision !== this.revision) return;
 
-            this.setNotice(setupError(error), true);
+            this.setNotice(errorText(error), true);
         } finally {
             if (revision === this.revision) {
                 this.operation = undefined;
