@@ -71,8 +71,7 @@
                 persona: '', provider: 'codex', permissionMode: 'read-only'
             });
             window.dispatchEvent(new CustomEvent('clawen:roster-changed'));
-            await until(() => qs('[data-action=pick-agent][data-value="' + agent.id + '"]'), 'real roster agent');
-            window.dispatchEvent(new CustomEvent('clawen:agent-open', { detail: { id: agent.id } }));
+            await click('[data-agent="' + agent.id + '"]');
             await until(() => qs('[data-part=agent-choice]')?.innerText.includes('Fixture planner'), 'selected real agent');
         }
 
@@ -81,7 +80,12 @@
         assert((await getSessions()).length === 0, 'fresh profile already contains sessions');
         await setDraft('fixture-success');
         await until(() => !qs('[data-action=send]').disabled, 'personal chat send enabled without picker');
+        await until(() => {
+            const draft = qs('[data-draft-tab]');
+            return draft && draft.getBoundingClientRect().width > 0;
+        }, 'unsent draft visible in agent sidebar');
         report('SCREEN sidebar-before-send');
+        await pause(800);
         await click('[data-action=send]');
         const session = await until(async () => (await getSessions()).at(0), 'durable session');
         if (agent) assert(session.agentId === agent.id, 'real roster agent not used');
@@ -91,6 +95,10 @@
         report('first personal chat sent without selecting a folder');
 
         assert(session.provider === 'codex', 'unexpected provider');
+        await until(() => {
+            const row = qs('[data-session="' + session.id + '"]');
+            return row && row.getBoundingClientRect().width > 0 && !qs('[data-draft-tab]');
+        }, 'saved chat promoted in sidebar');
 
         await status(session.id, 'completed');
         await assertMessages(session.id, 'fixture-stream-complete');
