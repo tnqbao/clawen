@@ -12,6 +12,8 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"gauas.local/clawen/internal/toolaction"
 )
 
 type ProviderID string
@@ -48,12 +50,15 @@ const (
 )
 
 type Event struct {
-	Kind         EventKind    `json:"kind"`
-	Text         string       `json:"text,omitempty"`
-	SessionID    string       `json:"sessionId,omitempty"`
-	ToolID       string       `json:"toolId,omitempty"`
-	ToolCategory ToolCategory `json:"toolCategory,omitempty"`
-	ToolStatus   ToolStatus   `json:"toolStatus,omitempty"`
+	Kind         EventKind         `json:"kind"`
+	Text         string            `json:"text,omitempty"`
+	SessionID    string            `json:"sessionId,omitempty"`
+	ToolID       string            `json:"toolId,omitempty"`
+	ToolCategory ToolCategory      `json:"toolCategory,omitempty"`
+	ToolStatus   ToolStatus        `json:"toolStatus,omitempty"`
+	ToolAction   toolaction.Action `json:"toolAction,omitempty"`
+	StartedAt    int64             `json:"startedAt,omitempty"`
+	UpdatedAt    int64             `json:"updatedAt,omitempty"`
 }
 
 var (

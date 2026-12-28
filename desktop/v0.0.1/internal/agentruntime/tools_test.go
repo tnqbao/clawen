@@ -12,6 +12,7 @@ import (
 
 	"gauas.local/clawen/internal/agentcli"
 	"gauas.local/clawen/internal/chatstore"
+	"gauas.local/clawen/internal/toolaction"
 )
 
 func TestToolActivityIsolatedTurnsCancellationAndHistory(t *testing.T) {
@@ -28,12 +29,12 @@ prompt="$(/bin/cat)"
 case "$prompt" in
 hold)
   printf '%s\n' '{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}'
-  printf '%s\n' '{"type":"item.started","item":{"id":"same-private-secret","type":"command_execution","status":"in_progress","command":"private-secret command"}}'
+  printf '%s\n' '{"type":"item.started","item":{"id":"same-private-secret","type":"command_execution","status":"in_progress","command":"ls private-secret"}}'
   /bin/sleep 30
   ;;
 finish)
   printf '%s\n' '{"type":"thread.started","thread_id":"660e8400-e29b-41d4-a716-446655440000"}'
-  printf '%s\n' '{"type":"item.started","item":{"id":"same-private-secret","type":"command_execution","status":"in_progress"}}'
+  printf '%s\n' '{"type":"item.started","item":{"id":"same-private-secret","type":"command_execution","status":"in_progress","command":"git diff private-secret"}}'
   printf '%s\n' '{"type":"item.updated","item":{"id":"same-private-secret","type":"command_execution","status":"in_progress","aggregated_output":"private-secret"}}'
   printf '%s\n' '{"type":"item.completed","item":{"id":"same-private-secret","type":"command_execution","status":"completed","exit_code":0}}'
   printf '%s\n' '{"type":"item.completed","item":{"id":"answer","type":"agent_message","text":"Response"}}'
@@ -114,7 +115,7 @@ esac
 		return e.TurnID == textTurn.ID && e.Kind == EventStatus && e.Status == chatstore.StatusCompleted
 	})
 
-	assertTurnTools := func(session, turn string, terminal agentcli.ToolStatus) {
+	assertTurnTools := func(session, turn string, terminal agentcli.ToolStatus, action toolaction.Action) {
 		t.Helper()
 
 		var tools []Event
@@ -131,14 +132,14 @@ esac
 
 		for _, event := range tools {
 			if event.SessionID != session || event.ToolID != "tool-1" ||
-				event.ToolCategory != agentcli.ToolCommand {
+				event.ToolCategory != agentcli.ToolCommand || event.ToolAction != action || event.StartedAt <= 0 || event.UpdatedAt < event.StartedAt {
 				t.Fatalf("misrouted tool activity: %+v", event)
 			}
 		}
 	}
 
-	assertTurnTools(first.ID, firstTurn.ID, agentcli.ToolCancelled)
-	assertTurnTools(second.ID, secondTurn.ID, agentcli.ToolCompleted)
+	assertTurnTools(first.ID, firstTurn.ID, agentcli.ToolCancelled, toolaction.ListFiles)
+	assertTurnTools(second.ID, secondTurn.ID, agentcli.ToolCompleted, toolaction.GitDiff)
 
 	for _, event := range captured {
 		if event.TurnID == textTurn.ID && event.Kind == EventTool {
@@ -154,20 +155,20 @@ esac
 	// This assertion runs when the redacted storage migration is present.
 	// The isolated adapter branch also compiles before that sibling lands.
 	if _, supported := any(store).(activityStore); supported {
-		assertHistory := func(session, turn string, status agentcli.ToolStatus) {
+		assertHistory := func(session, turn string, status agentcli.ToolStatus, action toolaction.Action) {
 			t.Helper()
 
 			rows, err := service.ListToolActivity(session)
 
 			if err != nil || len(rows) != 1 || rows[0].SessionID != session ||
 				rows[0].TurnID != turn || rows[0].ToolID != "tool-1" ||
-				rows[0].ToolStatus != string(status) {
+				rows[0].ToolStatus != string(status) || rows[0].ToolAction != string(action) || rows[0].StartedAt <= 0 || rows[0].UpdatedAt < rows[0].StartedAt {
 				t.Fatalf("persisted tool history: %+v %v", rows, err)
 			}
 		}
 
-		assertHistory(first.ID, firstTurn.ID, agentcli.ToolCancelled)
-		assertHistory(second.ID, secondTurn.ID, agentcli.ToolCompleted)
+		assertHistory(first.ID, firstTurn.ID, agentcli.ToolCancelled, toolaction.ListFiles)
+		assertHistory(second.ID, secondTurn.ID, agentcli.ToolCompleted, toolaction.GitDiff)
 
 		if err := service.Close(); err != nil {
 			t.Fatal(err)

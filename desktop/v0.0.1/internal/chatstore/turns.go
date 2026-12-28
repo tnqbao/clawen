@@ -249,7 +249,7 @@ func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
 	defer tx.Rollback()
 
 	now := time.Now().UTC().UnixNano()
-	if _, err := tx.ExecContext(ctx, "UPDATE tool_activity SET status = 'failed' WHERE status = 'running'"); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE tool_activity SET status = 'failed', updated_at = CASE WHEN updated_at > 0 THEN MAX(updated_at, ?) ELSE 0 END WHERE status = 'running'", time.Now().UnixNano()); err != nil {
 		return 0, fmt.Errorf("recover tool activity: %w", err)
 	}
 

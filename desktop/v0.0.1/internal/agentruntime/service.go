@@ -13,6 +13,7 @@ import (
 
 	"gauas.local/clawen/internal/agentcli"
 	"gauas.local/clawen/internal/chatstore"
+	"gauas.local/clawen/internal/toolaction"
 )
 
 const (
@@ -88,6 +89,9 @@ type Event struct {
 	ToolID       string                `json:"toolId,omitempty"`
 	ToolCategory agentcli.ToolCategory `json:"toolCategory,omitempty"`
 	ToolStatus   agentcli.ToolStatus   `json:"toolStatus,omitempty"`
+	ToolAction   toolaction.Action     `json:"toolAction,omitempty"`
+	StartedAt    int64                 `json:"startedAt,omitempty"`
+	UpdatedAt    int64                 `json:"updatedAt,omitempty"`
 }
 
 type Service struct {

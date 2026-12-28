@@ -5,6 +5,9 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
+
+	"gauas.local/clawen/internal/toolaction"
 )
 
 type ToolCategory string
@@ -28,12 +31,14 @@ const (
 )
 
 type toolRecord struct {
-	id       string
-	category ToolCategory
-	status   ToolStatus
+	id        string
+	category  ToolCategory
+	status    ToolStatus
+	action    toolaction.Action
+	startedAt int64
 }
 
-func (s *streamState) tool(key string, category ToolCategory, status ToolStatus) {
+func (s *streamState) tool(key string, category ToolCategory, status ToolStatus, action toolaction.Action) {
 	// Provider item identifiers and tool names are never exposed directly.
 	// A turn-scoped opaque ID prevents unexpected private strings from
 	// appearing in the browser and deduplicates lifecycle updates.
@@ -51,8 +56,11 @@ func (s *streamState) tool(key string, category ToolCategory, status ToolStatus)
 			s.tools = make(map[string]*toolRecord)
 		}
 
+		if !toolaction.Valid(action) {
+			action = toolaction.Generic
+		}
 		record = &toolRecord{
-			id: "tool-" + strconv.Itoa(len(s.tools)+1), category: category,
+			id: "tool-" + strconv.Itoa(len(s.tools)+1), category: category, action: action, startedAt: time.Now().UnixMilli(),
 		}
 
 		s.tools[key] = record
@@ -72,6 +80,7 @@ func (s *streamState) updateTool(record *toolRecord, status ToolStatus) {
 	s.send(Event{
 		Kind: ToolActivity, SessionID: s.sessionID,
 		ToolID: record.id, ToolCategory: record.category, ToolStatus: status,
+		ToolAction: record.action, StartedAt: record.startedAt, UpdatedAt: time.Now().UnixMilli(),
 	})
 }
 
@@ -98,9 +107,9 @@ func codexToolCategory(itemType string) ToolCategory {
 		return ToolFile
 	case "mcp_tool_call":
 		return ToolMCP
-	case "web_search":
+	case "web_search", "browser_use", "browser_action":
 		return ToolWeb
-	case "tool_call", "collab_tool_call":
+	case "tool_call", "collab_tool_call", "app_tool_call":
 		return ToolOther
 	default:
 		return ""
@@ -152,4 +161,45 @@ func claudeToolCategory(name string) ToolCategory {
 	}
 
 	return ToolOther
+}
+
+func codexToolAction(itemType, command string) toolaction.Action {
+	switch itemType {
+	case "command_execution":
+		return commandAction(command)
+	case "file_change":
+		return toolaction.EditFile
+	case "web_search":
+		return toolaction.SearchWeb
+	case "mcp_tool_call":
+		return toolaction.MCP
+	case "browser_use", "browser_action":
+		return toolaction.Browser
+	case "app_tool_call":
+		return toolaction.App
+	}
+	return toolaction.Generic
+}
+
+func claudeToolAction(name string) toolaction.Action {
+	switch name {
+	case "Bash":
+		return toolaction.Terminal
+	case "Read":
+		return toolaction.ReadFile
+	case "Write", "Edit", "MultiEdit", "NotebookEdit":
+		return toolaction.EditFile
+	case "Grep":
+		return toolaction.SearchCode
+	case "Glob":
+		return toolaction.ListFiles
+	case "WebSearch":
+		return toolaction.SearchWeb
+	case "WebFetch":
+		return toolaction.Browser
+	}
+	if strings.HasPrefix(name, "mcp__") {
+		return toolaction.MCP
+	}
+	return toolaction.Generic
 }

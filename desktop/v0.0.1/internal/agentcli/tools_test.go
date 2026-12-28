@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"gauas.local/clawen/internal/toolaction"
 )
 
 func toolEvents(t *testing.T, events []Event) []Event {
@@ -15,6 +17,9 @@ func toolEvents(t *testing.T, events []Event) []Event {
 	var tools []Event
 	for _, event := range events {
 		if event.Kind == ToolActivity {
+			if event.StartedAt <= 0 || event.UpdatedAt < event.StartedAt {
+				t.Fatal("invalid tool timestamps")
+			}
 			tools = append(tools, event)
 
 			data, err := json.Marshal(event)
@@ -28,16 +33,23 @@ func toolEvents(t *testing.T, events []Event) []Event {
 		}
 	}
 
+	for index := range tools {
+		tools[index].StartedAt, tools[index].UpdatedAt = 0, 0
+	}
 	return tools
 }
 
-func expectedTool(id string, category ToolCategory, status ToolStatus) Event {
-	return Event{Kind: ToolActivity, SessionID: testSession, ToolID: id, ToolCategory: category, ToolStatus: status}
+func expectedTool(id string, category ToolCategory, status ToolStatus, actions ...toolaction.Action) Event {
+	action := toolaction.Generic
+	if len(actions) > 0 {
+		action = actions[0]
+	}
+	return Event{Kind: ToolActivity, SessionID: testSession, ToolID: id, ToolCategory: category, ToolStatus: status, ToolAction: action}
 }
 
 func TestCodexToolLifecycle(t *testing.T) {
 	fixture := `{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}
-{"type":"item.started","item":{"id":"private-secret-id","type":"command_execution","status":"in_progress","command":"private-secret command"}}
+{"type":"item.started","item":{"id":"private-secret-id","type":"command_execution","status":"in_progress","command":"/bin/bash -lc 'rg private-secret src'"}}
 {"type":"item.updated","item":{"id":"private-secret-id","type":"command_execution","status":"in_progress","aggregated_output":"private-secret output"}}
 {"type":"item.completed","item":{"id":"private-secret-id","type":"command_execution","status":"completed","exit_code":3}}
 {"type":"item.completed","item":{"id":"private-secret-id","type":"command_execution","status":"completed","exit_code":0}}
@@ -59,13 +71,13 @@ func TestCodexToolLifecycle(t *testing.T) {
 	}
 
 	want := []Event{
-		expectedTool("tool-1", ToolCommand, ToolRunning),
-		expectedTool("tool-1", ToolCommand, ToolFailed),
-		expectedTool("tool-2", ToolFile, ToolCompleted),
-		expectedTool("tool-3", ToolMCP, ToolRunning),
-		expectedTool("tool-3", ToolMCP, ToolFailed),
-		expectedTool("tool-4", ToolWeb, ToolRunning),
-		expectedTool("tool-4", ToolWeb, ToolCompleted),
+		expectedTool("tool-1", ToolCommand, ToolRunning, toolaction.SearchCode),
+		expectedTool("tool-1", ToolCommand, ToolFailed, toolaction.SearchCode),
+		expectedTool("tool-2", ToolFile, ToolCompleted, toolaction.EditFile),
+		expectedTool("tool-3", ToolMCP, ToolRunning, toolaction.MCP),
+		expectedTool("tool-3", ToolMCP, ToolFailed, toolaction.MCP),
+		expectedTool("tool-4", ToolWeb, ToolRunning, toolaction.SearchWeb),
+		expectedTool("tool-4", ToolWeb, ToolCompleted, toolaction.SearchWeb),
 	}
 
 	if got := toolEvents(t, events); !reflect.DeepEqual(got, want) {
@@ -100,10 +112,10 @@ func TestClaudeToolLifecycle(t *testing.T) {
 	}
 
 	want := []Event{
-		expectedTool("tool-1", ToolFile, ToolRunning),
-		expectedTool("tool-2", ToolSearch, ToolRunning),
-		expectedTool("tool-1", ToolFile, ToolCompleted),
-		expectedTool("tool-2", ToolSearch, ToolFailed),
+		expectedTool("tool-1", ToolFile, ToolRunning, toolaction.ReadFile),
+		expectedTool("tool-2", ToolSearch, ToolRunning, toolaction.SearchCode),
+		expectedTool("tool-1", ToolFile, ToolCompleted, toolaction.ReadFile),
+		expectedTool("tool-2", ToolSearch, ToolFailed, toolaction.SearchCode),
 	}
 
 	if got := toolEvents(t, events); !reflect.DeepEqual(got, want) {
@@ -124,7 +136,7 @@ func TestUnfinishedToolNeverClaimsCompletion(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var events []Event
 			state := &streamState{sessionID: testSession, emit: func(e Event) { events = append(events, e) }}
-			state.tool("raw", ToolCommand, ToolRunning)
+			state.tool("raw", ToolCommand, ToolRunning, "")
 			state.finishTools(tt.err)
 			state.finishTools(tt.err)
 
@@ -133,7 +145,7 @@ func TestUnfinishedToolNeverClaimsCompletion(t *testing.T) {
 				expectedTool("tool-1", ToolCommand, tt.want),
 			}
 
-			if !reflect.DeepEqual(events, want) {
+			if !reflect.DeepEqual(toolEvents(t, events), want) {
 				t.Fatalf("terminal tool state: %+v, want %+v", events, want)
 			}
 		})

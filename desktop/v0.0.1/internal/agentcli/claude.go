@@ -134,7 +134,7 @@ func (p *claudeParser) partial(event claudeEvent, s *streamState) error {
 		case "text":
 			return p.appendBlock(part.Index, part.Content.Text, s)
 		case "tool_use":
-			s.tool(part.Content.ID, claudeToolCategory(part.Content.Name), ToolRunning)
+			s.tool(part.Content.ID, claudeToolCategory(part.Content.Name), ToolRunning, claudeToolAction(part.Content.Name))
 		}
 	case "content_block_delta":
 		if part.Delta.Type == "text_delta" {
@@ -176,7 +176,7 @@ func (p *claudeParser) assistant(event claudeEvent, s *streamState) error {
 	for index, content := range message.Content {
 		switch content.Type {
 		case "tool_use":
-			s.tool(content.ID, claudeToolCategory(content.Name), ToolRunning)
+			s.tool(content.ID, claudeToolCategory(content.Name), ToolRunning, claudeToolAction(content.Name))
 			continue
 		case "text":
 		default:
@@ -218,7 +218,7 @@ func (p *claudeParser) toolResults(event claudeEvent, s *streamState) {
 
 		// A result without a known start may belong to history. It is not
 		// sufficient evidence to create a new tool activity row.
-		s.tool(content.ToolUseID, "", status)
+		s.tool(content.ToolUseID, "", status, "")
 	}
 }
 

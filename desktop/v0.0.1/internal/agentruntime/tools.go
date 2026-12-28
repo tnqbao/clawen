@@ -4,6 +4,9 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
+
+	"gauas.local/clawen/internal/toolaction"
 
 	"gauas.local/clawen/internal/agentcli"
 	"gauas.local/clawen/internal/chatstore"
@@ -38,6 +41,20 @@ func (state *runState) forwardTool(service *Service, base Event, event agentcli.
 	}
 
 	previous, exists := state.tools[event.ToolID]
+	if !toolaction.Valid(event.ToolAction) {
+		event.ToolAction = toolaction.Generic
+	}
+	if exists {
+		event.ToolAction = previous.ToolAction
+		event.StartedAt = previous.StartedAt
+	}
+	if event.StartedAt <= 0 {
+		event.StartedAt = time.Now().UnixMilli()
+	}
+	if event.UpdatedAt < event.StartedAt {
+		event.UpdatedAt = time.Now().UnixMilli()
+	}
+	event.UpdatedAt = max(event.StartedAt, event.UpdatedAt)
 	if exists && (previous.ToolCategory != event.ToolCategory ||
 		previous.ToolStatus == event.ToolStatus || previous.ToolStatus != agentcli.ToolRunning) {
 		return ""
@@ -63,6 +80,9 @@ func (state *runState) forwardTool(service *Service, base Event, event agentcli.
 	base.ToolID = event.ToolID
 	base.ToolCategory = event.ToolCategory
 	base.ToolStatus = event.ToolStatus
+	base.ToolAction = event.ToolAction
+	base.StartedAt = event.StartedAt
+	base.UpdatedAt = event.UpdatedAt
 	service.emit(base)
 	return ""
 }
@@ -80,6 +100,7 @@ func (state *runState) closeTools(service *Service, base Event, status chatstore
 		}
 
 		tool.ToolStatus = toolStatus
+		tool.UpdatedAt = time.Now().UnixMilli()
 		state.forwardTool(service, base, tool, false)
 	}
 }
@@ -87,7 +108,7 @@ func (state *runState) closeTools(service *Service, base Event, status chatstore
 // activityStore is implemented by the persisted chat store. Keeping this
 // capability separate also permits deterministic CLI-only runtime tests.
 type activityStore interface {
-	SaveToolActivity(context.Context, string, string, string, string) error
+	SaveToolActivity(context.Context, string, string, string, string, string, int64, int64) error
 	ListToolActivity(context.Context, string) ([]chatstore.ToolActivity, error)
 }
 
@@ -101,7 +122,7 @@ func (s *Service) persistTool(turnID string, event agentcli.Event) error {
 	defer cancel()
 
 	return store.SaveToolActivity(ctx, turnID, event.ToolID,
-		string(event.ToolCategory), string(event.ToolStatus))
+		string(event.ToolCategory), string(event.ToolStatus), string(event.ToolAction), event.StartedAt, event.UpdatedAt)
 }
 
 func (s *Service) ListToolActivity(sessionID string) ([]chatstore.ToolActivity, error) {
