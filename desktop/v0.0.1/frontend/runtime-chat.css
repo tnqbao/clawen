@@ -818,3 +818,62 @@
 .sidebar-empty strong { color: var(--text); font-size: 13px; font-weight: 600; }
 .sidebar-empty p { margin: 6px 0 11px; }
 .sidebar-create-agent { padding: 7px 9px; border-radius: 6px; border: 1px solid var(--line); color: var(--text); font-size: 12px; }
+
+/* The OS already owns the title bar; keep only workspace tabs in native mode. */
+.runtime-live .toolbar { display: none; }
+.runtime-live { font-family: "Segoe UI", "Noto Sans", system-ui, sans-serif; --bg: #f8f8f7; --aside: #f8f8f7; --rail: #f4f4f3; --line: #e7e7e4; }
+.runtime-live.dark { --bg: #1d1d1d; --aside: #222222; --rail: #1d1d1d; --line: #353535; }
+.runtime-live .chat { margin: 5px 5px 5px 0; border-radius: 9px; }
+.runtime-live .new-chat { min-height: 34px; border-radius: 8px; margin: 12px 10px 6px; font-size: 13px; }
+.runtime-live .search { height: 32px; border-radius: 7px; margin-inline: 10px; }
+.runtime-live .search input { font-size: 12px; }
+.pane-heading { display: none; }
+.chat-pane { container-type: inline-size; }
+.pane-tabbar { flex-basis: 38px; align-items: center; padding: 0 4px; }
+.pane-tab { height: 28px; border-radius: 7px; }
+.pane-tab.tab-active { background: var(--selected); }
+.pane-actions { gap: 3px; }
+.pane-icon { border-radius: 6px; }
+.pane-transcript { padding: 17px 20px 12px; }
+.transcript-inner:has(.runtime-welcome) { min-height: 100%; display: grid; place-items: center; }
+.runtime-welcome { max-width: 420px; width: 100%; text-align: center; padding: 12px 15px 32px; animation: welcome-in .2s ease-out; }
+.welcome-avatar, .welcome-logo { display: block; margin: 0 auto 13px; width: 54px; height: 54px; border-radius: 13px; object-fit: contain; }
+.runtime-welcome h2 { margin: 0 0 6px; font-size: 21px; font-weight: 600; letter-spacing: -.45px; }
+.runtime-welcome p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.welcome-action { display: inline-flex; margin-top: 17px; min-height: 32px; align-items: center; padding: 7px 13px; border-radius: 7px; background: var(--accent); color: var(--action-text); }
+.welcome-action:hover { filter: brightness(.88); background: var(--accent); }
+@keyframes welcome-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+.agent-draft-row .draft-dot { width: 6px; height: 6px; border: 1px solid var(--muted); border-radius: 50%; flex: none; }
+.agent-draft-label { font-size: 10px; color: var(--muted); flex: none; }
+.pane-bottom { padding: 8px 17px 13px; max-width: calc(var(--runtime-content-width) + 34px); }
+.pane-composer { background: var(--chat); border: 1px solid var(--line); border-radius: 13px; padding: 10px 11px 9px; gap: 6px; box-shadow: 0 3px 12px #00000005; transition: border-color .12s, box-shadow .12s; }
+.pane-composer:focus-within { border-color: color-mix(in srgb, var(--text) 27%, var(--line)); box-shadow: 0 3px 14px #0000000c; }
+.pane-draft { height: 58px; min-height: 32px; padding: 3px 2px; font-size: 13px; line-height: 20px; }
+.pane-composer-controls { flex-wrap: nowrap; gap: 5px; }
+.pane-setup { flex-wrap: nowrap; gap: 2px; min-width: 0; overflow: visible; }
+.pane-menu { flex: 0 1 auto; min-width: 0; }
+.pane-menu > summary, .pane-workspace-button { font-size: 12px; gap: 4px; padding: 5px 6px; color: var(--muted); max-width: 140px; min-width: 0; }
+.pane-menu > summary > span:not(.provider-mark) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pane-workspace-button { flex-shrink: 1; }
+.pane-send-actions { flex: none; margin-left: auto; }
+.pane-keyboard-hint { display: none; }
+.pane-send { width: 31px; height: 31px; border-radius: 8px; transition: opacity .12s, filter .12s; }
+.pane-send:disabled { opacity: .35; }
+.pane-cancel { border-radius: 7px; min-height: 29px; }
+.pane-footer-context { justify-content: flex-end; margin: 7px 2px 0; min-height: 15px; gap: 7px; }
+.pane-footer-context .pane-footer-path { flex: none; max-width: 55%; }
+.pane-permission { color: var(--muted); }
+.pane-availability { border-radius: 8px; background: var(--card); border: none; padding: 7px 8px; }
+.pane-availability .pane-secondary { border-color: transparent; color: var(--text); text-decoration: underline; }
+.pane-status { margin-bottom: 6px; }
+@container (max-width: 460px) {
+    .pane-bottom { padding: 6px 9px 9px; }
+    .pane-composer { padding: 8px; }
+    .pane-menu > summary, .pane-workspace-button { font-size: 11px; max-width: 92px; padding: 4px; gap: 3px; }
+    .pane-workspace-button { max-width: 82px; }
+    .pane-setup { flex: 1 1 auto; }
+    .pane-draft { height: 40px; }
+    .runtime-welcome h2 { font-size: 17px; }
+    .welcome-avatar, .welcome-logo { width: 42px; height: 42px; margin-bottom: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .runtime-welcome { animation: none; } }

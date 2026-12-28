@@ -148,7 +148,7 @@ export function renderTabs(
         button.setAttribute('role', 'tab');
         button.setAttribute('aria-selected', String(active));
         button.title = session?.title || 'Hội thoại mới';
-        button.append(avatar(agent), create('span', '', button.title));
+        button.append(avatar(agent), create('span', '', session?.title || (agent.id ? agent.name : 'Hội thoại mới')));
         if (session) button.append(statusDot(session.status));
 
         const close = actionButton('close-tab', '×', 'pane-tab-close');
@@ -175,19 +175,20 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
     const { tab, session, agent, agents, providers } = model;
     const provider = providers.find(item => item.id === tab.provider);
     view.heading.textContent = session?.title || 'Hội thoại mới';
-    view.context.textContent = tab.workingDir ? projectName(tab.workingDir) : 'Workspace cục bộ';
+    const personal = !tab.workingDir || !!(session && 'personal' in session && session.personal);
+    view.context.textContent = personal ? 'Cá nhân' : projectName(tab.workingDir);
     view.context.title = tab.workingDir;
-    view.draft.placeholder = session ? 'Nhắn ' + agent.name + '…' : 'Nhập yêu cầu cho agent…';
+    view.draft.placeholder = agent.id ? 'Nhắn ' + agent.name + '…' : 'Tạo AI agent để bắt đầu…';
     view.setup.hidden = !!session;
 
-    const context = create('span', 'pane-footer-agent');
-    context.append(avatar(agent), create('span', '', agent.name));
     const providerLabel = create('span', 'pane-footer-provider');
     if (provider) providerLabel.append(providerMark(provider.id));
-    providerLabel.append(create('span', '', (provider?.name || tab.provider || 'Chưa chọn CLI') + (provider ? ' · CLI mặc định' : '')));
-    const folder = create('span', 'pane-footer-path', tab.workingDir || 'Chưa chọn thư mục');
-    folder.title = tab.workingDir;
-    view.footer.replaceChildren(context, providerLabel, folder, create('span', 'pane-permission', 'Chỉ đọc'));
+    providerLabel.append(create('span', '', provider?.name || tab.provider || 'Chưa chọn CLI'));
+    const folder = create('span', 'pane-footer-path', personal ? 'Cá nhân' : projectName(tab.workingDir));
+    if (!personal) folder.title = tab.workingDir;
+    const permission = create('span', 'pane-permission', 'Chỉ đọc');
+    permission.title = 'CLI chạy ở chế độ quyền hạn chế';
+    view.footer.replaceChildren(...(session ? [providerLabel, folder, permission] : [permission]));
 
     if (session) return;
 
@@ -210,8 +211,8 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
     });
     view.providerOptions.replaceChildren(...(items.length ? items : [create('p', 'pane-options-empty', 'Chưa có CLI khả dụng.')]));
 
-    view.workspaceLabel.textContent = tab.workingDir ? projectName(tab.workingDir) : 'Chọn thư mục';
-    view.workspaceButton.title = tab.workingDir || 'Chọn thư mục làm việc';
+    view.workspaceLabel.textContent = tab.workingDir ? projectName(tab.workingDir) : 'Cá nhân';
+    view.workspaceButton.title = tab.workingDir || 'Chọn dự án hoặc thư mục (tùy chọn)';
 }
 
 export function updateComposer(view: PaneView, state: ComposerState): void {
@@ -225,18 +226,20 @@ export function updateComposer(view: PaneView, state: ComposerState): void {
     view.workspaceButton.disabled = state.pending || state.picking;
     view.refresh.disabled = state.refreshing;
     view.refresh.textContent = state.refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại';
+    view.status.hidden = state.status === 'Sẵn sàng' || state.status === 'Chọn thư mục làm việc';
     view.status.replaceChildren(
         statusDot(state.working ? 'running' : state.session?.status || 'idle'),
         create('span', '', state.status),
     );
 
     const unavailable = !providerAvailable(state.provider);
-    view.availability.hidden = !unavailable;
-    view.availabilityTitle.textContent = state.session
+    const signedOut = state.provider?.authStatus === 'unauthenticated';
+    view.availability.hidden = !unavailable && !signedOut;
+    view.availabilityTitle.textContent = signedOut ? 'CLI báo chưa đăng nhập' : state.session
         ? 'CLI của phiên này chưa khả dụng'
         : state.installedAny ? 'Chọn CLI khả dụng' : 'Chưa cài CLI';
-    view.availabilityHint.textContent = state.session
-        ? 'Kiểm tra cấu hình CLI hoặc tạo phiên mới.'
-        : 'Cài hoặc bật CLI trong Cài đặt, rồi đăng nhập bằng CLI.';
+    view.availabilityHint.textContent = signedOut ? 'Đăng nhập trực tiếp bằng CLI trên máy này.' : state.session
+        ? 'Kiểm tra cấu hình CLI hoặc tạo hội thoại mới.'
+        : 'Cài hoặc bật CLI trong Cài đặt, sau đó kiểm tra lại.';
     view.root.classList.toggle('pane-running', state.working);
 }

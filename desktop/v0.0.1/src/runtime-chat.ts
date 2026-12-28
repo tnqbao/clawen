@@ -31,6 +31,7 @@ interface VisibleUpdate {
 export class RuntimeChat {
     private readonly workspace = new PaneWorkspace();
     private readonly views = new Map<string, PaneView>();
+    private sidebarTimer?: number;
     private readonly toolActivity = new ToolActivityIndex();
     private readonly scrollPositions = new Map<string, number>();
     private sessions = new Map<string, ChatSession>();
@@ -115,6 +116,8 @@ export class RuntimeChat {
 
             this.workspace.setDraft(this.workspace.active(pane), target.value);
             this.renderComposer(pane);
+            window.clearTimeout(this.sidebarTimer);
+            this.sidebarTimer = window.setTimeout(() => this.renderCurrentRoster(), 120);
             this.syncOffice();
         });
 
@@ -164,6 +167,9 @@ export class RuntimeChat {
                     this.workspace.closePane(pane);
                     this.renderChat();
                     this.activatePane(this.workspace.focused());
+                    break;
+                case 'manage-agents':
+                    window.dispatchEvent(new CustomEvent('clawen:manage-agents'));
                     break;
                 case 'pick-agent':
                     this.pickAgent(pane, button.dataset.value as AgentID);
@@ -218,6 +224,17 @@ export class RuntimeChat {
                 const group = targetButton.closest('.agent-group');
                 group?.querySelector('[data-agent-toggle]')?.setAttribute('aria-expanded', 'true');
                 this.selectAgent(targetButton.dataset.agent);
+                return;
+            }
+
+            if (targetButton.dataset.draftTab) {
+                for (const pane of this.workspace.panes) {
+                    if (!pane.tabs.some(tab => tab.id === targetButton.dataset.draftTab)) continue;
+
+                    this.workspace.activate(pane, targetButton.dataset.draftTab);
+                    this.activatePane(pane);
+                    return;
+                }
                 return;
             }
 
@@ -365,8 +382,12 @@ export class RuntimeChat {
     renderList(query: string): void {
         const tabs = this.workspace.panes.flatMap(pane => pane.tabs);
         const open = new Set(tabs.flatMap(tab => tab.sessionID ? [tab.sessionID] : []));
-        renderSidebar(this.agents, this.workspace.active().sessionID || '', this.workspace.active().agentId, open,
-            this.allSessions(), this.providers, query);
+        const active = this.workspace.active();
+        const drafts = tabs.filter(tab => !tab.sessionID && !tab.placeholder && tab.agentId).map(tab => ({
+            id: tab.id, agentId: tab.agentId, title: this.workspace.draft(tab).trim().slice(0, 54), selected: tab.id === active.id,
+        }));
+        renderSidebar(this.agents, active.sessionID || '', active.agentId, open,
+            this.allSessions(), this.providers, query, drafts);
     }
 
     private renderCurrentRoster(): void {
