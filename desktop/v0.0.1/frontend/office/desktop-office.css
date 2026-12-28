@@ -16,3 +16,6 @@ html,body.desktop-office{width:100%;height:100%;min-height:0;overflow:hidden;bac
 html[data-theme=dark] .runtime-office-empty{color:#aaa}
 
 .runtime-controlled #stationOverlay{display:none!important}
+html[data-theme=dark] .desktop-office .app,
+html[data-theme=dark] .desktop-office .room-card,
+html[data-theme=dark] .desktop-office .stage-wrap{background:#292b2b}
