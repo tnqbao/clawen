@@ -1,10 +1,11 @@
 // Agent identity belongs to the runtime. A mascot skin is only visual data.
-export const PRESENCE = Object.freeze({ work: 'work', leisure: 'leisure', absent: 'absent' });
+export const PRESENCE = Object.freeze({ work: 'work', ready: 'ready', leisure: 'leisure', absent: 'absent' });
 
 const SKINS = new Set(['black', 'orange', 'calico', 'cat4', 'cat5', 'cat6']);
 
-export function desiredPresence(agent) {
+export function desiredPresence(agent, summoned = false) {
     if (agent.assigned === true || agent.status === 'running') return PRESENCE.work;
+    if (summoned) return PRESENCE.ready;
     return agent.openChats > 0 ? PRESENCE.leisure : PRESENCE.absent;
 }
 
