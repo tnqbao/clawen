@@ -274,7 +274,12 @@ function openDialog(title:string,html:string){$('dialogTitle').textContent=title
 function openSettings() {
     window.dispatchEvent(new CustomEvent('clawen:open-settings'));
 }
-$('conversationList').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-agent]');if(b)selectAgent(b.dataset.agent as Skin)});
+$('conversationList').addEventListener('click', event => {
+    if (liveChat) return;
+
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-agent]');
+    if (button?.dataset.agent) selectAgent(button.dataset.agent);
+});
 $('searchInput').addEventListener('input',renderList);
 document.querySelectorAll<HTMLButtonElement>('.team').forEach(button=>button.addEventListener('click',()=>{
     teamFilter=teamFilter===button.dataset.team?'':button.dataset.team||'';
