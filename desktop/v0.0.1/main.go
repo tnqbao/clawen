@@ -43,8 +43,9 @@ func main() {
 	preview := &Preview{}
 	runtime := &Runtime{}
 	app := &options.App{
-		Title: "Clawen",
-		Width: 1440, Height: 850, MinWidth: 940, MinHeight: 640,
+		Title:     "Clawen",
+		Frameless: true,
+		Width:     1440, Height: 850, MinWidth: 940, MinHeight: 640,
 		BackgroundColour: options.NewRGB(248, 249, 250),
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        runtime.startup,
