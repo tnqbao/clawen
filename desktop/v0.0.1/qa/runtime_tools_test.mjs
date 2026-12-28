@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-const compiled = await readFile(new URL('../frontend/runtime-tools.js', import.meta.url));
-const { ToolActivityIndex } = await import('data:text/javascript;base64,' + compiled.toString('base64'));
+const displaySource = await readFile(new URL('../frontend/tool-display.js', import.meta.url));
+const displayURL = 'data:text/javascript;base64,' + displaySource.toString('base64');
+const { toolActionDisplay, normalizeToolAction } = await import(displayURL);
+const compiled = (await readFile(new URL('../frontend/runtime-tools.js', import.meta.url), 'utf8'))
+    .replace('./tool-display.js', displayURL);
+const { ToolActivityIndex } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const index = new ToolActivityIndex();
 const event = (sessionId, turnId, toolId, toolCategory, toolStatus) => ({
@@ -33,3 +37,18 @@ assert.equal(index.accept(event('C', 'turn-2', 'tool-4', 'unrecognized', 'runnin
 assert.equal(index.accept(event('C', 'turn-2', 'tool-5', 'mcp', 'unknown')), false);
 assert.equal(index.byTurn('C').size, 0);
 console.log('PASS: normalized tool activity, session isolation, stale snapshot, incomplete turn, terminal correction');
+
+assert.deepEqual(toolActionDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
+assert.deepEqual(toolActionDisplay('search-web', 'web'), { label: 'Tìm trên web', screen: 'work-browser' });
+assert.deepEqual(toolActionDisplay('test', 'command'), { label: 'Chạy kiểm thử', screen: 'work-main' });
+assert.equal(normalizeToolAction('secret/raw/command'), undefined);
+assert.deepEqual(toolActionDisplay('secret/raw/command', 'command'), { label: 'Chạy lệnh', screen: 'work-main' });
+const started = Date.now();
+index.accept({ ...event('D', 'turn-3', 'tool-1', 'command', 'running'), toolAction:'read-file', startedAt:started });
+index.accept({ ...event('D', 'turn-3', 'tool-2', 'web', 'running'), toolAction:'search-web', startedAt:started+100 });
+assert.equal(index.active('D').action, 'search-web');
+index.accept({ ...event('D', 'turn-3', 'tool-2', 'web', 'completed'), toolAction:'search-web', startedAt:started+100, updatedAt:started+300 });
+assert.equal(index.active('D').action, 'read-file');
+index.finish('D','turn-3','completed');
+assert.equal(index.active('D'), undefined);
+console.log('PASS: safe semantic labels, live screen mapping, overlapping tools, terminal clear');
