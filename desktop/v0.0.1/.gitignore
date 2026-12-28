@@ -35,3 +35,5 @@ frontend/runtime-tools.js
 
 frontend/roster-client.js
 frontend/roster-dialog.js
+
+frontend/runtime-summon.js

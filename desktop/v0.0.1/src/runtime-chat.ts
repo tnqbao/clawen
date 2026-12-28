@@ -8,6 +8,7 @@ import {
     updateVisibleMessage, updateRunningDuration,
 } from './runtime-chat-view.js';
 import { ToolActivityIndex } from './runtime-tools.js';
+import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
 import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent } from './runtime-roster.js';
 import { createPaneView, renderPaneContext, renderTabs, updateComposer, type PaneView } from './runtime-pane-view.js';
@@ -17,6 +18,7 @@ interface ChatHooks {
     openDialog(title: string, html: string): void;
     syncOffice(agents: OfficeAgent[]): void;
     focusAgent(id: AgentID, revealChat?: boolean): void;
+    summon(command: SummonCommand): void;
 }
 
 interface PendingSend {
@@ -54,12 +56,55 @@ export class RuntimeChat {
     private eventsConnected = false;
     private initializationError = '';
     private checkingProviders = false;
+    private chatVisible = true;
+    private readonly desk: DeskReadiness;
 
     constructor(
         private readonly binding: RuntimeBinding,
         private readonly agents: AgentIdentity[],
         private readonly hooks: ChatHooks,
-    ) {}
+    ) {
+        this.desk = new DeskReadiness(command => this.hooks.summon(command), () => this.refreshComposers());
+    }
+
+    setChatVisibility(visible: boolean): void {
+        if (visible === this.chatVisible) return;
+
+        this.chatVisible = visible;
+        this.syncDesk();
+    }
+
+    officeAvailable(): void {
+        this.desk.replay();
+    }
+
+    officeAgentReady(id: AgentID, token: number): void {
+        this.desk.ready(id, token);
+    }
+
+    private refreshComposers(): void {
+        for (const pane of this.workspace.panes) this.renderComposer(pane);
+    }
+
+    private syncDesk(): void {
+        const tab = this.workspace.active();
+        this.desk.focus(this.chatVisible && !tab.placeholder ? this.agent(tab).id : '');
+    }
+
+    private touchDesk(pane: ChatPane): void {
+        const tab = this.workspace.active(pane);
+        if (this.chatVisible && !tab.placeholder && this.workspace.focusedPaneID === pane.id) {
+            this.desk.touch(this.agent(tab).id);
+        }
+    }
+
+    private releaseDeskIfIdle(): void {
+        const tab = this.workspace.active();
+        const session = this.session(tab);
+        const busy = this.creating.has(tab.id) || this.picking.has(tab.id)
+            || !!session && (session.status === 'running' || this.pendingSends.has(session.id));
+        this.desk.releaseIdle(!busy && !this.workspace.draft(tab));
+    }
 
     async start(): Promise<void> {
         configureRuntimeChrome();
@@ -99,12 +144,18 @@ export class RuntimeChat {
 
         host.addEventListener('pointerdown', event => {
             const pane = this.paneFromEvent(event);
-            if (pane) this.focusPane(pane);
+            if (pane) {
+                this.focusPane(pane);
+                this.touchDesk(pane);
+            }
         });
 
         host.addEventListener('focusin', event => {
             const pane = this.paneFromEvent(event);
-            if (pane) this.focusPane(pane);
+            if (pane) {
+                this.focusPane(pane);
+                this.touchDesk(pane);
+            }
         });
 
         host.addEventListener('input', event => {
@@ -119,6 +170,7 @@ export class RuntimeChat {
             window.clearTimeout(this.sidebarTimer);
             this.sidebarTimer = window.setTimeout(() => this.renderCurrentRoster(), 120);
             this.syncOffice();
+            this.touchDesk(pane);
         });
 
         host.addEventListener('keydown', event => {
@@ -183,6 +235,10 @@ export class RuntimeChat {
                     break;
                 case 'pick-workspace':
                     void this.chooseWorkspace(pane);
+                    break;
+                case 'call-agent':
+                    this.workspace.markOpen(tab);
+                    this.activatePane(pane);
                     break;
                 case 'provider-settings':
                     this.showProviders();
@@ -285,6 +341,7 @@ export class RuntimeChat {
         });
 
         window.setInterval(() => {
+            this.releaseDeskIfIdle();
             for (const pane of this.workspace.panes) {
                 const session = this.session(this.workspace.active(pane));
                 const view = this.views.get(pane.id);
@@ -316,6 +373,7 @@ export class RuntimeChat {
         this.renderAllTabs();
         this.renderCurrentRoster();
         this.hooks.focusAgent(this.workspace.active(pane).agentId);
+        this.syncOffice();
     }
 
     private activatePane(pane: ChatPane): void {
@@ -326,6 +384,7 @@ export class RuntimeChat {
         this.renderCurrentRoster();
         void this.loadPaneHistory(pane);
         this.syncOffice();
+        this.touchDesk(pane);
     }
 
     private split(direction: SplitDirection): void {
@@ -490,7 +549,9 @@ export class RuntimeChat {
         const working = session?.status === 'running';
         const provider = this.provider(tab);
         const available = providerAvailable(provider);
-        const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working
+        const desk = this.desk.state(this.agent(tab).id);
+        const agentReady = desk === 'ready';
+        const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working && agentReady
             && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
 
         let status = 'Sẵn sàng';
@@ -499,11 +560,15 @@ export class RuntimeChat {
         else if (pending || picking) status = 'Đang chuẩn bị…';
         else if (!this.agent(tab).id) status = 'Tạo hoặc chọn AI agent';
         else if (!available) status = 'CLI chưa khả dụng';
+        else if (working) status = statusLabel(session!.status);
+        else if (desk === 'returning') status = this.agent(tab).name + ' đang về bàn…';
+        else if (desk === 'away') status = 'Agent đang nghỉ · nhập tin để gọi về';
+        else if (desk === 'inactive') status = 'Chọn hội thoại để gọi agent';
         else if (session) status = statusLabel(session.status);
 
         updateComposer(view, {
             session, provider, pending, working, enabled, picking, refreshing: this.checkingProviders,
-            cancelling: this.cancelPending.has(id), status, installedAny: this.providers.some(providerAvailable),
+            cancelling: this.cancelPending.has(id), agentReady, canCallAgent: !!this.agent(tab).id && available && !working && (desk === 'away' || desk === 'inactive'), status, installedAny: this.providers.some(providerAvailable),
         });
 
         if (!this.initialized) view.availability.hidden = true;
@@ -569,6 +634,7 @@ export class RuntimeChat {
         const roster = officeRoster(this.agents, this.workspace.openAgentCounts(), running);
 
         this.hooks.syncOffice(roster);
+        this.syncDesk();
         document.querySelector<HTMLElement>('.office-caption')!.textContent = roster.length + ' agent';
         const active = roster.filter(agent => agent.status === 'running');
         const present = roster.filter(agent => agent.status === 'running' || agent.openChats > 0);
@@ -632,6 +698,13 @@ export class RuntimeChat {
         const tab = this.workspace.active(pane);
         const prompt = (retryPrompt ?? this.workspace.draft(tab)).trim();
         if (!this.initialized || !this.eventsConnected || !this.agent(tab).id || !prompt || !providerAvailable(this.provider(tab))) return;
+
+        this.focusPane(pane);
+        this.workspace.markOpen(tab);
+        this.syncOffice();
+        this.touchDesk(pane);
+
+        if (this.desk.state(tab.agentId) !== 'ready') return;
 
         let session = this.session(tab);
         if (!session) {

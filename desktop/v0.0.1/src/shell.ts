@@ -85,6 +85,9 @@ const liveChat = binding ? new RuntimeChat(binding, liveAgents, {
     toast,
     openDialog,
     focusAgent: focusLiveAgent,
+    summon(command) {
+        if (officeReady) frame.contentWindow?.postMessage(command, '*');
+    },
     syncOffice(roster) {
         if (!officeReady) return;
 
@@ -109,6 +112,10 @@ function applyLayout(persist=true){
  $('maximizeOffice').setAttribute('aria-label',v.length===1?'Khôi phục bố cục':'Mở rộng văn phòng');
  updateFocusPresets();
  renderLayoutMenu();
+ if (liveChat) {
+    liveChat.setChatVisibility(layout.visible.chat);
+    if (officeReady) frame.contentWindow?.postMessage({type:'clawen-office-visibility',visible:layout.visible.office},'*');
+ }
  requestAnimationFrame(fitOffice)
 }
 type FocusPreset = 'chat' | 'balanced' | 'office';
@@ -371,6 +378,8 @@ window.addEventListener('message',e=>{
     officeReady=true;
     if (liveChat) {
         liveChat.syncOffice();
+        frame.contentWindow?.postMessage({type:'clawen-office-visibility',visible:layout.visible.office},'*');
+        liveChat.officeAvailable();
         frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark:document.body.classList.contains('dark')},'*');
     }
     else $('officeStatus').textContent='Mô phỏng';
@@ -379,6 +388,9 @@ window.addEventListener('message',e=>{
     notifyNative('office');
 
     if(selected!=='black')frame.contentWindow?.postMessage({type:'clawen-shell-select',id:selected},'*');
+ }
+ if(e.data.type==='clawen-agent-ready' && typeof e.data.id === 'string' && Number.isSafeInteger(e.data.token)) {
+    liveChat?.officeAgentReady(e.data.id, e.data.token);
  }
  if(e.data.type==='clawen-office-select'&&(liveChat ? liveAgents : agents).some(a=>a.id===e.data.id)){if(ignoreOfficeEcho===e.data.id){ignoreOfficeEcho=null;return}selectAgent(e.data.id,true)}
 });

@@ -883,3 +883,12 @@
 .chat-pane:has(.runtime-welcome) .pane-bottom { margin-bottom: auto; }
 .chat-pane:has(.runtime-welcome) .transcript-inner { min-height: 0; }
 .runtime-welcome { padding-bottom: 20px; }
+
+.pane-call-agent {
+    color: var(--text);
+    font-size: 11px;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    margin-left: auto;
+}

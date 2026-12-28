@@ -47,6 +47,8 @@ interface ComposerState {
     picking: boolean;
     refreshing: boolean;
     cancelling: boolean;
+    agentReady: boolean;
+    canCallAgent: boolean;
     status: string;
     installedAny: boolean;
 }
@@ -221,7 +223,7 @@ export function updateComposer(view: PaneView, state: ComposerState): void {
     view.cancel.hidden = !state.working;
     view.cancel.disabled = state.cancelling;
     view.root.querySelectorAll<HTMLButtonElement>('[data-action=retry-turn]').forEach(button => {
-        button.disabled = state.pending || state.working || !providerAvailable(state.provider);
+        button.disabled = state.pending || state.working || !state.agentReady || !providerAvailable(state.provider);
     });
     view.workspaceButton.disabled = state.pending || state.picking;
     view.refresh.disabled = state.refreshing;
@@ -231,6 +233,7 @@ export function updateComposer(view: PaneView, state: ComposerState): void {
         statusDot(state.working ? 'running' : state.session?.status || 'idle'),
         create('span', '', state.status),
     );
+    if (state.canCallAgent) view.status.append(actionButton('call-agent', 'Gọi về bàn', 'pane-call-agent'));
 
     const unavailable = !providerAvailable(state.provider);
     const signedOut = state.provider?.authStatus === 'unauthenticated';
