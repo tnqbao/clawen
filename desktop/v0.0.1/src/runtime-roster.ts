@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { AGENT_IDS, type AgentID, type AgentIdentity, type AvatarID, type RuntimeBinding, type RunStatus } from './runtime-client.js';
 
-import type { WorkScreen } from './tool-display.js';
+import { DEFAULT_ACTIVITY_LABEL, type WorkScreen } from './tool-display.js';
 import type { StoredAgent } from './roster-client.js';
 
 export interface OfficeAgent {
@@ -49,7 +49,7 @@ export function officeRoster(
         openChats: openCounts.get(agent.id) || 0,
         status: running.has(agent.id) ? 'running' : 'idle',
         ...(running.has(agent.id) ? activity.get(agent.id) || {
-            screenKey: 'work-main', activityLabel: t('Processing request', 'Đang xử lý yêu cầu'),
+            screenKey: 'work-main', activityLabel: DEFAULT_ACTIVITY_LABEL,
         } : {}),
     }));
 }
