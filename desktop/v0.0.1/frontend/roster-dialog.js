@@ -34,6 +34,8 @@ function textarea(value = '', limit = 2048) {
 }
 function labeled(label, control) {
     const wrapper = element('label', 'roster-field');
+    if (control.matches('input, textarea, select'))
+        control.setAttribute('aria-label', label);
     wrapper.append(element('span', '', label), control);
     return wrapper;
 }
@@ -71,6 +73,8 @@ class RosterDialog {
         this.error.setAttribute('role', 'alert');
         this.dialog.append(header, this.error, this.body);
         this.dialog.addEventListener('close', () => {
+            if (this.dialog.open)
+                return;
             this.revision++;
             this.body.replaceChildren();
         });
@@ -238,6 +242,7 @@ class RosterDialog {
     folderField(value) {
         const path = textInput(value, 32768);
         path.readOnly = true;
+        path.setAttribute('aria-label', 'Thư mục trên máy');
         path.placeholder = 'Chưa chọn thư mục';
         const wrapper = element('div', 'roster-folder');
         const picker = button('Chọn thư mục…', () => {
