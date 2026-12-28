@@ -6,11 +6,12 @@ import (
 	"os"
 
 	"github.com/tc-hib/winres"
+	"github.com/tc-hib/winres/version"
 )
 
 func main() {
-	if len(os.Args) != 4 {
-		log.Fatal("usage: winres <icon.png> <icon.ico> <windows_amd64.syso>")
+	if len(os.Args) != 5 {
+		log.Fatal("usage: winres <icon.png> <icon.ico> <windows_amd64.syso> <product-version>")
 	}
 	f, err := os.Open(os.Args[1])
 	if err != nil {
@@ -41,6 +42,22 @@ func main() {
 	if err = rs.SetIcon(winres.RT_ICON, icon); err != nil {
 		log.Fatal(err)
 	}
+	info := version.Info{}
+	for key, value := range map[string]string{
+		version.CompanyName:      "Gauas",
+		version.ProductName:      "Clawen",
+		version.FileDescription:  "Clawen local AI agent workspace",
+		version.OriginalFilename: "Clawen.exe",
+	} {
+		if err := info.Set(version.LangDefault, key, value); err != nil {
+			log.Fatal(err)
+		}
+	}
+
+	info.SetFileVersion(os.Args[4])
+	info.SetProductVersion(os.Args[4])
+	rs.SetVersionInfo(info)
+
 	out, err := os.Create(os.Args[3])
 	if err != nil {
 		log.Fatal(err)

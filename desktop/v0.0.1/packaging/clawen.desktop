@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Clawen
-Comment=AI workspace UI preview
+Comment=Local AI agent workspace
 Exec=env GDK_BACKEND=x11,wayland /usr/bin/clawen
 Icon=clawen
 Terminal=false

@@ -3,8 +3,11 @@ Unicode true
 !include "x64.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
-Name "Clawen 0.0.1"
-OutFile "Clawen-Setup-0.0.1+branding1-windows-amd64.exe"
+!ifndef APP_VERSION
+  !define APP_VERSION "0.0.2"
+!endif
+Name "Clawen ${APP_VERSION}"
+OutFile "Clawen-Setup-${APP_VERSION}-windows-amd64.exe"
 Icon "Clawen.ico"
 UninstallIcon "Clawen.ico"
 InstallDir "$LOCALAPPDATA\Programs\Clawen"
@@ -12,12 +15,12 @@ InstallDirRegKey HKCU "Software\Gauas\Clawen" "InstallDir"
 RequestExecutionLevel user
 SetCompressor zlib
 SetDatablockOptimize on
-VIProductVersion "0.0.1.0"
+VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey /LANG=1033 "ProductName" "Clawen"
-VIAddVersionKey /LANG=1033 "FileDescription" "Clawen desktop UI preview installer (x64)"
+VIAddVersionKey /LANG=1033 "FileDescription" "Clawen local agent workspace installer (x64)"
 VIAddVersionKey /LANG=1033 "CompanyName" "Gauas"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.0.1"
-VIAddVersionKey /LANG=1033 "ProductVersion" "0.0.1"
+VIAddVersionKey /LANG=1033 "FileVersion" "${APP_VERSION}"
+VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Gauas"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Clawen.exe"
@@ -58,14 +61,14 @@ FunctionEnd
 Section "Clawen"
     SetOutPath "$INSTDIR"
     SetOverwrite on
-    File /oname=Clawen.exe "Clawen-0.0.1+branding1-windows-amd64.exe"
+    File /oname=Clawen.exe "Clawen-${APP_VERSION}-windows-amd64.exe"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateDirectory "$SMPROGRAMS\Clawen"
     CreateShortCut "$SMPROGRAMS\Clawen\Clawen.lnk" "$INSTDIR\Clawen.exe"
     CreateShortCut "$SMPROGRAMS\Clawen\Uninstall Clawen.lnk" "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "Software\Gauas\Clawen" "InstallDir" "$INSTDIR"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clawen" "DisplayName" "Clawen"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clawen" "DisplayVersion" "0.0.1"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clawen" "DisplayVersion" "${APP_VERSION}"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clawen" "Publisher" "Gauas"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clawen" "DisplayIcon" "$INSTDIR\Clawen.exe,0"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Clawen" "InstallLocation" "$INSTDIR"
