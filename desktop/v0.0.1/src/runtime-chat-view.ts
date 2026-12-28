@@ -417,7 +417,7 @@ export function configureRuntimeChrome(): void {
     element('officeActivityTime').hidden = true;
 
     element('railPrimary').prepend(element('sidebarToggle'));
-    element('railUtilities').append(element('layoutButton'), element('themeButton'), element('settingsBottom'));
+    element('railUtilities').append(element('themeButton'), element('settingsBottom'));
 
     for (const button of document.querySelectorAll<HTMLButtonElement>('.workspace-rail button')) {
         button.classList.add('rail-button');

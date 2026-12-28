@@ -46,3 +46,5 @@ frontend/runtime-projects-view.js
 frontend/window-chrome.js
 
 frontend/composer-keyboard.js
+
+/frontend/layout-settings.js

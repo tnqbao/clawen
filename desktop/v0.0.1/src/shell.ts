@@ -2,6 +2,7 @@ import { handleComposerKey } from './composer-keyboard.js';
 import { runtimeBinding, type AgentID, type AgentIdentity } from './runtime-client.js';
 import { RuntimeChat } from './runtime-chat.js';
 import { installProviderSettings } from './provider-settings.js';
+import type { LayoutSettingsController } from './layout-settings.js';
 import { installOnboarding } from './onboarding.js';
 import { installRosterControls } from './roster-dialog.js';
 
@@ -153,13 +154,9 @@ function applyLayout(persist = true): void {
         splitter.setAttribute('aria-label', names[v[index]] + ' / ' + names[v[index + 1]]);
     });
 
-    if (persist) {
-        saveLayout();
-        rememberSplitLayout();
-    }
+    if (persist) saveLayout();
     $('maximizeOffice').setAttribute('aria-label', v.length === 1 ? 'Khôi phục bố cục' : 'Mở rộng văn phòng');
-    updateFocusPresets();
-    renderLayoutMenu();
+    updatePanelControls();
     if (liveChat) {
         liveChat.setChatVisibility(visible.chat && !document.body.classList.contains('settings-active'));
         if (officeReady) frame.contentWindow?.postMessage({ type: 'clawen-office-visibility', visible: visible.office && !document.body.classList.contains('settings-active') }, '*');
@@ -176,76 +173,13 @@ narrowWindow.addEventListener('change', () => {
     narrowPrimary = layout.visible.chat || !layout.visible.office ? 'chat' : 'office';
     applyLayout(false);
 });
-type FocusPreset = 'chat' | 'balanced' | 'office';
-const splitLayoutKey = 'clawen.ui.balanced-layout';
-let splitLayout: Layout | null = null;
-
-if (binding) {
-    try {
-        const saved = JSON.parse(localStorage.getItem(splitLayoutKey) || 'null') as Layout | null;
-        if (validLayout(saved) && all.every(panel => saved.visible[panel])) splitLayout = saved;
-    } catch {}
-}
-
-function rememberSplitLayout(): void {
-    if (!binding || !all.every(panel => layout.visible[panel])) return;
-
-    splitLayout = {
-        order: [...layout.order],
-        visible: { ...layout.visible },
-        weights: { ...layout.weights },
-    };
-
-    try { localStorage.setItem(splitLayoutKey, JSON.stringify(splitLayout)); } catch {}
-}
-
-function updateFocusPresets(): void {
+function updatePanelControls(): void {
     const visible = displayedPanels();
-    const current = visible.chat && visible.office && visible.conversations ? 'balanced'
-        : visible.chat && !visible.office ? 'chat'
-        : visible.office && !visible.chat ? 'office' : '';
-
     $('railChat').setAttribute('aria-pressed', String(visible.chat));
     $('railOffice').setAttribute('aria-pressed', String(visible.office));
     $('sidebarToggle').setAttribute('aria-pressed', String(visible.conversations));
-
-    document.querySelectorAll<HTMLButtonElement>('[data-focus]').forEach(button => {
-        button.setAttribute('aria-pressed', String(button.dataset.focus === current));
-    });
 }
 
-function focusPreset(preset: FocusPreset): void {
-    if (isNarrow()) {
-        narrowPrimary = preset === 'office' ? 'office' : 'chat';
-        narrowSidebar = preset === 'balanced';
-        applyLayout(false);
-        return;
-    }
-    rememberSplitLayout();
-
-    if (preset === 'balanced') layout = splitLayout ? {
-        order: [...splitLayout.order],
-        visible: { ...splitLayout.visible },
-        weights: { ...splitLayout.weights },
-    } : { ...defaultLayout(), visible: { conversations: true, chat: true, office: true } };
-    else if (preset === 'chat') layout = {
-        ...defaultLayout(),
-        visible: { conversations: true, chat: true, office: false },
-    };
-    else layout = {
-        ...defaultLayout(),
-        visible: { conversations: false, chat: false, office: true },
-    };
-
-    restorable = null;
-    applyLayout();
-}
-
-document.querySelectorAll<HTMLButtonElement>('[data-focus]').forEach(button => {
-    button.addEventListener('click', () => focusPreset(button.dataset.focus as FocusPreset));
-});
-
-function renderLayoutMenu(){const visible=displayedPanels();const v=layout.order.filter(k=>visible[k]);$('layoutRows').innerHTML=layout.order.map((k,i)=>`<div class="layout-row"><label><input type="checkbox" data-show="${k}" ${visible[k]?'checked':''} ${visible[k]&&v.length===1?'disabled':''}>${names[k]}</label><button data-move="${k}" data-delta="-1" aria-label="Di chuyển ${names[k]} sang trái" ${i===0?'disabled':''}>←</button><button data-move="${k}" data-delta="1" aria-label="Di chuyển ${names[k]} sang phải" ${i===2?'disabled':''}>→</button></div>`).join('')}
 function setVisible(k: Panel, value: boolean): void {
     if (isNarrow()) {
         if (k === 'conversations') narrowSidebar = value;
@@ -259,7 +193,36 @@ function setVisible(k: Panel, value: boolean): void {
     restorable = null;
     applyLayout();
 }
-function move(k:Panel,delta:number){const i=layout.order.indexOf(k),n=i+delta;if(n<0||n>2)return;[layout.order[i],layout.order[n]]=[layout.order[n],layout.order[i]];restorable=null;applyLayout()}
+function movePanel(panel: Panel, delta: -1 | 1): void {
+    const index = layout.order.indexOf(panel);
+    const next = index + delta;
+    if (next < 0 || next >= layout.order.length) return;
+
+    [layout.order[index], layout.order[next]] = [layout.order[next], layout.order[index]];
+    restorable = null;
+    applyLayout();
+}
+
+function resetLayout(): void {
+    layout = defaultLayout();
+    narrowPrimary = 'chat';
+    narrowSidebar = false;
+    restorable = null;
+    applyLayout();
+}
+
+const layoutSettings: LayoutSettingsController = {
+    snapshot: () => ({ order: [...layout.order], visible: { ...layout.visible } }),
+    setVisible(panel, visible) {
+        // Appearance edits the saved desktop layout, not the temporary narrow-window overlay.
+        if (!visible && all.filter(key => layout.visible[key]).length === 1) return;
+        layout.visible[panel] = visible;
+        restorable = null;
+        applyLayout();
+    },
+    move: movePanel,
+    reset: resetLayout,
+};
 function resizePair(l:Panel,r:Panel,delta:number,w1:number,w2:number,o1:number,o2:number){
  const m1=parseFloat(getComputedStyle(panels[l]).minWidth)||176,m2=parseFloat(getComputedStyle(panels[r]).minWidth)||176;
  const max1=parseFloat(getComputedStyle(panels[l]).maxWidth)||Number.POSITIVE_INFINITY;
@@ -279,10 +242,10 @@ for(const s of splitters){
   const start=e.clientX,w1=panels[l].getBoundingClientRect().width,w2=panels[r].getBoundingClientRect().width,o1=layout.weights[l],o2=layout.weights[r];
   s.setPointerCapture(e.pointerId);$('workspace').classList.add('resizing');s.classList.add('dragging');
   const onMove=(ev:PointerEvent)=>resizePair(l,r,ev.clientX-start,w1,w2,o1,o2);
-  const onEnd=()=>{s.removeEventListener('pointermove',onMove);s.removeEventListener('pointerup',onEnd);s.removeEventListener('pointercancel',onEnd);$('workspace').classList.remove('resizing');s.classList.remove('dragging');saveLayout();rememberSplitLayout();restorable=null;fitOffice()};
+  const onEnd=()=>{s.removeEventListener('pointermove',onMove);s.removeEventListener('pointerup',onEnd);s.removeEventListener('pointercancel',onEnd);$('workspace').classList.remove('resizing');s.classList.remove('dragging');saveLayout();restorable=null;fitOffice()};
   s.addEventListener('pointermove',onMove);s.addEventListener('pointerup',onEnd);s.addEventListener('pointercancel',onEnd)
  });
- s.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const l=s.dataset.left as Panel,r=s.dataset.right as Panel;if(!l||!r)return;resizePair(l,r,e.key==='ArrowLeft'?-24:24,panels[l].getBoundingClientRect().width,panels[r].getBoundingClientRect().width,layout.weights[l],layout.weights[r]);saveLayout();rememberSplitLayout()})
+ s.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const l=s.dataset.left as Panel,r=s.dataset.right as Panel;if(!l||!r)return;resizePair(l,r,e.key==='ArrowLeft'?-24:24,panels[l].getBoundingClientRect().width,panels[r].getBoundingClientRect().width,layout.weights[l],layout.weights[r]);saveLayout()})
 }
 function renderList(){
  const q=$<HTMLInputElement>('searchInput').value.toLocaleLowerCase().trim();
@@ -445,10 +408,6 @@ $('themeButton').addEventListener('click', toggleTheme);
 if (binding) {
     try { document.body.classList.toggle('dark', localStorage.getItem('clawen.ui.theme') === 'dark'); } catch {}
 }
-$('layoutButton').addEventListener('click',()=>{const m=$('layoutMenu');m.hidden=!m.hidden;$('layoutButton').setAttribute('aria-expanded',String(!m.hidden))});
-$('layoutRows').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-move]');if(b)move(b.dataset.move as Panel,Number(b.dataset.delta))});
-$('layoutRows').addEventListener('change',e=>{const t=e.target as HTMLInputElement;if(t.dataset.show)setVisible(t.dataset.show as Panel,t.checked)});
-$('resetLayout').addEventListener('click',()=>{layout=defaultLayout();narrowPrimary='chat';narrowSidebar=false;restorable=null;applyLayout()});
 $('sidebarToggle').addEventListener('click',()=>setVisible('conversations',!displayedPanels().conversations));
 $('maximizeOffice').addEventListener('click',()=>{
  if (isNarrow()) { narrowPrimary = 'chat'; applyLayout(false); return; }
@@ -463,7 +422,6 @@ document.addEventListener('keydown', event => {
         $('sidebarToggle').focus();
     }
 });
-document.addEventListener('pointerdown',e=>{if(!$('layoutMenu').contains(e.target as Node)&&!$('layoutButton').contains(e.target as Node)){$('layoutMenu').hidden=true;$('layoutButton').setAttribute('aria-expanded','false')}});
 window.addEventListener('message',e=>{
  if(e.source!==frame.contentWindow||!e.data||typeof e.data!=='object')return;
  if(e.data.type==='clawen-office-raster'){
@@ -502,7 +460,7 @@ window.addEventListener('message',e=>{
  if(e.data.type==='clawen-office-select'&&(liveChat ? liveAgents : agents).some(a=>a.id===e.data.id)){selectAgent(e.data.id,true)}
 });
 if (binding) installRosterControls(binding);
-const providerSettings = installProviderSettings();
+const providerSettings = installProviderSettings(layoutSettings);
 window.addEventListener('clawen:settings-visibility', () => applyLayout(false));
 installOnboarding(providerSettings, agents);
 

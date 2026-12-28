@@ -77,14 +77,7 @@
 .workspace-rail .rail-button:hover { background: var(--hover); color: var(--text); }
 .workspace-rail .rail-button[aria-pressed="true"] { color: var(--text); background: var(--selected); }
 
-.runtime-live .layout-popover {
-    left: 43px;
-    right: auto;
-    top: auto;
-    bottom: 85px;
-    z-index: 50;
-    width: min(300px, calc(100vw - 53px));
-}
+
 .runtime-live .conversations { min-width: 210px; max-width: 500px; background: var(--aside); }
 .runtime-live .chat { min-width: 320px; container-type: inline-size; background: var(--chat); }
 .runtime-live .office { min-width: 220px; background: var(--bg); }
