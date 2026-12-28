@@ -16,6 +16,9 @@ import (
 //go:embed all:frontend
 var frontend embed.FS
 
+//go:embed frontend/icon.png
+var appIcon []byte
+
 // Preview exposes only local UI readiness. There is no agent engine,
 // shell access, API key storage, or network service in version 0.0.1.
 type Preview struct{}
@@ -46,7 +49,7 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnDomReady:       func(_ context.Context) { log.Print("Clawen 0.0.1 desktop UI loaded") },
 		Bind:             []interface{}{preview},
-		Linux:            &linux.Options{ProgramName: "clawen", WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
+		Linux:            &linux.Options{ProgramName: "clawen", Icon: appIcon, WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
 	}); err != nil {
 		log.Fatal(fmt.Errorf("launch Clawen: %w", err))
 	}

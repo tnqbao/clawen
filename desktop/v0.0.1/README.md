@@ -24,3 +24,9 @@ Public V10.7 web demo unaffected. Native assets remain local.
 - Native 2x sprite pages requested at high raster density; 18 supported clips. Other clips and original low-resolution screen videos retain their original detail.
 - Native WebKit tested: 635×548 CSS renders at 1270×1096 (DPR 1, 2× backing). Browser QA passed at 1440×850 and 1920×1016 and 4× zoom; no JS/HTTP errors. Public web renderer unchanged.
 - Updated executable and package. Old binary saved as `build/bin/clawen-pre-hidpi`. Running previous window remains open; close and relaunch to use the new binary.
+
+## App branding (0.0.1 + branding1)
+The approved paw/terminal logo is used in the sidebar, page favicon, and native app icon. `frontend/icon.png` is a transparent 256px runtime derivative of the supplied logo, not a redraw; its original artwork stays outside the repository.
+- Linux: `./build.sh`; `./packaging/build-deb.sh` packages the built app with hicolor icons and the existing desktop entry (requires Pillow).
+- Windows x64: `./packaging/build-windows.sh` on Linux with Go/TypeScript and NSIS (`MAKENSIS` may specify the compiler). This embeds a multi-resolution icon into the GUI executable and creates a non-admin installer; WebView2 Runtime is required. The Windows build remains UI-only.
+- No avatar, office, layout, or public web changes.
