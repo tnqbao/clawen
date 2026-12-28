@@ -23,7 +23,7 @@ def verify(base):
         wait_for(page, lambda state: state["deskCount"] == 1 and len(state["screens"]) == 1
                  and state["screens"][0]["ready"] >= 2)
         assert page.evaluate(API + ".getCamera().zoom") > 1.6
-        assert frame.locator("#compactOfficeCount").inner_text() == "1 agent · 1 đang làm việc"
+        assert frame.locator("#compactOfficeCount").inner_text() == "1 agent · 1 working"
 
         frame.locator("#zoomReset").click()
         assert page.evaluate(API + ".getCamera().zoom") == 1

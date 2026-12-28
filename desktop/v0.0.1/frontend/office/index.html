@@ -1,119 +1,119 @@
 <!doctype html>
-<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Clawen — Office preview</title><meta name="description" content="Public 2.5D office demo for Claven's six cat skins."><link rel="stylesheet" href="style.css?v=10.7"><link rel="stylesheet" href="desktop-office.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title data-vi="Clawen — Xem trước văn phòng">Clawen — Office preview</title><meta name="description" content="Public 2.5D office demo for Claven's six cat skins."><link rel="stylesheet" href="style.css?v=10.7"><link rel="stylesheet" href="desktop-office.css"></head>
 <body class="desktop-office">
 <div class="app" id="app">
   <aside class="nav" id="leftSidebar">
     <div class="brand"><span class="brand-mark"><svg width="29" height="29" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 14 7 4 14 10h4l7-6 2 10c3 5 1 13-11 13S2 19 5 14Z" fill="#26282b"/><circle cx="11" cy="17" r="2.5" fill="#fff"/><circle cx="21" cy="17" r="2.5" fill="#fff"/><path d="M9 25h14" stroke="#ed6a43" stroke-width="2.8" stroke-linecap="round"/></svg></span><span>Claven</span></div>
-    <div class="nav-label">Workspace</div>
-    <button class="nav-active"><span class="nav-icon">▦</span> Văn phòng</button>
-    <div class="nav-label people-label">Đội ngũ · 6</div>
+    <div class="nav-label" data-vi="Không gian làm việc">Workspace</div>
+    <button class="nav-active"><span class="nav-icon">▦</span> <span data-vi="Văn phòng">Office</span></button>
+    <div class="nav-label people-label" data-vi="Đội ngũ · 6">Team · 6</div>
     <div id="navCats" class="cat-list"></div>
-    <div class="nav-bottom"><span class="little-dot"></span> Demo client-side · V10.7<br><span class="muted">Rigby2D · Local render</span></div>
+    <div class="nav-bottom"><span class="little-dot"></span> <span data-vi="Demo phía máy khách · V10.7">Demo client-side · V10.7</span><br><span class="muted" data-vi="Rigby2D · Render cục bộ">Rigby2D · Local render</span></div>
   </aside>
   <main class="main">
-    <header class="header"><div><div class="eyebrow">CLAVEN / MOTION LAB</div><h1>Văn phòng Claven</h1><p>Sáu mèo cùng rig · làm việc, sinh hoạt và giao tiếp</p></div><div class="header-actions"><div class="head-status"><span class="little-dot"></span><span id="liveStatus">Đang tải assets</span></div><div class="sidebar-toggles" role="group" aria-label="Ẩn hiện sidebar">
-<button id="toggleNav" class="sidebar-toggle" type="button" aria-controls="leftSidebar" aria-expanded="true" title="Ẩn thanh trái" aria-label="Ẩn thanh trái"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.6"/><path d="m7 10-2 2 2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<button id="toggleControls" class="sidebar-toggle" type="button" aria-controls="rightSidebar" aria-expanded="true" title="Ẩn thanh phải" aria-label="Ẩn thanh phải"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M15 4v16" stroke="currentColor" stroke-width="1.6"/><path d="m17 10 2 2-2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <header class="header"><div><div class="eyebrow">CLAVEN / MOTION LAB</div><h1 data-vi="Văn phòng Claven">Claven office</h1><p data-vi="Sáu mèo cùng rig · làm việc, sinh hoạt và giao tiếp">Six cats · work, leisure and social animation</p></div><div class="header-actions"><div class="head-status"><span class="little-dot"></span><span id="liveStatus" data-vi="Đang tải assets">Loading assets</span></div><div class="sidebar-toggles" role="group" aria-label="Toggle sidebars" data-vi-aria-label="Ẩn hiện sidebar">
+<button id="toggleNav" class="sidebar-toggle" type="button" aria-controls="leftSidebar" aria-expanded="true" title="Hide left sidebar" aria-label="Hide left sidebar" data-vi-title="Ẩn thanh trái" data-vi-aria-label="Ẩn thanh trái"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M9 4v16" stroke="currentColor" stroke-width="1.6"/><path d="m7 10-2 2 2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button id="toggleControls" class="sidebar-toggle" type="button" aria-controls="rightSidebar" aria-expanded="true" title="Hide right sidebar" aria-label="Hide right sidebar" data-vi-title="Ẩn thanh phải" data-vi-aria-label="Ẩn thanh phải"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M15 4v16" stroke="currentColor" stroke-width="1.6"/><path d="m17 10 2 2-2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 </div></div></header>
-    <div class="mobile-cats" id="mobileCats"></div><section class="room-card" aria-label="Văn phòng tương tác">
-      <div class="room-top"><div><strong>Văn phòng</strong><span class="tiny" id="occupancy">6 / 6 bàn</span></div><div class="room-tools"><button id="autoBtn" class="quiet" type="button" aria-pressed="false">Tự động</button><button id="pauseBtn" class="quiet" type="button" aria-pressed="false">Tạm dừng</button></div></div>
-      <div class="scene-tabs" role="group" aria-label="Không gian">
-<button id="sceneOffice" class="scene-tab" type="button" aria-pressed="true">Văn phòng</button>
-<button id="sceneProject" class="scene-tab" type="button" aria-pressed="false">Project</button>
-<button id="scenePlaza" class="scene-tab" type="button" aria-pressed="false">Plaza</button>
-<button id="themeBtn" class="theme-btn" type="button" aria-pressed="false" aria-label="Đổi giao diện sáng tối">☾ <span>Dark mode</span></button>
+    <div class="mobile-cats" id="mobileCats"></div><section class="room-card" aria-label="Interactive office" data-vi-aria-label="Văn phòng tương tác">
+      <div class="room-top"><div><strong data-vi="Văn phòng">Office</strong><span class="tiny" id="occupancy" data-vi="6 / 6 bàn">6 / 6 desks</span></div><div class="room-tools"><button id="autoBtn" class="quiet" type="button" aria-pressed="false" data-vi="Tự động">Auto</button><button id="pauseBtn" class="quiet" type="button" aria-pressed="false" data-vi="Tạm dừng">Pause</button></div></div>
+      <div class="scene-tabs" role="group" aria-label="Spaces" data-vi-aria-label="Không gian">
+<button id="sceneOffice" class="scene-tab" type="button" aria-pressed="true" data-vi="Văn phòng">Office</button>
+<button id="sceneProject" class="scene-tab" type="button" aria-pressed="false" data-vi="Dự án">Project</button>
+<button id="scenePlaza" class="scene-tab" type="button" aria-pressed="false" data-vi="Quảng trường">Plaza</button>
+<button id="themeBtn" class="theme-btn" type="button" aria-pressed="false" aria-label="Toggle light or dark theme" data-vi-aria-label="Đổi giao diện sáng tối">☾ <span data-vi="Giao diện tối">Dark mode</span></button>
 </div>
 <div class="stage-wrap" id="officeStage">
-        <canvas id="office" width="1100" height="950" aria-label="Văn phòng sáu bàn, quầy cà phê, máy chạy bộ, giường và khu vệ sinh"></canvas>
-        <div id="stationOverlay" class="station-overlay" aria-label="Chọn bàn làm việc"></div>
-        <div class="camera-controls" role="group" aria-label="Zoom văn phòng"><button id="zoomOut" type="button" aria-label="Thu nhỏ">−</button><button id="zoomReset" type="button" aria-label="Đặt lại zoom">100%</button><button id="zoomIn" type="button" aria-label="Phóng to">+</button></div><div id="loadCover" class="load-cover"><span class="spinner"></span><span>Đang chuẩn bị văn phòng…</span></div>
+        <canvas id="office" width="1100" height="950" aria-label="Office with desks, coffee bar, treadmill, bed and restroom" data-vi-aria-label="Văn phòng sáu bàn, quầy cà phê, máy chạy bộ, giường và khu vệ sinh"></canvas>
+        <div id="stationOverlay" class="station-overlay" aria-label="Select workstation" data-vi-aria-label="Chọn bàn làm việc"></div>
+        <div class="camera-controls" role="group" aria-label="Office zoom" data-vi-aria-label="Zoom văn phòng"><button id="zoomOut" type="button" aria-label="Zoom out" data-vi-aria-label="Thu nhỏ">−</button><button id="zoomReset" type="button" aria-label="Reset zoom" data-vi-aria-label="Đặt lại zoom">100%</button><button id="zoomIn" type="button" aria-label="Zoom in" data-vi-aria-label="Phóng to">+</button></div><div id="loadCover" class="load-cover"><span class="spinner"></span><span data-vi="Đang chuẩn bị văn phòng…">Preparing office…</span></div>
       </div>
       <div id="alternateStage" hidden>
-  <div id="altCaption" class="alt-caption"><strong id="altTitle">Project</strong><span id="altDetail">3 bàn · preview assets</span></div>
-  <div class="alternate-canvas-wrap" id="altCanvasWrap"><canvas id="alternateCanvas" width="832" height="320" aria-label="Xem trước không gian"></canvas></div>
+  <div id="altCaption" class="alt-caption"><strong id="altTitle" data-vi="Dự án">Project</strong><span id="altDetail" data-vi="3 bàn · preview assets">3 desks · asset preview</span></div>
+  <div class="alternate-canvas-wrap" id="altCanvasWrap"><canvas id="alternateCanvas" width="832" height="320" aria-label="Space preview" data-vi-aria-label="Xem trước không gian"></canvas></div>
   <div id="plazaFeatures" class="plaza-features" hidden></div>
-  <div id="centerPreview" class="center-preview" hidden><div><strong>Bàn làm việc trung tâm</strong><p>Miniature 2.5D · xem thử asset</p></div><canvas id="centerCanvas" width="234" height="234" aria-label="Bàn làm việc trung tâm"></canvas></div>
-  <div class="alt-note">Xem thử không gian và asset. Chưa phải workspace agent thật.</div>
+  <div id="centerPreview" class="center-preview" hidden><div><strong data-vi="Bàn làm việc trung tâm">Center workstation</strong><p data-vi="Miniature 2.5D · xem thử asset">2.5D miniature · asset preview</p></div><canvas id="centerCanvas" width="234" height="234" aria-label="Center workstation" data-vi-aria-label="Bàn làm việc trung tâm"></canvas></div>
+  <div class="alt-note" data-vi="Xem thử không gian và asset. Chưa phải workspace agent thật.">Space and asset preview, not a real agent workspace.</div>
 </div>
-<div class="room-bottom" id="officeLegend"><span><i class="status-swatch working"></i> Đang làm việc</span><span><i class="status-swatch walking"></i> Đi / chạy</span><span><i class="status-swatch free"></i> Bàn trống</span><button id="petBtn" class="pet-toggle" type="button" aria-pressed="true"><span>🐾</span> Thú cưng</button><span class="room-hint">Chọn mèo rồi bấm bàn hoặc khu hoạt động</span></div>
+<div class="room-bottom" id="officeLegend"><span><i class="status-swatch working"></i> <span data-vi="Đang làm việc">Working</span></span><span><i class="status-swatch walking"></i> <span data-vi="Đi / chạy">Walk / run</span></span><span><i class="status-swatch free"></i> <span data-vi="Bàn trống">Empty desk</span></span><button id="petBtn" class="pet-toggle" type="button" aria-pressed="true"><span>🐾</span> <span data-vi="Thú cưng">Pet</span></button><span class="room-hint" data-vi="Chọn mèo rồi bấm bàn hoặc khu hoạt động">Select a cat, then a desk or activity area</span></div>
     </section>
-    <footer class="foot">Demo hoạt họa 2D · Chọn nhân vật, hoạt động hoặc bật chế độ tự động.</footer>
+    <footer class="foot" data-vi="Demo hoạt họa 2D · Chọn nhân vật, hoạt động hoặc bật chế độ tự động.">2D animation demo · Select a character, action or enable auto mode.</footer>
   </main>
   <aside class="controls" id="rightSidebar">
-    <div class="panel-head"><div class="eyebrow">ĐIỀU KHIỂN</div><h2>Nhân vật</h2></div>
-    <div id="inspector" class="inspector"><div id="catPortrait" class="portrait"><canvas id="portraitCanvas" width="192" height="192"></canvas></div><div class="inspector-meta"><strong id="catTitle">Mèo đen</strong><span id="catState" class="chip">Đang gõ phím</span></div><p id="catDesk">Bàn 01</p></div>
-    <div class="panel-tabs" role="tablist" aria-label="Nhóm hành vi">
-      <button id="lifeTab" role="tab" type="button" aria-selected="false" aria-controls="lifePanel">Sinh hoạt</button>
-      <button id="socialTab" role="tab" type="button" aria-selected="true" aria-controls="socialPanel">Giao tiếp</button>
-      <button id="screenTab" role="tab" type="button" aria-selected="false" aria-controls="screenPanel">Màn hình</button>
+    <div class="panel-head"><div class="eyebrow" data-vi="ĐIỀU KHIỂN">CONTROLS</div><h2 data-vi="Nhân vật">Character</h2></div>
+    <div id="inspector" class="inspector"><div id="catPortrait" class="portrait"><canvas id="portraitCanvas" width="192" height="192"></canvas></div><div class="inspector-meta"><strong id="catTitle" data-vi="Mèo đen">Black cat</strong><span id="catState" class="chip" data-vi="Đang gõ phím">Typing</span></div><p id="catDesk" data-vi="Bàn 01">Desk 01</p></div>
+    <div class="panel-tabs" role="tablist" aria-label="Behavior groups" data-vi-aria-label="Nhóm hành vi">
+      <button id="lifeTab" role="tab" type="button" aria-selected="false" aria-controls="lifePanel" data-vi="Sinh hoạt">Leisure</button>
+      <button id="socialTab" role="tab" type="button" aria-selected="true" aria-controls="socialPanel" data-vi="Giao tiếp">Social</button>
+      <button id="screenTab" role="tab" type="button" aria-selected="false" aria-controls="screenPanel" data-vi="Màn hình">Screens</button>
     </div>
     <div id="lifePanel" role="tabpanel" aria-labelledby="lifeTab" hidden>
-    <div class="section-label">Tại bàn làm việc</div>
+    <div class="section-label" data-vi="Tại bàn làm việc">At the desk</div>
     <div class="actions">
-      <button id="typeBtn" type="button"><span class="action-icon">⌨</span><span>Gõ phím</span></button>
-      <button id="gameBtn" type="button"><span class="action-icon">▣</span><span>Chơi game</span></button>
-      <button id="seatIdleBtn" type="button"><span class="action-icon">○</span><span>Ngồi nghỉ</span></button>
-      <button id="chairSleepBtn" type="button"><span class="action-icon">☾</span><span>Ngủ gục</span></button>
-      <button id="coffeeSeatBtn" type="button"><span class="action-icon">☕</span><span>Cà phê tại bàn</span></button>
+      <button id="typeBtn" type="button"><span class="action-icon">⌨</span><span data-vi="Gõ phím">Type</span></button>
+      <button id="gameBtn" type="button"><span class="action-icon">▣</span><span data-vi="Chơi game">Playing a game</span></button>
+      <button id="seatIdleBtn" type="button"><span class="action-icon">○</span><span data-vi="Ngồi nghỉ">Seated idle</span></button>
+      <button id="chairSleepBtn" type="button"><span class="action-icon">☾</span><span data-vi="Ngủ gục">Nap</span></button>
+      <button id="coffeeSeatBtn" type="button"><span class="action-icon">☕</span><span data-vi="Cà phê tại bàn">Coffee at desk</span></button>
     </div>
-    <div class="section-label">Di chuyển &amp; sinh hoạt</div>
+    <div class="section-label" data-vi="Di chuyển &amp; sinh hoạt">Movement &amp; leisure</div>
     <div class="actions">
-      <button id="walkBtn" type="button"><span class="action-icon">◉</span><span>Đi dạo</span></button>
-      <button id="idleBtn" type="button"><span class="action-icon">○</span><span>Đứng nghỉ</span></button>
-      <button id="coffeeBtn" type="button"><span class="action-icon">☕</span><span>Uống tại quầy</span></button>
-      <button id="carryBtn" type="button"><span class="action-icon">♨</span><span>Mang ly về bàn</span></button>
-      <button id="runBtn" type="button"><span class="action-icon">↟</span><span>Chạy bộ</span></button>
-      <button id="restBtn" type="button"><span class="action-icon">☾</span><span>Ngủ trên giường</span></button>
-      <button id="leaveBtn" type="button"><span class="action-icon">↗</span><span>Rời văn phòng</span></button>
-      <button id="returnBtn" type="button" disabled><span class="action-icon">↙</span><span>Quay lại</span></button>
-      <button id="toiletBtn" type="button"><span class="action-icon">▤</span><span>Đi vệ sinh</span></button>
+      <button id="walkBtn" type="button"><span class="action-icon">◉</span><span data-vi="Đi dạo">Walk around</span></button>
+      <button id="idleBtn" type="button"><span class="action-icon">○</span><span data-vi="Đứng nghỉ">Standing idle</span></button>
+      <button id="coffeeBtn" type="button"><span class="action-icon">☕</span><span data-vi="Uống tại quầy">Drink at bar</span></button>
+      <button id="carryBtn" type="button"><span class="action-icon">♨</span><span data-vi="Mang ly về bàn">Carry cup to desk</span></button>
+      <button id="runBtn" type="button"><span class="action-icon">↟</span><span data-vi="Chạy bộ">Running</span></button>
+      <button id="restBtn" type="button"><span class="action-icon">☾</span><span data-vi="Ngủ trên giường">Sleep in bed</span></button>
+      <button id="leaveBtn" type="button"><span class="action-icon">↗</span><span data-vi="Rời văn phòng">Leaving office</span></button>
+      <button id="returnBtn" type="button" disabled><span class="action-icon">↙</span><span data-vi="Quay lại">Return</span></button>
+      <button id="toiletBtn" type="button"><span class="action-icon">▤</span><span data-vi="Đi vệ sinh">Use restroom</span></button>
     </div>
     </div>
     <div id="socialPanel" role="tabpanel" aria-labelledby="socialTab">
-    <div class="section-label">Giao việc &amp; báo cáo</div>
+    <div class="section-label" data-vi="Giao việc &amp; báo cáo">Tasks &amp; reports</div>
     <div class="transfer-card">
-      <div class="transfer-from"><span>Người gửi</span><strong id="transferSender">Mèo đen</strong></div>
-      <label class="transfer-target-label" for="transferTarget">Chọn mèo nhận</label>
-      <select id="transferTarget" aria-label="Mèo nhận tài liệu"></select>
-      <div class="transfer-buttons"><button id="dispatchBtn" type="button"><span>↗</span> Giao việc</button><button id="reportBtn" type="button"><span>▤</span> Báo cáo</button></div>
-      <button id="cycleBtn" type="button" class="report-back">▶ Demo giao việc → báo cáo</button>
-      <button id="reportBackBtn" type="button" class="report-back" hidden>Báo cáo lại</button>
-      <button id="cancelTransferBtn" type="button" class="transfer-cancel" hidden>Dừng trao đổi</button>
-      <p id="transferStatus" class="transfer-status" role="status">Trao hồ sơ bên cạnh ghế, người nhận vẫn ngồi.</p>
+      <div class="transfer-from"><span data-vi="Người gửi">Sender</span><strong id="transferSender" data-vi="Mèo đen">Black cat</strong></div>
+      <label class="transfer-target-label" for="transferTarget" data-vi="Chọn mèo nhận">Select recipient</label>
+      <select id="transferTarget" aria-label="Document recipient" data-vi-aria-label="Mèo nhận tài liệu"></select>
+      <div class="transfer-buttons"><button id="dispatchBtn" type="button"><span>↗</span> <span data-vi="Giao việc">Assign task</span></button><button id="reportBtn" type="button"><span>▤</span> <span data-vi="Báo cáo">Report</span></button></div>
+      <button id="cycleBtn" type="button" class="report-back" data-vi="▶ Demo giao việc → báo cáo">▶ Task → report demo</button>
+      <button id="reportBackBtn" type="button" class="report-back" hidden data-vi="Báo cáo lại">Report back</button>
+      <button id="cancelTransferBtn" type="button" class="transfer-cancel" hidden data-vi="Dừng trao đổi">Stop handoff</button>
+      <p id="transferStatus" class="transfer-status" role="status" data-vi="Trao hồ sơ bên cạnh ghế, người nhận vẫn ngồi.">Handoff by the chair while the recipient remains seated.</p>
     </div>
-    <div class="section-label">Giao tiếp &amp; cảm xúc</div>
+    <div class="section-label" data-vi="Giao tiếp &amp; cảm xúc">Social &amp; emotions</div>
     <div class="actions emotion-actions">
-      <button id="talkSeatBtn" type="button"><span class="action-icon">…</span><span>Nói chuyện ngồi</span></button>
-      <button id="talkStandBtn" type="button"><span class="action-icon">☏</span><span>Trò chuyện đứng</span></button>
-      <button id="saluteBtn" type="button"><span class="action-icon">✋</span><span>Chào</span></button>
-      <button id="peekBtn" type="button"><span class="action-icon">◉</span><span>Nhìn quanh</span></button>
-      <button id="sighBtn" type="button"><span class="action-icon">≈</span><span>Thở dài</span></button>
-      <button id="sorryBtn" type="button"><span class="action-icon">♡</span><span>Xin lỗi</span></button>
-      <button id="stressBtn" type="button"><span class="action-icon">!</span><span>Căng thẳng</span></button>
-      <button id="fallBtn" type="button"><span class="action-icon">◇</span><span>Gục xuống</span></button>
-      <button id="ticketBtn" type="button"><span class="action-icon">▤</span><span>Nhận nhiệm vụ</span></button>
-      <button id="cheerBtn" type="button"><span class="action-icon">✦</span><span>Ăn mừng</span></button>
-      <button id="cheerGroupBtn" type="button"><span class="action-icon">✦</span><span>Cả nhóm ăn mừng</span></button>
+      <button id="talkSeatBtn" type="button"><span class="action-icon">…</span><span data-vi="Nói chuyện ngồi">Seated chat</span></button>
+      <button id="talkStandBtn" type="button"><span class="action-icon">☏</span><span data-vi="Trò chuyện đứng">Standing chat</span></button>
+      <button id="saluteBtn" type="button"><span class="action-icon">✋</span><span data-vi="Chào">Greet</span></button>
+      <button id="peekBtn" type="button"><span class="action-icon">◉</span><span data-vi="Nhìn quanh">Look around</span></button>
+      <button id="sighBtn" type="button"><span class="action-icon">≈</span><span data-vi="Thở dài">Sigh</span></button>
+      <button id="sorryBtn" type="button"><span class="action-icon">♡</span><span data-vi="Xin lỗi">Apologize</span></button>
+      <button id="stressBtn" type="button"><span class="action-icon">!</span><span data-vi="Căng thẳng">Stressed</span></button>
+      <button id="fallBtn" type="button"><span class="action-icon">◇</span><span data-vi="Gục xuống">Collapse</span></button>
+      <button id="ticketBtn" type="button"><span class="action-icon">▤</span><span data-vi="Nhận nhiệm vụ">Receive task</span></button>
+      <button id="cheerBtn" type="button"><span class="action-icon">✦</span><span data-vi="Ăn mừng">Celebrate</span></button>
+      <button id="cheerGroupBtn" type="button"><span class="action-icon">✦</span><span data-vi="Cả nhóm ăn mừng">Group celebration</span></button>
     </div>
     </div>
     <div id="screenPanel" role="tabpanel" aria-labelledby="screenTab" hidden>
-    <div class="section-label">Màn hình làm việc</div>
-    <p id="screenState" class="screen-state" role="status">Làm việc</p>
+    <div class="section-label" data-vi="Màn hình làm việc">Work screen</div>
+    <p id="screenState" class="screen-state" role="status" data-vi="Làm việc">Working</p>
     <div class="actions screen-actions">
-      <button id="screenMainBtn" type="button"><span class="action-icon">⌨</span><span>Làm việc</span></button>
-      <button id="screenFileBtn" type="button"><span class="action-icon">▤</span><span>File</span></button>
-      <button id="screenBrowserBtn" type="button"><span class="action-icon">◎</span><span>Trình duyệt / tìm kiếm</span></button>
+      <button id="screenMainBtn" type="button"><span class="action-icon">⌨</span><span data-vi="Làm việc">Working</span></button>
+      <button id="screenFileBtn" type="button"><span class="action-icon">▤</span><span data-vi="Tệp">File</span></button>
+      <button id="screenBrowserBtn" type="button"><span class="action-icon">◎</span><span data-vi="Trình duyệt / tìm kiếm">Browser / search</span></button>
       <button id="screenWindowsBtn" type="button"><span class="action-icon">▦</span><span>Windows</span></button>
-      <button id="screenAppBtn" type="button"><span class="action-icon">▣</span><span>Ứng dụng</span></button>
+      <button id="screenAppBtn" type="button"><span class="action-icon">▣</span><span data-vi="Ứng dụng">Applications</span></button>
     </div>
-    <label class="section-label" for="gamePicker">Giải trí · 16 clip mô phỏng</label>
-    <div class="screen-picker"><select id="gamePicker" aria-label="Chọn clip giải trí"></select>
-    <button id="playClipBtn" type="button">Chơi</button></div>
-    <p class="screen-note">Mèo sẽ ngồi nhìn quanh rồi mới đổi màn hình sang giải trí. Clip mô phỏng không âm thanh, không chạy game hoặc app thật.</p>
+    <label class="section-label" for="gamePicker" data-vi="Giải trí · 16 clip mô phỏng">Games · 16 simulated clips</label>
+    <div class="screen-picker"><select id="gamePicker" aria-label="Select game clip" data-vi-aria-label="Chọn clip giải trí"></select>
+    <button id="playClipBtn" type="button" data-vi="Chơi">Play</button></div>
+    <p class="screen-note" data-vi="Mèo sẽ ngồi nhìn quanh rồi mới đổi màn hình sang giải trí. Clip mô phỏng không âm thanh, không chạy game hoặc app thật.">Agents look around before switching to entertainment. Silent preview clips; no real games or apps run.</p>
     </div>
-    <div class="section-label">Chuyển bàn</div><div id="deskGrid" class="desk-grid"></div>
-    <label class="section-label" for="speed">Tốc độ mô phỏng</label><div class="speed-row"><select id="speed"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.5">1,5×</option><option value="2">2×</option></select><button id="resetBtn" class="quiet" type="button">Đặt lại</button></div>
-    <div class="technical"><strong>6 skin · 50 animation/mèo</strong><p>Animation native từ Rigby2D. Nội thất 2.5D, máy chạy bộ, quầy cà phê và khu vệ sinh từ asset Marvis; giường ngủ mới. Chọn từng hoạt động để xem.</p></div>
+    <div class="section-label" data-vi="Chuyển bàn">Change desk</div><div id="deskGrid" class="desk-grid"></div>
+    <label class="section-label" for="speed" data-vi="Tốc độ mô phỏng">Simulation speed</label><div class="speed-row"><select id="speed"><option value="0.75" data-vi="0,75×">0.75×</option><option value="1" selected>1×</option><option value="1.5" data-vi="1,5×">1.5×</option><option value="2">2×</option></select><button id="resetBtn" class="quiet" type="button" data-vi="Đặt lại">Reset</button></div>
+    <div class="technical"><strong data-vi="6 skin · 50 animation/mèo">6 skins · 50 animations per cat</strong><p data-vi="Animation native từ Rigby2D. Nội thất 2.5D, máy chạy bộ, quầy cà phê và khu vệ sinh từ asset Marvis; giường ngủ mới. Chọn từng hoạt động để xem.">Native Rigby2D animation. 2.5D furniture, treadmill, coffee bar and restroom use Marvis assets; the bed is new. Select an activity to preview.</p></div>
   </aside>
 </div>
 <script src="app.js?v=10.7" type="module"></script><script src="desktop-office.js" type="module"></script></body></html>

@@ -94,7 +94,7 @@ def verify(base):
         assert frame.locator("#zoomReset").inner_text() == "100%"
         assert frame.locator("#compactFit svg").count() == 1
         assert not frame.locator("#compactFit").inner_text().strip()
-        assert frame.locator("#compactOfficeState").inner_text() == "Sửa tệp"
+        assert frame.locator("#compactOfficeState").inner_text() == "Editing file"
         frame.locator("#zoomIn").click()
         assert frame.locator("#zoomReset").inner_text() != "100%"
         frame.locator("#compactFit").click()
