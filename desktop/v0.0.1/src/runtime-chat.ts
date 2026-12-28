@@ -40,6 +40,8 @@ export class RuntimeChat {
     private errors = new Map<string, string>();
     private historyRequests = new Map<string, number>();
     private historyTimers = new Map<string, number>();
+    private visibleRenderTimer?: number;
+    private queuedVisible?: { sessionID: string; message: ChatMessage };
     private sessionRequest = 0;
     private statusRevision = 0;
     private sessionStatuses = new Map<string, { status: RunStatus; revision: number; volatile: boolean }>();
@@ -547,6 +549,31 @@ export class RuntimeChat {
         this.historyTimers.set(sessionID, timer);
     }
 
+    private queueVisibleMessage(sessionID: string, message: ChatMessage): void {
+        // Cache text immediately; a token burst needs one Markdown render, not one per token.
+        this.queuedVisible = { sessionID, message };
+        if (this.visibleRenderTimer !== undefined) return;
+
+        this.visibleRenderTimer = window.setTimeout(() => {
+            const queued = this.queuedVisible;
+            this.visibleRenderTimer = undefined;
+            this.queuedVisible = undefined;
+
+            if (!queued || this.currentSession()?.id !== queued.sessionID
+                || this.localTurns.get(queued.sessionID) !== queued.message.turnId) return;
+
+            if (!updateVisibleMessage(queued.message)) this.renderTranscript();
+        }, 64);
+    }
+
+    private cancelVisibleMessage(sessionID?: string): void {
+        if (sessionID && this.queuedVisible?.sessionID !== sessionID) return;
+
+        window.clearTimeout(this.visibleRenderTimer);
+        this.visibleRenderTimer = undefined;
+        this.queuedVisible = undefined;
+    }
+
     private onRunEvent(event: RunEvent): void {
         if (!event || !AGENT_IDS.includes(event.agentId) || !event.sessionId || !event.turnId) return;
 
@@ -564,7 +591,7 @@ export class RuntimeChat {
 
             if (this.localTurns.get(event.sessionId) === event.turnId) {
                 const message = this.applyDelta(event);
-                if (selected && message && !updateVisibleMessage(message)) this.renderTranscript();
+                if (selected && message) this.queueVisibleMessage(event.sessionId, message);
             } else if (selected) {
                 this.scheduleHistory(event.sessionId);
             }
@@ -573,6 +600,7 @@ export class RuntimeChat {
         }
 
         if (isTerminal(event.status)) {
+            this.cancelVisibleMessage(event.sessionId);
             this.localTurns.delete(event.sessionId);
             window.clearTimeout(this.historyTimers.get(event.sessionId));
             this.historyTimers.delete(event.sessionId);
@@ -596,6 +624,7 @@ export class RuntimeChat {
     }
 
     private renderTranscript(): void {
+        this.cancelVisibleMessage();
         const session = this.currentSession();
         const id = session?.id || '';
         renderMessages(this.messages.get(id) ?? [], this.currentAgent(),

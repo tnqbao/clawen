@@ -111,7 +111,11 @@ FIXTURE = r"""
             if (prompt !== 'fast' && prompt !== 'cancel me') {
                 setTimeout(() => {
                     if (!running.has(id)) return;
-                    delta(item,turn,'late');
+                    if (prompt === 'burst') {
+                        for (let index = 0; index < 96; index++) delta(item,turn,'chunk-'+index+' ');
+                    } else {
+                        delta(item,turn,'late');
+                    }
                 }, 220);
                 setTimeout(() => {
                     if (running.has(id)) finish(item,turn,'completed');
@@ -210,6 +214,27 @@ def run():
             assert 'Early Early' not in page.locator('#transcript').inner_text()
             wait_mode(page, 'black', 'seatedIdle')
             assert page.locator('#runtimeCancel').is_hidden()
+
+            # A burst of provider tokens mutates cached text but coalesces visible Markdown work.
+            before = page.evaluate('window.__testCounters.messages')
+            page.locator('#draft').fill('burst')
+            page.locator('#sendButton').click()
+            wait_content(page, 'Early ')
+            page.evaluate("""
+                () => {
+                    window.__markdownUpdates=0;
+                    new MutationObserver(records => {
+                        window.__markdownUpdates += records.filter(record =>
+                            record.target instanceof HTMLElement && record.target.classList.contains('runtime-content')
+                        ).length;
+                    }).observe(document.querySelector('#transcript'), {childList:true, subtree:true});
+                }
+            """)
+            wait_content(page, 'chunk-95')
+            assert page.evaluate('window.__markdownUpdates') <= 5
+            wait_mode(page, 'black', 'seatedIdle')
+            assert page.evaluate('window.__testCounters.messages') - before <= 2
+            assert page.locator('.runtime-content').last.inner_text().count('chunk-95') == 1
 
             # Fast completion before the Send RPC returns must never resurrect a "running" turn.
             page.locator('#draft').fill('fast')
