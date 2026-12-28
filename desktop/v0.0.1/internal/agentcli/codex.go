@@ -1,0 +1,106 @@
+package agentcli
+
+import "strings"
+
+type codexAdapter struct{}
+
+func (codexAdapter) provider() Provider {
+	return Provider{ID: Codex, Name: "Codex", Executable: "codex"}
+}
+
+func (codexAdapter) args(req Request) []string {
+	// The global options are also available on the resume path; do not ask
+	// for approval or grant wider permissions to a resumed thread.
+	args := []string{"--sandbox", "read-only", "--ask-for-approval", "never", "exec"}
+	if req.SessionID != "" {
+		args = append(args, "resume")
+	}
+
+	args = append(args,
+		"--json", "--color", "never", "--skip-git-repo-check", "--ignore-user-config",
+		"-c", `approval_policy="never"`,
+		"-c", `sandbox_mode="read-only"`,
+		"-c", `web_search="disabled"`,
+		"--disable", "apps",
+		"--disable", "hooks",
+		"--disable", "computer_use",
+		"--disable", "browser_use",
+		"--disable", "browser_use_external",
+		"--disable", "multi_agent",
+		"--disable", "multi_agent_v2",
+		"--disable", "plugins",
+	)
+
+	if req.SessionID == "" {
+		args = append(args, "--no-read-memories", "--no-subagents")
+	} else {
+		args = append(args, req.SessionID)
+	}
+
+	// The explicit "-" reads the prompt from stdin, not process arguments.
+	return append(args, "-")
+}
+
+func (codexAdapter) parser() eventParser {
+	return &codexParser{snapshots: make(map[string]string)}
+}
+
+type codexParser struct {
+	snapshots map[string]string
+}
+
+type codexEvent struct {
+	Type     string `json:"type"`
+	ThreadID string `json:"thread_id"`
+	Item     struct {
+		ID   string `json:"id"`
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"item"`
+}
+
+func (p *codexParser) parse(line []byte, s *streamState) error {
+	var event codexEvent
+	if err := decodeEvent(line, &event); err != nil {
+		return err
+	}
+
+	switch event.Type {
+	case "thread.started":
+		return s.start(event.ThreadID)
+	case "item.started", "item.updated", "item.completed":
+		return p.item(event, s)
+	case "turn.completed":
+		s.complete = true
+	case "turn.failed":
+		s.rejected = true
+	}
+
+	return nil
+}
+
+func (p *codexParser) item(event codexEvent, s *streamState) error {
+	item := event.Item
+	if item.Type != "agent_message" {
+		return nil
+	}
+
+	if item.ID == "" {
+		return ErrInvalidStream
+	}
+
+	// Codex sends text snapshots on item updates and completion, not
+	// necessarily token deltas. Deliver only the newly appended suffix.
+	previous := p.snapshots[item.ID]
+	if !strings.HasPrefix(item.Text, previous) {
+		return ErrInvalidStream
+	}
+
+	if err := s.text(strings.TrimPrefix(item.Text, previous)); err != nil {
+		return err
+	}
+
+	p.snapshots[item.ID] = item.Text
+
+	return nil
+}
