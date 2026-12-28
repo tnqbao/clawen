@@ -1,0 +1,121 @@
+.runtime-session-row {
+    display: grid;
+    gap: 5px;
+    flex: none;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--line);
+}
+
+.runtime-session-select {
+    display: flex;
+    gap: 7px;
+}
+
+.runtime-session-select select,
+.runtime-form select,
+.runtime-form input {
+    min-width: 0;
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--white);
+    color: var(--text);
+    padding: 7px 9px;
+    font: inherit;
+}
+
+.runtime-session-select button,
+.runtime-path button {
+    flex: none;
+    padding: 5px 10px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--white);
+}
+
+.runtime-workspace {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.runtime-message {
+    overflow-wrap: anywhere;
+    margin-block: 12px;
+}
+
+.runtime-content {
+    white-space: pre-wrap;
+}
+
+.runtime-empty,
+.runtime-message-status {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.runtime-empty {
+    text-align: center;
+    margin: 22px 10px;
+}
+
+.runtime-error {
+    color: #b75555 !important;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+}
+
+.runtime-live .working-status i {
+    background: var(--muted);
+}
+
+.runtime-live .working-status.runtime-running i {
+    background: var(--status);
+}
+
+.runtime-cancel {
+    margin-left: auto;
+    padding: 5px 9px;
+    color: #b75555;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+}
+
+.runtime-cancel:not([hidden]) + .send-button {
+    margin-left: 0;
+}
+
+.runtime-form {
+    display: grid;
+    gap: 13px;
+}
+
+.runtime-form label {
+    display: grid;
+    gap: 5px;
+}
+
+.runtime-path {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.runtime-path span {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.runtime-primary {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--card);
+    padding: 8px 12px;
+    font-weight: 550;
+}

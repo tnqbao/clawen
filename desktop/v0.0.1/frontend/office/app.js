@@ -1448,6 +1448,28 @@ function setupCameraUI(){
  }
  room.addEventListener('pointerup',end);room.addEventListener('pointercancel',end);room.addEventListener('lostpointercapture',end);syncZoomUI();
 }
+// The desktop runtime owns worker activity. The renderer only visualizes it.
+let runtimeControlled = false;
+
+window.addEventListener('message', event => {
+ if (event.source !== parent || parent === window || event.data?.type !== 'clawen-shell-runtime-state') return;
+ if (!ready || !Array.isArray(event.data.running)) return;
+
+ const ids = new Set(theme.map(cat => cat.id));
+ if (!event.data.running.every(id => ids.has(id))) return;
+
+ runtimeControlled = true;
+ auto = false;
+ const running = new Set(event.data.running);
+
+ for (const actor of actors) {
+  const mode = running.has(actor.id) ? 'typing' : 'seatedIdle';
+  if (actor.mode === mode && actor.desk != null) continue;
+
+  goHome(actor, mode);
+ }
+});
+
 function setupUI(){
  setupSidebarToggles();setupSceneViews();setupTransferUI();setupCameraUI();
  $('lifeTab').addEventListener('click',()=>setPanel('life'));$('socialTab').addEventListener('click',()=>setPanel('social'));$('screenTab').addEventListener('click',()=>setPanel('screen'));
@@ -1468,11 +1490,11 @@ function setupUI(){
   }
  }
  for(const d of desks){
-  const tag=document.createElement('button');tag.type='button';tag.className='station-tag';tag.id='tag-'+d.id;tag.dataset.worldX=d.x;tag.dataset.worldY=clamp(d.y-102,13,H-12);tag.style.left=(d.x/W*100)+'%';tag.style.top=(clamp(d.y-102,13,H-12)/H*100)+'%';tag.addEventListener('click',()=>toDesk(d.id));$('stationOverlay').append(tag);
+  const tag=document.createElement('button');tag.type='button';tag.className='station-tag';tag.id='tag-'+d.id;tag.dataset.worldX=d.x;tag.dataset.worldY=clamp(d.y-102,13,H-12);tag.style.left=(d.x/W*100)+'%';tag.style.top=(clamp(d.y-102,13,H-12)/H*100)+'%';tag.addEventListener('click',()=>{if(!runtimeControlled)toDesk(d.id);});$('stationOverlay').append(tag);
   const b=document.createElement('button');b.type='button';b.className='desk-button';b.id='desk-'+d.id;b.innerHTML='Bàn '+num(d.id)+'<span>Trống</span>';b.addEventListener('click',()=>toDesk(d.id));$('deskGrid').append(b);
  }
  for(const z of zones){
-   const tag=document.createElement('button');tag.type='button';tag.className='station-tag zone';tag.id='zone-'+z.id;tag.dataset.worldX=z.tagX;tag.dataset.worldY=z.tagY;tag.style.left=(z.tagX/W*100)+'%';tag.style.top=(z.tagY/H*100)+'%';tag.addEventListener('click',()=>toZone(z.id));$('stationOverlay').append(tag);
+   const tag=document.createElement('button');tag.type='button';tag.className='station-tag zone';tag.id='zone-'+z.id;tag.dataset.worldX=z.tagX;tag.dataset.worldY=z.tagY;tag.style.left=(z.tagX/W*100)+'%';tag.style.top=(z.tagY/H*100)+'%';tag.addEventListener('click',()=>{if(!runtimeControlled)toZone(z.id);});$('stationOverlay').append(tag);
    $(z.id+'Btn').addEventListener('click',()=>toZone(z.id));
  }
  $('leaveBtn').addEventListener('click',()=>startLeaving());$('returnBtn').addEventListener('click',()=>startReturning());$('walkBtn').addEventListener('click',()=>wander());$('typeBtn').addEventListener('click',()=>goHome());$('gameBtn').addEventListener('click',()=>{setPanel('screen');startGame(actor(selected),$('gamePicker').value||'game-01');});$('seatIdleBtn').addEventListener('click',()=>goHome(actor(selected),'seatedIdle'));$('chairSleepBtn').addEventListener('click',()=>goHome(actor(selected),'chairSleep'));$('coffeeSeatBtn').addEventListener('click',()=>goHome(actor(selected),'coffeeSeated'));$('carryBtn').addEventListener('click',()=>startCarry());
@@ -1484,7 +1506,7 @@ function setupUI(){
  room.addEventListener('pointermove',e=>{if(!ready||performance.now()<zoomSuppressUntil||cameraGesture.dragged)return;hoverPoint=worldPoint(e);const a=hitActor(hoverPoint);hoverCat=a?.id||null;room.style.cursor=a?'pointer':'default';});
  room.addEventListener('pointerleave',()=>{hoverCat=null;hoverPoint=null;room.style.cursor='default';});
  room.addEventListener('click',e=>{
-  if(!ready||performance.now()<zoomSuppressUntil)return;const p=worldPoint(e),hit=hitActor(p);if(hit){choose(hit.id);return;}if(gateBusy(actor(selected))||transferBusy(actor(selected)))return;
+  if(!ready||performance.now()<zoomSuppressUntil)return;const p=worldPoint(e),hit=hitActor(p);if(hit){choose(hit.id);return;}if(runtimeControlled)return;if(gateBusy(actor(selected))||transferBusy(actor(selected)))return;
   const z=zones.find(z=>p.x<300&&Math.abs(p.y-z.y)<110);if(z){toZone(z.id);return;}
   let d=desks.find(d=>Math.abs(d.x-p.x)<112&&p.y>d.y-95&&p.y<d.y+105);if(d){toDesk(d.id);return;}
   toFloor(p);
