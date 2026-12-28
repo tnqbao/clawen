@@ -68,6 +68,36 @@
             await click('#onboardingSkip');
         }
 
+        // Verify the actual GTK/WebKit document reload, not only Chromium.
+        if (fixture.phase === 'first') {
+            const marker = 'clawen.native-qa.locale-phase';
+            const phase = sessionStorage.getItem(marker);
+            if (phase !== 'done') {
+                if (!phase) {
+                    assert(document.documentElement.lang === 'en', 'English must be default');
+                    await until(() => localStorage.getItem('clawen.setup.completed.v1') === 'true', 'onboarding complete');
+                    await click('#settingsBottom');
+                } else {
+                    await until(() => !qs('#providerSettingsPage')?.hidden, 'restore settings after language change');
+                }
+
+                if (phase === 'english-requested') {
+                    assert(document.documentElement.lang === 'en', 'English reload must persist');
+                    await click('#settingsBack');
+                    sessionStorage.setItem(marker, 'done');
+                    report('native English/Vietnamese language reload and settings restoration verified');
+                } else {
+                    const language = await until(() => qs('.settings-language'), 'language picker');
+                    const next = phase === 'vietnamese-requested' ? 'en' : 'vi';
+                    assert(document.documentElement.lang === (phase ? 'vi' : 'en'), 'incorrect language after native reload');
+                    sessionStorage.setItem(marker, next === 'vi' ? 'vietnamese-requested' : 'english-requested');
+                    language.value = next;
+                    language.dispatchEvent(new Event('change', { bubbles: true }));
+                    return;
+                }
+            }
+        }
+
         const chrome = await until(() => qs('#nativeWindowChrome .window-drag-grip'), 'native window chrome');
         assert(window.wails.flags.enableResize === true, 'Wails native edge resizing disabled');
         assert(getComputedStyle(chrome).getPropertyValue('--wails-draggable').trim() === 'drag', 'native grip is not draggable');
