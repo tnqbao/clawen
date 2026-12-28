@@ -168,18 +168,21 @@
         }, 'running agent typing in office', 30000);
 
         const screen = await until(() => presence()?.screens.find(item =>
-            item.id === agentId && item.key.startsWith('work-') && item.blob && item.ready >= 2 && !item.paused),
-            'native WebKit Blob monitor video', 20000);
+            item.id === agentId && item.key === 'work-file' && item.blob && item.ready >= 2 && !item.paused),
+            'native WebKit file-work monitor video', 20000);
 
         await pause(1200);
         const advanced = await until(() => presence()?.screens.find(item => item.id === agentId &&
-            item.blob && item.ready >= 2 && !item.paused && Math.abs(item.time - screen.time) > 0.1),
+            item.key === 'work-file' && item.blob && item.ready >= 2 && !item.paused && Math.abs(item.time - screen.time) > 0.1),
             'native WebKit monitor video advancement', 3000);
 
         report('office video active ' + JSON.stringify({ key: advanced.key, ready: advanced.ready,
             blob: advanced.blob, before: screen.time, after: advanced.time }));
         report('SCREEN office');
-        await pause(1200);
+        const browserScreen = await until(() => presence()?.screens.find(item =>
+            item.id === agentId && item.key === 'work-browser' && item.blob && item.ready >= 2 && !item.paused),
+            'native WebKit browser-work monitor switch', 20000);
+        report('office switched to actual web-search screen ' + browserScreen.key);
     }
 
     async function assertToolActivity(sessionId) {
@@ -187,6 +190,8 @@
 
         const tools = await api().ListToolActivity(sessionId);
         assert(tools.some(tool => tool.toolCategory === 'command' && tool.toolStatus === 'completed'), 'redacted tool lifecycle missing');
+        assert(tools.some(tool => tool.toolAction === 'read-file' && tool.startedAt > 0 && tool.updatedAt >= tool.startedAt),
+            'semantic action and measured timestamps missing');
         assert(!JSON.stringify(tools).includes('QA_SENTINEL_RAW'), 'raw tool data was persisted');
         report('redacted tool history verified');
     }

@@ -27,7 +27,7 @@ printf '%s %s\n' "$mode" "$prompt" >> "$fixture_log/fixture-events.log"
 printf '%s\n' '{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}'
 case "$prompt" in
     fixture-success)
-        printf '%s\n' '{"type":"item.started","item":{"id":"QA_SENTINEL_RAW_ID","type":"command_execution","status":"in_progress","command":"QA_SENTINEL_RAW_COMMAND"}}'
+        printf '%s\n' '{"type":"item.started","item":{"id":"QA_SENTINEL_RAW_ID","type":"command_execution","status":"in_progress","command":"cat QA_SENTINEL_RAW_COMMAND"}}'
         printf '%s\n' '{"type":"item.completed","item":{"id":"QA_SENTINEL_RAW_ID","type":"command_execution","status":"completed","exit_code":0,"aggregated_output":"QA_SENTINEL_RAW_OUTPUT"}}'
         printf '%s\n' '{"type":"item.updated","item":{"id":"ok","type":"agent_message","text":"fixture-stream"}}'
         /bin/sleep 0.7
@@ -35,6 +35,12 @@ case "$prompt" in
         ;;
     fixture-stop)
         printf '%s\n' '{"type":"item.updated","item":{"id":"stop","type":"agent_message","text":"fixture-stop-partial"}}'
+        printf '%s\n' '{"type":"item.started","item":{"id":"QA_SENTINEL_RAW_READ","type":"command_execution","status":"in_progress","command":"head QA_SENTINEL_RAW_PATH"}}'
+        /bin/sleep 4
+        printf '%s\n' '{"type":"item.completed","item":{"id":"QA_SENTINEL_RAW_READ","type":"command_execution","status":"completed","exit_code":0}}'
+        printf '%s\n' '{"type":"item.started","item":{"id":"QA_SENTINEL_RAW_WEB","type":"web_search","status":"in_progress","query":"QA_SENTINEL_RAW_QUERY"}}'
+        /bin/sleep 8
+        printf '%s\n' '{"type":"item.completed","item":{"id":"QA_SENTINEL_RAW_WEB","type":"web_search","status":"completed"}}'
         /bin/sleep 60
         ;;
     fixture-retry)
