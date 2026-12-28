@@ -209,6 +209,10 @@ export class RuntimeChat {
 
         document.addEventListener('pointerdown', event => this.closeMenus(event.target as Node));
         window.addEventListener('clawen:providers-changed', () => void this.checkProviders());
+        window.addEventListener('clawen:agent-open', event => {
+            const selected = (event as CustomEvent<{id: string}>).detail;
+            if (selected?.id && this.agents.some(agent => agent.id === selected.id)) this.selectAgent(selected.id);
+        });
         window.addEventListener('clawen:workspace-open', event => {
             const selected = (event as CustomEvent<{id: string; path: string}>).detail;
             if (!selected?.id || !selected.path) return;
@@ -470,7 +474,10 @@ export class RuntimeChat {
 
     openNewSession(agentId: AgentID = this.workspace.active().agentId, pane: ChatPane = this.workspace.focused()): void {
         const active = this.workspace.active(pane);
-        if (!this.agents.some(agent => agent.id === agentId)) return;
+        if (!this.agents.some(agent => agent.id === agentId)) {
+            window.dispatchEvent(new CustomEvent('clawen:manage-agents'));
+            return;
+        }
 
         if (!active.sessionID && !this.workspace.draft(active) && !active.workingDir) {
             if (active.agentId !== agentId) active.provider = '';
