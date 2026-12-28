@@ -58,10 +58,11 @@ type Registry interface {
 }
 
 type ProviderInfo struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Installed bool   `json:"installed"`
-	Enabled   bool   `json:"enabled"`
+	ID         string              `json:"id"`
+	Name       string              `json:"name"`
+	Installed  bool                `json:"installed"`
+	Enabled    bool                `json:"enabled"`
+	AuthStatus agentcli.AuthStatus `json:"authStatus"`
 }
 
 type EventKind string
@@ -161,6 +162,7 @@ func (s *Service) ListProviders() ([]ProviderInfo, error) {
 	for _, provider := range providers {
 		result = append(result, ProviderInfo{
 			ID: string(provider.ID), Name: provider.Name, Installed: provider.Installed, Enabled: provider.Enabled,
+			AuthStatus: provider.AuthStatus,
 		})
 	}
 

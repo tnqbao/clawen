@@ -27,6 +27,7 @@ type Provider struct {
 	Executable string     `json:"executable"`
 	Installed  bool       `json:"installed"`
 	Enabled    bool       `json:"enabled"`
+	AuthStatus AuthStatus `json:"authStatus"`
 }
 
 type Request struct {
@@ -80,15 +81,19 @@ type Registry struct {
 	mu           sync.RWMutex
 	settingsPath string
 	settings     map[ProviderID]ProviderConfig
+	auth         map[ProviderID]authRecord
+	authChecks   map[ProviderID]uint64
 }
 
 // NewRegistry discovers the supported executable names on the process PATH.
 // Installed means the CLI executable is available, not that it is authenticated.
 func NewRegistry() *Registry {
 	return &Registry{
-		adapters: []adapter{codexAdapter{}, claudeAdapter{}},
-		lookPath: lookupProviderExecutable,
-		settings: make(map[ProviderID]ProviderConfig),
+		adapters:   []adapter{codexAdapter{}, claudeAdapter{}},
+		lookPath:   lookupProviderExecutable,
+		settings:   make(map[ProviderID]ProviderConfig),
+		auth:       make(map[ProviderID]authRecord),
+		authChecks: make(map[ProviderID]uint64),
 	}
 }
 
@@ -108,9 +113,10 @@ func (r *Registry) Providers() []Provider {
 	for _, a := range r.adapters {
 		p := a.provider()
 		config := r.config(p.ID)
-		_, err := r.resolve(a, config)
+		launcher, err := r.resolve(a, config)
 		p.Installed = err == nil
 		p.Enabled = config.Enabled
+		p.AuthStatus = r.authStatus(config, launcher, p.Installed)
 		providers = append(providers, p)
 	}
 

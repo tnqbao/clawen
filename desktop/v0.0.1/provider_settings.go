@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 
 	"gauas.local/clawen/internal/agentcli"
@@ -19,6 +20,24 @@ func (r *Runtime) ListProviderSettings() ([]agentcli.ProviderSetting, error) {
 	}
 
 	return r.registry.ListSettings(), nil
+}
+
+// CheckProviderAuthentication runs only in response to the explicit settings
+// action. The selected local CLI reports status; no model request is sent.
+func (r *Runtime) CheckProviderAuthentication(id string) (agentcli.ProviderSetting, error) {
+	r.mu.RLock()
+	registry, ctx := r.registry, r.ctx
+	r.mu.RUnlock()
+
+	if registry == nil {
+		return agentcli.ProviderSetting{}, errRuntimeUnavailable
+	}
+
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	return registry.CheckAuthentication(ctx, agentcli.ProviderID(id))
 }
 
 func (r *Runtime) ConfigureProvider(input agentcli.ProviderConfig) (agentcli.ProviderSetting, error) {
