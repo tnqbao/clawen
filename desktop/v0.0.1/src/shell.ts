@@ -27,11 +27,11 @@ const legacyLayout = (): Layout => ({
 
 const defaultLayout = (): Layout => binding ? {
     order: ['conversations', 'chat', 'office'],
-    visible: { conversations: true, office: true, chat: true },
-    weights: { conversations: 248, chat: 770, office: 392 },
+    visible: { conversations: true, office: false, chat: true },
+    weights: { conversations: 244, chat: 1010, office: 375 },
 } : legacyLayout();
 
-const layoutKey = binding ? 'clawen.ui.layout.v2' : 'clawen.ui.layout.v1';
+const layoutKey = binding ? 'clawen.ui.layout.v3' : 'clawen.ui.layout.v1';
 
 function validLayout(value: Layout | null): value is Layout {
     return !!value && Array.isArray(value.order) && value.order.length === all.length
@@ -52,6 +52,12 @@ function loadLayout(): Layout {
         if (validLayout(saved)) return saved;
 
         if (binding) {
+            const prior = JSON.parse(localStorage.getItem('clawen.ui.layout.v2') || 'null') as Layout | null;
+            const previousDefault = prior?.order.join() === 'conversations,chat,office'
+                && all.every(key => prior.visible[key])
+                && prior.weights.conversations === 248 && prior.weights.chat === 770 && prior.weights.office === 392;
+            if (validLayout(prior) && !previousDefault) return prior;
+
             const old = JSON.parse(localStorage.getItem('clawen.ui.layout.v1') || 'null') as Layout | null;
             if (validLayout(old) && !isLegacyDefault(old)) return old;
         }
@@ -119,6 +125,10 @@ function updateFocusPresets(): void {
     const current = visible.chat && visible.office && visible.conversations ? 'balanced'
         : visible.chat && !visible.office ? 'chat'
         : visible.office && !visible.chat ? 'office' : '';
+
+    $('railChat').setAttribute('aria-pressed', String(visible.chat));
+    $('railOffice').setAttribute('aria-pressed', String(visible.office));
+    $('sidebarToggle').setAttribute('aria-pressed', String(visible.conversations));
 
     document.querySelectorAll<HTMLButtonElement>('[data-focus]').forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.focus === current));
@@ -230,10 +240,7 @@ function selectAgent(id:Skin,fromOffice=false){
     if(!fromOffice&&officeReady){ignoreOfficeEcho=id;frame.contentWindow?.postMessage({type:'clawen-shell-select',id},'*')}
 }
 function updateDraft(){
-    if (liveChat) {
-        liveChat.updateDraft();
-        return;
-    }
+    if (liveChat) return;
 
     const d=$<HTMLTextAreaElement>('draft');
     drafts[selected]=d.value;
@@ -290,7 +297,23 @@ $('draft').addEventListener('keydown',e=>{
 });
 $('attachButton').addEventListener('click',()=>toast('Tệp đính kèm sẽ có ở phiên bản sau.'));
 $('modelButton').addEventListener('click',providers);$('modelSelect').addEventListener('click',providers);
-$('settingsButton').addEventListener('click',providers);$('settingsBottom').addEventListener('click',providers);
+function openSettings() {
+    if (liveChat) {
+        window.dispatchEvent(new CustomEvent('clawen:open-settings'));
+        return;
+    }
+
+    providers();
+}
+
+$('settingsButton').addEventListener('click',openSettings);
+$('settingsBottom').addEventListener('click',openSettings);
+$('railChat').addEventListener('click', () => {
+    layout.visible.chat = true;
+    layout.visible.office = false;
+    applyLayout();
+});
+$('railOffice').addEventListener('click', () => setVisible('office', !layout.visible.office));
 $('scheduledButton').addEventListener('click',()=>openDialog('Tác vụ định kỳ','<p>Chưa có tác vụ. Đây là khu vực thiết kế trước cho phiên bản sau.</p>'));
 $('chatOptions').addEventListener('click',()=>{
     if (liveChat) {
@@ -312,7 +335,7 @@ function toggleTheme() {
 
 $('themeButton').addEventListener('click', toggleTheme);
 if (binding) {
-    try { document.body.classList.toggle('dark', localStorage.getItem('clawen.ui.theme') === 'dark'); } catch {}
+    try { document.body.classList.toggle('dark', localStorage.getItem('clawen.ui.theme') !== 'light'); } catch {}
 }
 $('layoutButton').addEventListener('click',()=>{const m=$('layoutMenu');m.hidden=!m.hidden;$('layoutButton').setAttribute('aria-expanded',String(!m.hidden))});
 $('layoutRows').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-move]');if(b)move(b.dataset.move as Panel,Number(b.dataset.delta))});

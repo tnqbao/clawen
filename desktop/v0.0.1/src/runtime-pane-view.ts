@@ -1,0 +1,232 @@
+import { providerAvailable, type AgentIdentity, type ChatSession, type Provider } from './runtime-client.js';
+import { MAX_PANES, type ChatPane, type ChatTab } from './runtime-workspace.js';
+import { actionButton, avatar, create, projectName, statusDot, statusLabel } from './runtime-chat-view.js';
+
+export interface PaneView {
+    root: HTMLElement;
+    tabs: HTMLElement;
+    heading: HTMLElement;
+    context: HTMLElement;
+    transcript: HTMLElement;
+    draft: HTMLTextAreaElement;
+    setup: HTMLElement;
+    agentChoice: HTMLElement;
+    agentOptions: HTMLElement;
+    providerChoice: HTMLElement;
+    providerOptions: HTMLElement;
+    workspaceButton: HTMLButtonElement;
+    workspaceLabel: HTMLElement;
+    availability: HTMLElement;
+    availabilityTitle: HTMLElement;
+    availabilityHint: HTMLElement;
+    refresh: HTMLButtonElement;
+    status: HTMLElement;
+    footer: HTMLElement;
+    send: HTMLButtonElement;
+    cancel: HTMLButtonElement;
+    closePane: HTMLButtonElement;
+    addPane: HTMLButtonElement;
+}
+
+interface PaneContext {
+    tab: ChatTab;
+    session?: ChatSession;
+    agent: AgentIdentity;
+    agents: AgentIdentity[];
+    providers: Provider[];
+}
+
+interface ComposerState {
+    session?: ChatSession;
+    provider?: Provider;
+    pending: boolean;
+    working: boolean;
+    enabled: boolean;
+    picking: boolean;
+    refreshing: boolean;
+    cancelling: boolean;
+    status: string;
+    installedAny: boolean;
+}
+
+function find<T extends HTMLElement>(root: HTMLElement, role: string): T {
+    return root.querySelector<T>('[data-part="' + role + '"]')!;
+}
+
+export function createPaneView(pane: ChatPane): PaneView {
+    const root = create('section', 'chat-pane');
+    root.dataset.pane = pane.id;
+    root.setAttribute('aria-label', 'Khung hội thoại');
+    root.innerHTML = `
+        <div class="pane-tabbar">
+            <div data-part="tabs" class="pane-tabs" role="tablist" aria-label="Phiên đang mở"></div>
+            <div class="pane-actions">
+                <button type="button" data-action="new-tab" class="pane-icon" title="Hội thoại mới" aria-label="Hội thoại mới"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
+                <button type="button" data-action="split-horizontal" class="pane-icon" title="Tách cạnh nhau" aria-label="Tách cạnh nhau"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M10 4v12"/></svg></button>
+                <button type="button" data-action="split-vertical" class="pane-icon" title="Tách trên dưới" aria-label="Tách trên dưới"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M3 10h14"/></svg></button>
+                <button type="button" data-action="add-pane" data-part="add-pane" class="pane-icon" title="Thêm khung thứ ba" aria-label="Thêm khung thứ ba"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 4v12m1-6h7M13.5 5.5v3m-1.5-1.5h3"/></svg></button>
+                <button type="button" data-action="close-pane" data-part="close-pane" class="pane-icon" title="Đóng khung" aria-label="Đóng khung"><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+            </div>
+        </div>
+        <header class="pane-heading">
+            <div data-part="heading" class="pane-title"></div>
+            <div data-part="context" class="pane-context"></div>
+        </header>
+        <article data-part="transcript" class="pane-transcript" aria-label="Lịch sử hội thoại"></article>
+        <footer class="pane-bottom">
+            <div data-part="status" class="pane-status" role="status"></div>
+            <div class="pane-composer">
+                <div data-part="availability" class="pane-availability" hidden>
+                    <div class="availability-copy"><strong data-part="availability-title"></strong><span data-part="availability-hint"></span></div>
+                    <button type="button" data-action="provider-settings" class="pane-secondary">Cài đặt CLI</button>
+                    <button type="button" data-action="refresh-provider" data-part="refresh" class="pane-secondary">Kiểm tra lại</button>
+                </div>
+                <textarea data-part="draft" class="pane-draft" aria-label="Nhập yêu cầu" placeholder="Nhập yêu cầu cho agent…"></textarea>
+                <div class="pane-composer-controls">
+                    <div data-part="setup" class="pane-setup">
+                        <details class="pane-menu"><summary data-part="agent-choice" aria-label="Chọn agent"></summary><div data-part="agent-options" class="pane-options"></div></details>
+                        <details class="pane-menu"><summary data-part="provider-choice" aria-label="Chọn CLI"></summary><div data-part="provider-options" class="pane-options"></div></details>
+                        <button type="button" data-action="pick-workspace" data-part="workspace-button" class="pane-workspace-button"><svg viewBox="0 0 20 20"><path d="M2.5 5h6l2 2h7v9h-15z"/></svg><span data-part="workspace-label">Chọn thư mục</span></button>
+                    </div>
+                    <div class="pane-send-actions">
+                        <span class="pane-keyboard-hint">Ctrl+Enter</span>
+                        <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" hidden>Hủy</button>
+                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="Gửi yêu cầu" title="Gửi yêu cầu"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button>
+                    </div>
+                </div>
+            </div>
+            <div data-part="footer" class="pane-footer-context"></div>
+        </footer>
+    `;
+
+    return {
+        root,
+        tabs: find(root, 'tabs'),
+        heading: find(root, 'heading'),
+        context: find(root, 'context'),
+        transcript: find(root, 'transcript'),
+        draft: find(root, 'draft'),
+        setup: find(root, 'setup'),
+        agentChoice: find(root, 'agent-choice'),
+        agentOptions: find(root, 'agent-options'),
+        providerChoice: find(root, 'provider-choice'),
+        providerOptions: find(root, 'provider-options'),
+        workspaceButton: find(root, 'workspace-button'),
+        workspaceLabel: find(root, 'workspace-label'),
+        availability: find(root, 'availability'),
+        availabilityTitle: find(root, 'availability-title'),
+        availabilityHint: find(root, 'availability-hint'),
+        refresh: find(root, 'refresh'),
+        status: find(root, 'status'),
+        footer: find(root, 'footer'),
+        send: find(root, 'send'),
+        cancel: find(root, 'cancel'),
+        closePane: find(root, 'close-pane'),
+        addPane: find(root, 'add-pane'),
+    };
+}
+
+export function renderTabs(
+    view: PaneView, pane: ChatPane, focused: boolean, paneCount: number,
+    sessions: Map<string, ChatSession>, agents: AgentIdentity[],
+): void {
+    view.root.classList.toggle('pane-focused', focused);
+    view.closePane.hidden = paneCount === 1;
+    view.addPane.hidden = paneCount < 2 || paneCount >= MAX_PANES;
+
+    const nodes = pane.tabs.map(tab => {
+        const session = tab.sessionID ? sessions.get(tab.sessionID) : undefined;
+        const agent = agents.find(item => item.id === tab.agentId)!;
+        const group = create('div', 'pane-tab');
+        const active = tab.id === pane.activeTabID;
+        group.classList.toggle('tab-active', active);
+
+        const button = actionButton('activate-tab', '', 'pane-tab-label');
+        button.dataset.tab = tab.id;
+        button.setAttribute('role', 'tab');
+        button.setAttribute('aria-selected', String(active));
+        button.title = session?.title || 'Hội thoại mới';
+        button.append(avatar(agent), create('span', '', button.title));
+        if (session) button.append(statusDot(session.status));
+
+        const close = actionButton('close-tab', '×', 'pane-tab-close');
+        close.dataset.tab = tab.id;
+        close.setAttribute('aria-label', 'Đóng tab ' + button.title);
+        group.append(button, close);
+        return group;
+    });
+
+    view.tabs.replaceChildren(...nodes);
+}
+
+function option(action: string, value: string, title: string, detail: string, selected: boolean): HTMLButtonElement {
+    const button = actionButton(action, '', 'pane-option');
+    button.dataset.value = value;
+    button.setAttribute('aria-pressed', String(selected));
+    const info = create('span', 'pane-option-info');
+    info.append(create('strong', '', title), create('small', '', detail));
+    button.append(info, create('span', 'pane-option-check', selected ? '✓' : ''));
+    return button;
+}
+
+export function renderPaneContext(view: PaneView, model: PaneContext): void {
+    const { tab, session, agent, agents, providers } = model;
+    const provider = providers.find(item => item.id === tab.provider);
+    view.heading.textContent = session?.title || 'Hội thoại mới';
+    view.context.textContent = tab.workingDir ? projectName(tab.workingDir) : 'Workspace cục bộ';
+    view.context.title = tab.workingDir;
+    view.draft.placeholder = session ? 'Nhắn ' + agent.name + '…' : 'Nhập yêu cầu cho agent…';
+    view.setup.hidden = !!session;
+
+    const context = create('span', 'pane-footer-agent');
+    context.append(avatar(agent), create('span', '', agent.name));
+    const providerLabel = create('span', '', provider?.name || (tab.provider || 'Chưa chọn CLI'));
+    const folder = create('span', 'pane-footer-path', tab.workingDir || 'Chưa chọn thư mục');
+    folder.title = tab.workingDir;
+    view.footer.replaceChildren(context, providerLabel, folder, create('span', 'pane-permission', 'Chỉ đọc'));
+
+    if (session) return;
+
+    view.agentChoice.replaceChildren(avatar(agent), create('span', '', agent.name));
+    view.agentOptions.replaceChildren(...agents.map(item => {
+        const button = option('pick-agent', item.id, item.name, item.role, item.id === agent.id);
+        button.prepend(avatar(item));
+        return button;
+    }));
+
+    view.providerChoice.textContent = provider?.name || 'Chọn CLI';
+    const items = providers.map(item => {
+        const detail = item.enabled === false ? 'Đã tắt trong Cài đặt' : item.installed ? 'Đã cài' : 'Chưa cài';
+        const button = option('pick-provider', item.id, item.name, detail, item.id === tab.provider);
+        button.disabled = !providerAvailable(item);
+        return button;
+    });
+    view.providerOptions.replaceChildren(...(items.length ? items : [create('p', 'pane-options-empty', 'Chưa có CLI khả dụng.')]));
+
+    view.workspaceLabel.textContent = tab.workingDir ? projectName(tab.workingDir) : 'Chọn thư mục';
+    view.workspaceButton.title = tab.workingDir || 'Chọn thư mục làm việc';
+}
+
+export function updateComposer(view: PaneView, state: ComposerState): void {
+    view.draft.disabled = state.pending || state.picking;
+    view.send.disabled = !state.enabled;
+    view.cancel.hidden = !state.working;
+    view.cancel.disabled = state.cancelling;
+    view.workspaceButton.disabled = state.pending || state.picking;
+    view.refresh.disabled = state.refreshing;
+    view.refresh.textContent = state.refreshing ? 'Đang kiểm tra…' : 'Kiểm tra lại';
+    view.status.replaceChildren(
+        statusDot(state.working ? 'running' : state.session?.status || 'idle'),
+        create('span', '', state.status),
+    );
+
+    const unavailable = !providerAvailable(state.provider);
+    view.availability.hidden = !unavailable;
+    view.availabilityTitle.textContent = state.session
+        ? 'CLI của phiên này chưa khả dụng'
+        : state.installedAny ? 'Chọn CLI khả dụng' : 'Chưa cài CLI';
+    view.availabilityHint.textContent = state.session
+        ? 'Kiểm tra cấu hình CLI hoặc tạo phiên mới.'
+        : 'Cài hoặc bật CLI trong Cài đặt, rồi đăng nhập bằng CLI.';
+    view.root.classList.toggle('pane-running', state.working);
+}

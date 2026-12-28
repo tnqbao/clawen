@@ -1,13 +1,14 @@
 import {
-    AGENT_IDS, errorText, isTerminal, subscribeToRuns,
+    AGENT_IDS, errorText, isTerminal, providerAvailable, subscribeToRuns,
     type AgentID, type AgentIdentity, type ChatMessage, type ChatSession,
     type Provider, type RunEvent, type RunStatus, type RuntimeBinding,
 } from './runtime-client.js';
 import {
-    configureRuntimeChrome, element, renderMessages, renderRoster, renderSessionHeader, renderSetup,
-    statusLabel, updateVisibleMessage, updateRunningDuration, type NewSessionSetup,
+    configureRuntimeChrome, element, renderMessages, renderSidebar, statusLabel,
+    updateVisibleMessage, updateRunningDuration,
 } from './runtime-chat-view.js';
-import { providerDialog } from './runtime-chat-dialog.js';
+import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
+import { createPaneView, renderPaneContext, renderTabs, updateComposer, type PaneView } from './runtime-pane-view.js';
 
 interface ChatHooks {
     toast(message: string): void;
@@ -20,34 +21,35 @@ interface PendingSend {
     events: RunEvent[];
 }
 
+interface VisibleUpdate {
+    timer: number;
+    message: ChatMessage;
+}
+
 export class RuntimeChat {
-    private selectedAgent: AgentID = 'black';
-    private selectedSessionID = '';
-    private selectionMade = false;
-    private readonly selectionKey = 'clawen.ui.selected-session';
-    private setups = new Map<AgentID, NewSessionSetup>();
-    private creating = false;
-    private picking = false;
-    private checkingProviders = false;
+    private readonly workspace = new PaneWorkspace();
+    private readonly views = new Map<string, PaneView>();
+    private readonly scrollPositions = new Map<string, number>();
     private sessions = new Map<string, ChatSession>();
-    private messages = new Map<string, ChatMessage[]>();
     private providers: Provider[] = [];
+    private messages = new Map<string, ChatMessage[]>();
     private pendingSends = new Map<string, PendingSend>();
     private localTurns = new Map<string, string>();
+    private creating = new Set<string>();
+    private picking = new Set<string>();
     private cancelPending = new Set<string>();
-    private drafts = new Map<string, string>();
     private loading = new Set<string>();
     private errors = new Map<string, string>();
     private historyRequests = new Map<string, number>();
     private historyTimers = new Map<string, number>();
-    private visibleRenderTimer?: number;
-    private queuedVisible?: { sessionID: string; message: ChatMessage };
+    private visibleUpdates = new Map<string, VisibleUpdate>();
     private sessionRequest = 0;
     private statusRevision = 0;
     private sessionStatuses = new Map<string, { status: RunStatus; revision: number; volatile: boolean }>();
     private initialized = false;
     private eventsConnected = false;
     private initializationError = '';
+    private checkingProviders = false;
 
     constructor(
         private readonly binding: RuntimeBinding,
@@ -57,71 +59,12 @@ export class RuntimeChat {
 
     async start(): Promise<void> {
         configureRuntimeChrome();
+        window.dispatchEvent(new CustomEvent('clawen:runtime-starting'));
         this.eventsConnected = !!subscribeToRuns(event => this.onRunEvent(event));
 
-        if (!this.eventsConnected) {
-            this.initializationError = 'Không thể kết nối luồng sự kiện của runtime.';
-        }
+        if (!this.eventsConnected) this.initializationError = 'Không thể kết nối luồng sự kiện của runtime.';
 
-        element('conversationList').addEventListener('click', event => {
-            const row = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-session]');
-            if (row?.dataset.session) void this.selectSession(row.dataset.session);
-        });
-
-        element('agentsRoster').addEventListener('click', event => {
-            const item = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-agent]');
-            const id = item?.dataset.agent as AgentID;
-            if (AGENT_IDS.includes(id)) this.selectAgent(id);
-        });
-
-        element('runtimeAgentOptions').addEventListener('click', event => {
-            const option = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-pick-agent]');
-            const id = option?.dataset.pickAgent as AgentID;
-            if (!AGENT_IDS.includes(id)) return;
-
-            element<HTMLDetailsElement>('runtimeAgentMenu').open = false;
-            this.openNewSession(id);
-        });
-
-        element('runtimeProviderOptions').addEventListener('click', event => {
-            const option = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-pick-provider]');
-            if (!option || option.disabled) return;
-
-            const config = this.setup();
-            config.provider = option.dataset.pickProvider || '';
-            element<HTMLDetailsElement>('runtimeProviderMenu').open = false;
-            this.renderChat();
-        });
-
-        const menus = ['runtimeAgentMenu', 'runtimeProviderMenu'].map(id => element<HTMLDetailsElement>(id));
-
-        for (const menu of menus) {
-            menu.addEventListener('toggle', () => {
-                if (menu.open) menus.filter(item => item !== menu).forEach(item => { item.open = false; });
-            });
-        }
-
-        document.addEventListener('pointerdown', event => {
-            for (const menu of menus) {
-                if (!menu.contains(event.target as Node)) menu.open = false;
-            }
-        });
-
-        element('runtimePick').addEventListener('click', () => void this.pickWorkspace());
-        element('runtimeProviderRefresh').addEventListener('click', () => void this.checkProviders());
-        element('runtimeOpenTerminal').addEventListener('click', () => element<HTMLButtonElement>('terminalButton').click());
-        element('runtimeCancel').addEventListener('click', () => void this.cancel());
-
-        // Tick only the selected running message's elapsed label; no provider/database polling.
-        window.setInterval(() => {
-            if (this.currentSession()?.status !== 'running') return;
-
-            const running = this.messages.get(this.selectedSessionID)?.find(
-                message => message.role === 'assistant' && message.status === 'running',
-            );
-            updateRunningDuration(running);
-        }, 1000);
-
+        this.bindUI();
         this.renderChat();
         this.syncOffice();
 
@@ -133,181 +76,442 @@ export class RuntimeChat {
             this.initialized = true;
         }
 
+        this.workspace.restore(this.allSessions());
         this.renderChat();
-        await this.loadSelectedHistory();
+        this.hooks.focusAgent(this.workspace.active().agentId, false);
+
+        // At most the two visible panes load their history; the sidebar is a single batch.
+        await this.loadActiveHistories();
+        this.syncOffice();
+        window.dispatchEvent(new CustomEvent('clawen:runtime-ready', {
+            detail: { ready: !this.initializationError && this.eventsConnected, hasSessions: this.sessions.size > 0 },
+        }));
+    }
+
+    private bindUI(): void {
+        const host = element('paneWorkspace');
+
+        host.addEventListener('pointerdown', event => {
+            const pane = this.paneFromEvent(event);
+            if (pane) this.focusPane(pane);
+        });
+
+        host.addEventListener('focusin', event => {
+            const pane = this.paneFromEvent(event);
+            if (pane) this.focusPane(pane);
+        });
+
+        host.addEventListener('input', event => {
+            const target = event.target as HTMLTextAreaElement;
+            if (target.dataset.part !== 'draft') return;
+
+            const pane = this.paneFromEvent(event);
+            if (!pane) return;
+
+            this.workspace.setDraft(this.workspace.active(pane), target.value);
+            this.renderComposer(pane);
+        });
+
+        host.addEventListener('keydown', event => {
+            if ((event.target as HTMLElement).dataset.part !== 'draft'
+                || event.key !== 'Enter' || (!event.ctrlKey && !event.metaKey)) return;
+
+            event.preventDefault();
+            const pane = this.paneFromEvent(event);
+            if (pane) void this.send(pane);
+        });
+
+        host.addEventListener('click', event => {
+            const pane = this.paneFromEvent(event);
+            const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
+            if (!pane || !button || button.disabled) return;
+
+            const action = button.dataset.action;
+            const tab = this.workspace.active(pane);
+
+            switch (action) {
+                case 'activate-tab':
+                    this.workspace.activate(pane, button.dataset.tab || '');
+                    this.activatePane(pane);
+                    break;
+                case 'close-tab':
+                    this.workspace.closeTab(pane, button.dataset.tab || '');
+                    this.renderChat();
+                    this.activatePane(this.workspace.focused());
+                    break;
+                case 'new-tab':
+                    this.openNewSession(tab.agentId, pane);
+                    break;
+                case 'split-horizontal':
+                    this.split('horizontal');
+                    break;
+                case 'split-vertical':
+                    this.split('vertical');
+                    break;
+                case 'add-pane': {
+                    const newPane = this.workspace.addPane();
+                    this.renderChat();
+                    this.activatePane(newPane);
+                    break;
+                }
+                case 'close-pane':
+                    this.workspace.closePane(pane);
+                    this.renderChat();
+                    this.activatePane(this.workspace.focused());
+                    break;
+                case 'pick-agent':
+                    this.pickAgent(pane, button.dataset.value as AgentID);
+                    break;
+                case 'pick-provider':
+                    tab.provider = button.dataset.value || '';
+                    this.workspace.save();
+                    this.renderContext(pane);
+                    this.closeMenus();
+                    this.renderComposer(pane);
+                    break;
+                case 'pick-workspace':
+                    void this.pickWorkspace(pane);
+                    break;
+                case 'provider-settings':
+                    this.showProviders();
+                    break;
+                case 'refresh-provider':
+                    void this.checkProviders();
+                    break;
+                case 'send':
+                    void this.send(pane);
+                    break;
+                case 'cancel':
+                    void this.cancel(pane);
+                    break;
+            }
+        });
+
+        element('conversationList').addEventListener('click', event => {
+            const row = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-session]');
+            const session = this.sessions.get(row?.dataset.session || '');
+            if (!session) return;
+
+            let target = this.workspace.focused();
+            if (event.shiftKey) {
+                if (this.workspace.panes.length === 1) target = this.workspace.split('horizontal');
+                else target = this.workspace.panes.find(pane => pane.id !== target.id) || target;
+            }
+
+            const pane = this.workspace.openSession(session, target);
+            this.renderChat();
+            this.activatePane(pane);
+        });
+
+        document.addEventListener('pointerdown', event => this.closeMenus(event.target as Node));
+        window.addEventListener('clawen:providers-changed', () => void this.checkProviders());
+
+        window.setInterval(() => {
+            for (const pane of this.workspace.panes) {
+                const session = this.session(this.workspace.active(pane));
+                const view = this.views.get(pane.id);
+                if (session?.status !== 'running' || !view) continue;
+
+                const running = this.messages.get(session.id)?.find(
+                    message => message.role === 'assistant' && message.status === 'running',
+                );
+                updateRunningDuration(view.transcript, running);
+            }
+        }, 1000);
+    }
+
+    private paneFromEvent(event: Event): ChatPane | undefined {
+        const root = (event.target as HTMLElement).closest<HTMLElement>('[data-pane]');
+        return this.workspace.pane(root?.dataset.pane || '');
+    }
+
+    private closeMenus(except?: Node): void {
+        for (const menu of element('paneWorkspace').querySelectorAll<HTMLDetailsElement>('.pane-menu[open]')) {
+            if (!except || !menu.contains(except)) menu.open = false;
+        }
+    }
+
+    private focusPane(pane: ChatPane): void {
+        if (this.workspace.focusedPaneID === pane.id) return;
+
+        this.workspace.focus(pane);
+        this.renderAllTabs();
+        this.renderCurrentRoster();
+        this.hooks.focusAgent(this.workspace.active(pane).agentId);
+    }
+
+    private activatePane(pane: ChatPane): void {
+        this.workspace.focus(pane);
+        this.hooks.focusAgent(this.workspace.active(pane).agentId);
+        this.renderPane(pane);
+        this.renderAllTabs();
+        this.renderCurrentRoster();
+        void this.loadPaneHistory(pane);
+    }
+
+    private split(direction: SplitDirection): void {
+        const pane = this.workspace.split(direction);
+        this.renderChat();
+        this.activatePane(pane);
+    }
+
+    private pickAgent(pane: ChatPane, id: AgentID): void {
+        if (!AGENT_IDS.includes(id)) return;
+
+        const tab = this.workspace.active(pane);
+        if (tab.sessionID) return;
+
+        tab.agentId = id;
+        this.workspace.save();
+        this.hooks.focusAgent(id);
+        this.closeMenus();
+        this.renderPane(pane);
+    }
+
+    private allSessions(): ChatSession[] {
+        return [...this.sessions.values()].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    }
+
+    private session(tab: ChatTab): ChatSession | undefined {
+        return this.sessions.get(tab.sessionID || '');
+    }
+
+    private agent(tab: ChatTab): AgentIdentity {
+        return this.agents.find(item => item.id === tab.agentId)!;
+    }
+
+    private provider(tab: ChatTab): Provider | undefined {
+        return this.providers.find(item => item.id === tab.provider);
+    }
+
+    private defaultProvider(tab: ChatTab): void {
+        if (!tab.provider && !tab.sessionID) {
+            tab.provider = this.providers.find(providerAvailable)?.id || '';
+        }
     }
 
     renderList(query: string): void {
-        renderRoster(this.agents, this.selectedAgent, this.selectedSessionID, this.allSessions(), this.providers, query);
+        const tabs = this.workspace.panes.flatMap(pane => pane.tabs);
+        const open = new Set(tabs.flatMap(tab => tab.sessionID ? [tab.sessionID] : []));
+        renderSidebar(this.agents, this.workspace.active().sessionID || '', open,
+            this.allSessions(), this.providers, query);
     }
 
-    private currentAgent(): AgentIdentity {
-        return this.agents.find(item => item.id === this.selectedAgent)!;
-    }
-
-    private setup(): NewSessionSetup {
-        let config = this.setups.get(this.selectedAgent);
-
-        if (!config) {
-            config = { provider: '', workingDir: '' };
-            this.setups.set(this.selectedAgent, config);
-        }
-
-        if (!config.provider) config.provider = this.providers.find(provider => provider.installed)?.id || '';
-        return config;
+    private renderCurrentRoster(): void {
+        this.renderList(element<HTMLInputElement>('searchInput').value.toLocaleLowerCase().trim());
     }
 
     renderChat(): void {
-        const agent = this.currentAgent();
-        const session = this.currentSession();
-        renderSessionHeader(agent, session, this.providers);
+        const host = element('paneWorkspace');
+        host.dataset.direction = this.workspace.direction;
+        host.dataset.panes = String(this.workspace.panes.length);
+        for (const view of this.views.values()) this.rememberScroll(view);
 
-        if (!session) renderSetup(this.agents, agent, this.providers, this.setup());
+        this.views.clear();
 
-        const draft = element<HTMLTextAreaElement>('draft');
-        draft.placeholder = session ? 'Nhắn ' + agent.name + '…' : 'Bạn muốn agent làm gì?';
-        draft.value = this.drafts.get(this.draftKey()) || '';
+        const roots = this.workspace.panes.map(pane => {
+            const view = createPaneView(pane);
+            this.views.set(pane.id, view);
+            return view.root;
+        });
 
-        this.renderTranscript();
-        this.updateComposer();
+        host.replaceChildren(...roots);
+
+        for (const pane of this.workspace.panes) this.renderPane(pane);
+
+        this.renderAllTabs();
         this.renderCurrentRoster();
     }
 
-    selectAgent(id: AgentID): void {
-        if (this.selectedAgent === id && this.selectionMade) return;
+    private renderAllTabs(): void {
+        for (const pane of this.workspace.panes) {
+            const view = this.views.get(pane.id);
+            if (!view) continue;
 
-        this.updateDraft();
-        this.selectedAgent = id;
-        this.selectionMade = true;
-        this.selectedSessionID = this.allSessions().find(session => session.agentId === id)?.id || '';
-        this.saveSelection();
-        this.hooks.focusAgent(id);
-        this.renderChat();
-        void this.loadSelectedHistory();
+            renderTabs(view, pane, pane.id === this.workspace.focusedPaneID,
+                this.workspace.panes.length, this.sessions, this.agents);
+        }
     }
 
-    async selectSession(id: string): Promise<void> {
-        const session = this.sessions.get(id);
-        if (!session || id === this.selectedSessionID) return;
+    private renderContext(pane: ChatPane): void {
+        const view = this.views.get(pane.id);
+        if (!view) return;
 
-        this.updateDraft();
-        this.selectedAgent = session.agentId;
-        this.selectedSessionID = session.id;
-        this.selectionMade = true;
-        this.saveSelection();
-        this.hooks.focusAgent(session.agentId);
-        this.renderChat();
-        await this.loadHistory(id);
+        const tab = this.workspace.active(pane);
+        this.defaultProvider(tab);
+        renderPaneContext(view, {
+            tab, session: this.session(tab), agent: this.agent(tab),
+            agents: this.agents, providers: this.providers,
+        });
     }
 
-    updateDraft(): void {
-        this.drafts.set(this.draftKey(), element<HTMLTextAreaElement>('draft').value);
-        this.updateComposer();
+    private rememberScroll(view: PaneView): void {
+        const tabID = view.root.dataset.activeTab;
+        if (tabID) this.scrollPositions.set(tabID, view.transcript.scrollTop);
+    }
+
+    private renderPane(pane: ChatPane): void {
+        const view = this.views.get(pane.id);
+        if (!view) return;
+
+        const tab = this.workspace.active(pane);
+        const changed = view.root.dataset.activeTab !== tab.id;
+        if (changed) this.rememberScroll(view);
+
+        view.root.dataset.activeTab = tab.id;
+        this.renderContext(pane);
+        view.draft.value = this.workspace.draft(tab);
+        this.renderTranscript(pane);
+        const position = this.scrollPositions.get(tab.id);
+        if (changed && position !== undefined) view.transcript.scrollTop = position;
+
+        this.renderComposer(pane);
+        renderTabs(view, pane, pane.id === this.workspace.focusedPaneID,
+            this.workspace.panes.length, this.sessions, this.agents);
+    }
+
+    private renderTranscript(pane: ChatPane): void {
+        const view = this.views.get(pane.id);
+        if (!view) return;
+
+        const tab = this.workspace.active(pane);
+        const id = tab.sessionID || '';
+        this.cancelVisibleUpdate(id);
+        renderMessages(view.transcript, this.messages.get(id) || [], this.agent(tab),
+            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id);
+    }
+
+    private renderComposer(pane: ChatPane): void {
+        const view = this.views.get(pane.id);
+        if (!view) return;
+
+        const tab = this.workspace.active(pane);
+        const session = this.session(tab);
+        const id = session?.id || '';
+        const pending = this.creating.has(tab.id) || this.pendingSends.has(id);
+        const picking = this.picking.has(tab.id);
+        const working = session?.status === 'running';
+        const provider = this.provider(tab);
+        const available = providerAvailable(provider);
+        const workspaceReady = !!session || !!tab.workingDir;
+        const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working
+            && !this.loading.has(id) && available && workspaceReady && !!this.workspace.draft(tab).trim();
+
+        let status = 'Sẵn sàng';
+        if (!this.initialized) status = 'Đang kết nối runtime…';
+        else if (!this.eventsConnected) status = 'Không thể nhận sự kiện runtime';
+        else if (pending || picking) status = 'Đang chuẩn bị…';
+        else if (!available) status = 'CLI chưa khả dụng';
+        else if (!workspaceReady) status = 'Chọn thư mục làm việc';
+        else if (session) status = statusLabel(session.status);
+
+        updateComposer(view, {
+            session, provider, pending, working, enabled, picking, refreshing: this.checkingProviders,
+            cancelling: this.cancelPending.has(id), status, installedAny: this.providers.some(providerAvailable),
+        });
+
+        if (!this.initialized) view.availability.hidden = true;
+    }
+
+    private renderIfVisible(sessionID: string): void {
+        const pane = this.workspace.visibleSession(sessionID);
+        if (!pane) return;
+
+        this.renderTranscript(pane);
+        this.renderComposer(pane);
+    }
+
+    selectAgent(agentId: AgentID): void {
+        const session = this.allSessions().find(item => item.agentId === agentId);
+
+        if (session) {
+            const pane = this.workspace.openSession(session);
+            this.renderChat();
+            this.activatePane(pane);
+        } else {
+            this.openNewSession(agentId);
+        }
+    }
+
+    openNewSession(agentId: AgentID = this.workspace.active().agentId, pane: ChatPane = this.workspace.focused()): void {
+        const active = this.workspace.active(pane);
+        if (!active.sessionID && !this.workspace.draft(active) && !active.workingDir) {
+            active.agentId = agentId;
+            this.workspace.save();
+        } else {
+            this.workspace.openNew(agentId, pane);
+        }
+
+        this.activatePane(pane);
+        this.views.get(pane.id)?.draft.focus();
+    }
+
+    showProviders(): void {
+        window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { section: 'providers' } }));
     }
 
     syncOffice(): void {
         const running = new Set(
-            [...this.sessions.values()]
-                .filter(session => session.status === 'running')
-                .map(session => session.agentId),
+            [...this.sessions.values()].filter(session => session.status === 'running').map(session => session.agentId),
         );
-        const runningAgents = AGENT_IDS.filter(id => running.has(id));
+        const ids = AGENT_IDS.filter(id => running.has(id));
 
-        this.hooks.syncOffice(runningAgents);
-        element('officeStatus').textContent = runningAgents.length
-            ? runningAgents.length + ' đang làm việc'
-            : 'Không có tác vụ đang chạy';
-        element('activityText').textContent = runningAgents.length
+        this.hooks.syncOffice(ids);
+        element('officeStatus').textContent = ids.length ? ids.length + ' đang làm việc' : 'Không có tác vụ đang chạy';
+        element('activityText').textContent = ids.length
             ? this.agents.filter(agent => running.has(agent.id)).map(agent => agent.name).join(', ')
             : 'Sẵn sàng nhận việc';
     }
 
-    openNewSession(agentId: AgentID = this.selectedAgent): void {
-        this.updateDraft();
-        this.selectedAgent = agentId;
-        this.selectedSessionID = '';
-        this.selectionMade = true;
-        this.saveSelection();
-        this.hooks.focusAgent(agentId);
-        this.renderChat();
-        element<HTMLTextAreaElement>('draft').focus();
-    }
+    private async pickWorkspace(pane: ChatPane): Promise<void> {
+        const tab = this.workspace.active(pane);
+        if (tab.sessionID || this.picking.has(tab.id)) return;
 
-    private async pickWorkspace(): Promise<void> {
-        if (this.picking || this.currentSession()) return;
-
-        const config = this.setup();
-        this.picking = true;
-        this.updateComposer();
+        this.picking.add(tab.id);
+        this.renderComposer(pane);
 
         try {
             const path = await this.binding.PickWorkspace();
-            if (path) config.workingDir = path;
+            if (path) tab.workingDir = path;
+            this.workspace.save();
         } catch (error) {
             this.hooks.toast(errorText(error));
         } finally {
-            this.picking = false;
-            this.renderChat();
+            this.picking.delete(tab.id);
+
+            if (this.workspace.active(pane) === tab) {
+                this.renderContext(pane);
+                this.renderComposer(pane);
+            }
         }
     }
 
-    private async checkProviders(): Promise<void> {
-        if (this.checkingProviders) return;
+    async send(pane: ChatPane = this.workspace.focused()): Promise<void> {
+        const tab = this.workspace.active(pane);
+        const prompt = this.workspace.draft(tab).trim();
+        if (!this.initialized || !this.eventsConnected || !prompt || !providerAvailable(this.provider(tab))) return;
 
-        const button = element<HTMLButtonElement>('runtimeProviderRefresh');
-        this.checkingProviders = true;
-        button.disabled = true;
-        button.textContent = 'Đang kiểm tra…';
-
-        try {
-            await this.refreshProviders();
-        } catch (error) {
-            this.hooks.toast(errorText(error));
-        } finally {
-            this.checkingProviders = false;
-            button.disabled = false;
-            button.textContent = 'Kiểm tra lại';
-        }
-    }
-
-    async showProviders(): Promise<void> {
-        await providerDialog(this.binding, this.hooks.openDialog,
-            () => void this.openNewSession(), providers => this.setProviders(providers));
-    }
-
-    async send(): Promise<void> {
-        const prompt = element<HTMLTextAreaElement>('draft').value.trim();
-        if (!this.initialized || !this.eventsConnected || !prompt) return;
-
-        let session = this.currentSession();
-
+        let session = this.session(tab);
         if (!session) {
-            if (!this.canCreate()) return;
+            if (!tab.workingDir || this.creating.has(tab.id) || this.picking.has(tab.id)) return;
 
-            session = await this.createForPrompt(prompt);
+            session = await this.createForPrompt(pane, tab, prompt);
             if (!session) return;
         }
 
         if (session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id)) return;
 
-        const provider = this.providers.find(item => item.id === session.provider);
-        if (!provider?.installed) {
-            this.hooks.toast('CLI của hội thoại chưa khả dụng.');
-            return;
-        }
-
         const pending: PendingSend = { events: [] };
         this.pendingSends.set(session.id, pending);
         this.errors.delete(session.id);
-        this.updateComposer();
+        this.renderIfVisible(session.id);
 
         try {
             const turn = await this.binding.Send(session.id, prompt);
-            this.drafts.delete(session.id);
-
-            if (this.currentSession()?.id === session.id) {
-                element<HTMLTextAreaElement>('draft').value = '';
-            }
+            this.workspace.setDraft(tab, '');
+            const visible = this.workspace.visibleSession(session.id);
+            const view = visible && this.views.get(visible.id);
+            if (view) view.draft.value = '';
 
             const events = pending.events.filter(event => event.turnId === turn.id);
             const terminal = events.some(event => isTerminal(event.status));
@@ -329,58 +533,46 @@ export class RuntimeChat {
             void this.refreshSessionsSafely();
         } finally {
             this.pendingSends.delete(session.id);
-            this.renderIfSelected(session.id);
+            this.renderIfVisible(session.id);
+            this.renderAllTabs();
             this.renderCurrentRoster();
             this.syncOffice();
         }
     }
 
-    private canCreate(): boolean {
-        const config = this.setup();
-        return !this.creating && !this.picking && !!config.workingDir
-            && this.providers.some(provider => provider.id === config.provider && provider.installed);
-    }
-
-    private async createForPrompt(prompt: string): Promise<ChatSession | undefined> {
-        const agentId = this.selectedAgent;
-        const config = { ...this.setup() };
-        const key = this.draftKey();
-        this.creating = true;
-        this.updateComposer();
+    private async createForPrompt(pane: ChatPane, tab: ChatTab, prompt: string): Promise<ChatSession | undefined> {
+        this.creating.add(tab.id);
+        this.renderComposer(pane);
 
         try {
             const title = prompt.replace(/\s+/g, ' ').slice(0, 96);
-            const session = await this.binding.CreateSession({ ...config, agentId, title });
+            const session = await this.binding.CreateSession({
+                agentId: tab.agentId, provider: tab.provider, workingDir: tab.workingDir, title,
+            });
 
             this.sessionRequest++;
             this.sessions.set(session.id, session);
             this.messages.set(session.id, []);
-            this.drafts.set(session.id, prompt);
-            if ((this.drafts.get(key) || '').trim() === prompt) this.drafts.delete(key);
+            this.workspace.attachSession(tab, session);
+            this.renderPane(pane);
+            this.renderCurrentRoster();
 
-            if (!this.currentSession() && this.selectedAgent === agentId) {
-                this.selectedSessionID = session.id;
-                this.saveSelection();
-            }
-
-            this.renderChat();
             return session;
         } catch (error) {
             this.hooks.toast(errorText(error));
             return undefined;
         } finally {
-            this.creating = false;
-            this.updateComposer();
+            this.creating.delete(tab.id);
+            this.renderComposer(pane);
         }
     }
 
-    private async cancel(): Promise<void> {
-        const session = this.currentSession();
-
+    private async cancel(pane: ChatPane): Promise<void> {
+        const session = this.session(this.workspace.active(pane));
         if (session?.status !== 'running' || this.cancelPending.has(session.id)) return;
 
         this.cancelPending.add(session.id);
-        this.updateComposer();
+        this.renderComposer(pane);
 
         try {
             await this.binding.Cancel(session.id);
@@ -388,86 +580,55 @@ export class RuntimeChat {
             this.hooks.toast(errorText(failure));
         } finally {
             this.cancelPending.delete(session.id);
-            this.updateComposer();
+            this.renderComposer(pane);
         }
-    }
-
-    private allSessions(): ChatSession[] {
-        return [...this.sessions.values()].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-    }
-
-    private currentSession(): ChatSession | undefined {
-        return this.sessions.get(this.selectedSessionID);
-    }
-
-    private draftKey(): string {
-        return this.currentSession()?.id || 'new:' + this.selectedAgent;
-    }
-
-    private saveSelection(): void {
-        try {
-            localStorage.setItem(this.selectionKey, this.selectedSessionID || 'new:' + this.selectedAgent);
-        } catch {
-            // Selection persists where local storage is available.
-        }
-    }
-
-    private ensureSelectedSession(): void {
-        if (this.currentSession()) return;
-
-        this.selectedSessionID = '';
-        if (this.selectionMade) return;
-
-        let saved = '';
-        try { saved = localStorage.getItem(this.selectionKey) || ''; } catch {}
-
-        const newAgent = saved.startsWith('new:') ? saved.slice(4) as AgentID : undefined;
-        if (newAgent && AGENT_IDS.includes(newAgent)) {
-            this.selectionMade = true;
-            this.selectedAgent = newAgent;
-            this.hooks.focusAgent(newAgent, false);
-            return;
-        }
-
-        const session = this.sessions.get(saved) || this.allSessions()[0];
-        if (!session) return;
-
-        this.selectedSessionID = session.id;
-        this.selectedAgent = session.agentId;
-        this.saveSelection();
-        this.hooks.focusAgent(session.agentId, false);
-    }
-
-    private setProviders(providers: Provider[]): void {
-        this.providers = providers;
-
-        if (!this.currentSession()) renderSetup(this.agents, this.currentAgent(), providers, this.setup());
-
-        this.updateComposer();
     }
 
     private async refreshProviders(): Promise<void> {
-        this.setProviders(await this.binding.ListProviders() ?? []);
+        this.providers = await this.binding.ListProviders() || [];
+
+        for (const pane of this.workspace.panes) {
+            this.renderContext(pane);
+            this.renderComposer(pane);
+        }
+
+        this.renderCurrentRoster();
+    }
+
+    private async checkProviders(): Promise<void> {
+        if (this.checkingProviders) return;
+
+        this.checkingProviders = true;
+        for (const pane of this.workspace.panes) this.renderComposer(pane);
+
+        try {
+            await this.refreshProviders();
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        } finally {
+            this.checkingProviders = false;
+            for (const pane of this.workspace.panes) this.renderComposer(pane);
+        }
     }
 
     private async refreshSessions(): Promise<void> {
         const request = ++this.sessionRequest;
         const revision = this.statusRevision;
-        const sessions = await this.binding.ListSessions('') ?? [];
-
+        const sessions = await this.binding.ListSessions('') || [];
         if (request !== this.sessionRequest) return;
 
         this.sessions = new Map(sessions.map(session => {
             const event = this.sessionStatuses.get(session.id);
-
             const preserve = event && (event.revision > revision || (event.volatile && session.status === 'running'));
 
             return [session.id, preserve ? { ...session, status: event.status } : session];
         }));
 
-        this.ensureSelectedSession();
-        this.renderChat();
+        this.renderAllTabs();
+        this.renderCurrentRoster();
         this.syncOffice();
+
+        for (const pane of this.workspace.panes) this.renderComposer(pane);
     }
 
     private async refreshSessionsSafely(): Promise<void> {
@@ -478,25 +639,29 @@ export class RuntimeChat {
         }
     }
 
-    private async loadSelectedHistory(): Promise<void> {
-        const session = this.currentSession();
+    private async loadActiveHistories(): Promise<void> {
+        await Promise.all(this.workspace.panes.map(pane => this.loadPaneHistory(pane)));
+    }
 
-        if (session) await this.loadHistory(session.id);
+    private async loadPaneHistory(pane: ChatPane): Promise<void> {
+        const session = this.session(this.workspace.active(pane));
+        if (!session || this.loading.has(session.id)) return;
+
+        // Cached terminal history is authoritative until a real run changes it.
+        if (!this.messages.has(session.id) || session.status === 'running') await this.loadHistory(session.id);
     }
 
     private async loadHistory(sessionID: string): Promise<void> {
-        // Locally started running turns already have complete cached history and serial deltas.
-        // A concurrent database snapshot could otherwise duplicate text.
+        // Local turns append persisted serial deltas; a concurrent snapshot could double text.
         if (this.localTurns.has(sessionID)) return;
 
-        const request = (this.historyRequests.get(sessionID) ?? 0) + 1;
+        const request = (this.historyRequests.get(sessionID) || 0) + 1;
         this.historyRequests.set(sessionID, request);
         this.loading.add(sessionID);
-        this.renderIfSelected(sessionID);
+        this.renderIfVisible(sessionID);
 
         try {
-            const messages = await this.binding.ListMessages(sessionID) ?? [];
-
+            const messages = await this.binding.ListMessages(sessionID) || [];
             if (this.historyRequests.get(sessionID) !== request) return;
 
             this.messages.set(sessionID, messages.sort((left, right) => left.sequence - right.sequence));
@@ -506,13 +671,13 @@ export class RuntimeChat {
         } finally {
             if (this.historyRequests.get(sessionID) === request) {
                 this.loading.delete(sessionID);
-                this.renderIfSelected(sessionID);
+                this.renderIfVisible(sessionID);
             }
         }
     }
 
     private mergeMessages(sessionID: string, messages: ChatMessage[]): void {
-        const existing = new Map((this.messages.get(sessionID) ?? []).map(message => [message.id, message]));
+        const existing = new Map((this.messages.get(sessionID) || []).map(message => [message.id, message]));
 
         for (const message of messages) existing.set(message.id, { ...message });
 
@@ -543,35 +708,40 @@ export class RuntimeChat {
 
         const timer = window.setTimeout(() => {
             this.historyTimers.delete(sessionID);
-            void this.loadHistory(sessionID);
+            if (this.workspace.visibleSession(sessionID)) void this.loadHistory(sessionID);
         }, 160);
 
         this.historyTimers.set(sessionID, timer);
     }
 
     private queueVisibleMessage(sessionID: string, message: ChatMessage): void {
-        // Cache text immediately; a token burst needs one Markdown render, not one per token.
-        this.queuedVisible = { sessionID, message };
-        if (this.visibleRenderTimer !== undefined) return;
+        const pending = this.visibleUpdates.get(sessionID);
 
-        this.visibleRenderTimer = window.setTimeout(() => {
-            const queued = this.queuedVisible;
-            this.visibleRenderTimer = undefined;
-            this.queuedVisible = undefined;
+        if (pending) {
+            pending.message = message;
+            return;
+        }
 
-            if (!queued || this.currentSession()?.id !== queued.sessionID
-                || this.localTurns.get(queued.sessionID) !== queued.message.turnId) return;
+        const timer = window.setTimeout(() => {
+            const queued = this.visibleUpdates.get(sessionID);
+            this.visibleUpdates.delete(sessionID);
+            const pane = this.workspace.visibleSession(sessionID);
+            const view = pane && this.views.get(pane.id);
 
-            if (!updateVisibleMessage(queued.message)) this.renderTranscript();
+            if (!queued || !pane || !view || this.localTurns.get(sessionID) !== queued.message.turnId) return;
+
+            if (!updateVisibleMessage(view.transcript, queued.message)) this.renderTranscript(pane);
         }, 64);
+
+        this.visibleUpdates.set(sessionID, { timer, message });
     }
 
-    private cancelVisibleMessage(sessionID?: string): void {
-        if (sessionID && this.queuedVisible?.sessionID !== sessionID) return;
+    private cancelVisibleUpdate(sessionID: string): void {
+        const queued = this.visibleUpdates.get(sessionID);
+        if (!queued) return;
 
-        window.clearTimeout(this.visibleRenderTimer);
-        this.visibleRenderTimer = undefined;
-        this.queuedVisible = undefined;
+        window.clearTimeout(queued.timer);
+        this.visibleUpdates.delete(sessionID);
     }
 
     private onRunEvent(event: RunEvent): void {
@@ -579,20 +749,17 @@ export class RuntimeChat {
 
         const pending = this.pendingSends.get(event.sessionId);
         if (pending) pending.events.push(event);
-
         if (event.status) this.setStatus(event.sessionId, event.status, event.kind === 'error');
-
         if (event.error) this.errors.set(event.sessionId, event.error);
 
         if (event.kind === 'delta') {
             if (pending) return;
 
-            const selected = this.currentSession()?.id === event.sessionId;
-
+            const visible = this.workspace.visibleSession(event.sessionId);
             if (this.localTurns.get(event.sessionId) === event.turnId) {
                 const message = this.applyDelta(event);
-                if (selected && message) this.queueVisibleMessage(event.sessionId, message);
-            } else if (selected) {
+                if (visible && message) this.queueVisibleMessage(event.sessionId, message);
+            } else if (visible) {
                 this.scheduleHistory(event.sessionId);
             }
 
@@ -600,7 +767,7 @@ export class RuntimeChat {
         }
 
         if (isTerminal(event.status)) {
-            this.cancelVisibleMessage(event.sessionId);
+            this.cancelVisibleUpdate(event.sessionId);
             this.localTurns.delete(event.sessionId);
             window.clearTimeout(this.historyTimers.get(event.sessionId));
             this.historyTimers.delete(event.sessionId);
@@ -608,73 +775,12 @@ export class RuntimeChat {
             void this.refreshSessionsSafely();
         }
 
-        this.renderIfSelected(event.sessionId);
+        this.renderIfVisible(event.sessionId);
 
         if (event.status) {
+            this.renderAllTabs();
             this.renderCurrentRoster();
             this.syncOffice();
         }
-    }
-
-    private renderIfSelected(sessionID: string): void {
-        if (this.currentSession()?.id !== sessionID) return;
-
-        this.renderTranscript();
-        this.updateComposer();
-    }
-
-    private renderTranscript(): void {
-        this.cancelVisibleMessage();
-        const session = this.currentSession();
-        const id = session?.id || '';
-        renderMessages(this.messages.get(id) ?? [], this.currentAgent(),
-            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !session);
-    }
-
-    private updateComposer(): void {
-        const session = this.currentSession();
-        const id = session?.id || '';
-        const pending = this.pendingSends.has(id);
-        const running = session?.status === 'running';
-        const draft = element<HTMLTextAreaElement>('draft');
-        const send = element<HTMLButtonElement>('sendButton');
-        const cancel = element<HTMLButtonElement>('runtimeCancel');
-        const config = this.setup();
-        const providerID = session?.provider || config.provider;
-        const installed = this.providers.some(provider => provider.id === providerID && provider.installed);
-        const newSessionBusy = !session && (this.creating || this.picking);
-        const available = session ? installed : this.canCreate();
-
-        draft.disabled = !this.initialized || pending || newSessionBusy;
-        send.disabled = !this.initialized || !this.eventsConnected || pending || running
-            || this.loading.has(id) || !available || !draft.value.trim();
-        send.classList.toggle('ready', !send.disabled);
-        cancel.hidden = !running;
-        cancel.disabled = this.cancelPending.has(id);
-        element<HTMLButtonElement>('runtimePick').disabled = newSessionBusy;
-        const missingCLI = this.initialized && !installed;
-        element('runtimeAvailability').hidden = !missingCLI;
-        const installedAny = this.providers.some(provider => provider.installed);
-        element('runtimeAvailabilityTitle').textContent = session ? 'CLI của hội thoại chưa khả dụng'
-            : installedAny ? 'Chọn CLI đã cài' : 'Chưa cài CLI';
-        element('runtimeAvailabilityHint').textContent = session
-            ? 'Cài lại CLI của hội thoại rồi kiểm tra, hoặc tạo hội thoại mới.'
-            : installedAny ? 'Chọn provider khả dụng, hoặc kiểm tra CLI đã cài.'
-            : 'Cài Codex hoặc Claude Code và đăng nhập trong Terminal, rồi kiểm tra lại. Clawen không tự cài đặt.';
-
-        let status = 'Sẵn sàng gửi';
-        if (!this.initialized) status = 'Đang kết nối runtime…';
-        else if (!this.eventsConnected) status = 'Không thể nhận sự kiện runtime';
-        else if (pending || newSessionBusy) status = 'Đang chuẩn bị…';
-        else if (!installed) status = 'CLI chưa khả dụng';
-        else if (!session && !config.workingDir) status = 'Chọn thư mục làm việc trước khi gửi';
-        else if (session) status = statusLabel(session.status);
-
-        element('chatStatus').textContent = status;
-        element('chatStatus').parentElement!.classList.toggle('runtime-running', running);
-    }
-
-    private renderCurrentRoster(): void {
-        this.renderList(element<HTMLInputElement>('searchInput').value.toLocaleLowerCase().trim());
     }
 }

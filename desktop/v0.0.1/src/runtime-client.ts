@@ -11,6 +11,7 @@ export interface Provider {
     id: string;
     name: string;
     installed: boolean;
+    enabled?: boolean;
 }
 
 export type RunStatus = 'idle' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
@@ -89,6 +90,10 @@ export function runtimeBinding(): RuntimeBinding | undefined {
 
 export function subscribeToRuns(callback: (event: RunEvent) => void): (() => void) | undefined {
     return native.runtime?.EventsOn('clawen:run-event', callback);
+}
+
+export function providerAvailable(provider: Provider | undefined): boolean {
+    return !!provider?.installed && provider.enabled !== false;
 }
 
 export function isTerminal(status: RunStatus | undefined): boolean {
