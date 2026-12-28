@@ -549,3 +549,15 @@
     .settings-layout-toggle { margin-right: 2px; }
     .settings-layout-move { width: 26px; }
 }
+
+.settings-language {
+    min-width: 128px;
+    max-width: 100%;
+    min-height: 30px;
+    background: var(--settings-card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 4px 8px;
+    color: var(--text);
+    font: inherit;
+}
