@@ -77,11 +77,17 @@ export interface Turn {
 
 export type ToolCategory = 'command' | 'file' | 'search' | 'web' | 'mcp' | 'tool';
 export type ToolStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+export type ToolAction = 'list-files' | 'read-file' | 'search-code' | 'git-status' | 'git-diff'
+    | 'git-log' | 'test' | 'build' | 'terminal' | 'edit-file' | 'search-web' | 'browser'
+    | 'app' | 'mcp' | 'generic';
 
 export interface ToolActivity {
     id: string;
     category: ToolCategory;
     status: ToolStatus;
+    action?: ToolAction;
+    startedAt?: number;
+    updatedAt?: number;
 }
 
 export interface ToolActivityRecord {
@@ -90,6 +96,9 @@ export interface ToolActivityRecord {
     toolId: string;
     toolCategory: ToolCategory;
     toolStatus: ToolStatus;
+    toolAction?: ToolAction;
+    startedAt?: number;
+    updatedAt?: number;
 }
 
 export interface RunEvent {
@@ -100,6 +109,9 @@ export interface RunEvent {
     toolId?: string;
     toolCategory?: ToolCategory;
     toolStatus?: ToolStatus;
+    toolAction?: ToolAction;
+    startedAt?: number;
+    updatedAt?: number;
     delta?: string;
     status?: RunStatus;
     error?: string;

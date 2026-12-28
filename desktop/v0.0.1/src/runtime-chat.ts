@@ -8,9 +8,10 @@ import {
     updateVisibleMessage, updateRunningDuration,
 } from './runtime-chat-view.js';
 import { ToolActivityIndex } from './runtime-tools.js';
+import { toolActionDisplay } from './tool-display.js';
 import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
-import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent } from './runtime-roster.js';
+import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent, type OfficeWork } from './runtime-roster.js';
 import { createPaneView, renderPaneContext, renderTabs, updateComposer, type PaneView } from './runtime-pane-view.js';
 
 interface ChatHooks {
@@ -630,10 +631,20 @@ export class RuntimeChat {
     }
 
     syncOffice(): void {
-        const running = new Set(
-            [...this.sessions.values()].filter(session => session.status === 'running').map(session => session.agentId),
-        );
-        const roster = officeRoster(this.agents, this.workspace.openAgentCounts(), running);
+        const runningSessions = this.allSessions().filter(session => session.status === 'running');
+        const running = new Set(runningSessions.map(session => session.agentId));
+        const activities = new Map<AgentID, OfficeWork>();
+
+        for (const session of runningSessions) {
+            if (activities.has(session.agentId)) continue;
+            const tool = this.toolActivity.active(session.id);
+            if (!tool) continue;
+
+            const display = toolActionDisplay(tool.action, tool.category);
+            activities.set(session.agentId, { screenKey: display.screen, activityLabel: display.label });
+        }
+
+        const roster = officeRoster(this.agents, this.workspace.openAgentCounts(), running, activities);
 
         this.hooks.syncOffice(roster);
         this.syncDesk();
@@ -642,7 +653,7 @@ export class RuntimeChat {
         const present = roster.filter(agent => agent.status === 'running' || agent.openChats > 0);
         element('officeStatus').textContent = active.length ? active.length + ' đang làm việc' : present.length + ' đang có mặt';
         element('activityText').textContent = active.length
-            ? active.map(agent => agent.name).join(', ')
+            ? active.map(agent => agent.name + ' · ' + agent.activityLabel).join(', ')
             : 'Không có tác vụ đang chạy';
     }
 
@@ -885,6 +896,7 @@ export class RuntimeChat {
             if (this.historyRequests.get(sessionID) !== request) return;
 
             this.toolActivity.hydrate(tools || []);
+            this.syncOffice();
             this.messages.set(sessionID, (messages || []).sort((left, right) => left.sequence - right.sequence));
             if (!this.sessionStatuses.get(sessionID)?.volatile) this.errors.delete(sessionID);
         } catch (failure) {
@@ -974,7 +986,11 @@ export class RuntimeChat {
         if (event.error) this.errors.set(event.sessionId, event.error);
 
         if (event.kind === 'tool') {
-            if (this.toolActivity.accept(event)) this.renderIfVisible(event.sessionId);
+            if (this.toolActivity.accept(event)) {
+                this.renderIfVisible(event.sessionId);
+                this.syncOffice();
+            }
+
             return;
         }
 
