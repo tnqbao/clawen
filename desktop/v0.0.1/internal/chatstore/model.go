@@ -28,15 +28,18 @@ var (
 )
 
 type SessionInput struct {
-	AgentID    string `json:"agentId"`
-	Provider   string `json:"provider"`
-	WorkingDir string `json:"workingDir"`
-	Title      string `json:"title"`
+	AgentID     string `json:"agentId"`
+	WorkspaceID string `json:"workspaceId"`
+	Provider    string `json:"provider"`
+	WorkingDir  string `json:"workingDir"`
+	Title       string `json:"title"`
 }
 
 type Session struct {
 	ID                string    `json:"id"`
 	AgentID           string    `json:"agentId"`
+	WorkspaceID       string    `json:"workspaceId"`
+	ProjectID         string    `json:"projectId"`
 	Provider          string    `json:"provider"`
 	WorkingDir        string    `json:"workingDir"`
 	Title             string    `json:"title"`

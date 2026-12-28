@@ -40,6 +40,7 @@ var (
 )
 
 type Store interface {
+	rosterStore
 	CreateSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
 	GetSession(context.Context, string) (chatstore.Session, error)
 	ListSessions(context.Context, string) ([]chatstore.Session, error)
@@ -123,15 +124,6 @@ func operationContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), operationTimeout)
 }
 
-func validAgent(id string) bool {
-	switch id {
-	case "black", "orange", "cat4", "calico", "cat5", "cat6":
-		return true
-	default:
-		return false
-	}
-}
-
 // Workspace resolves the user's explicit local directory without exposing
 // platform filesystem errors (which can contain private paths).
 func Workspace(path string) (string, error) {
@@ -201,8 +193,20 @@ func (s *Service) CreateSession(input chatstore.SessionInput) (chatstore.Session
 		return chatstore.Session{}, ErrClosed
 	}
 
-	if !validAgent(input.AgentID) {
+	ctx, cancel := operationContext()
+	defer cancel()
+
+	agent, err := s.store.GetAgent(ctx, input.AgentID)
+	if errors.Is(err, chatstore.ErrNotFound) {
 		return chatstore.Session{}, ErrAgent
+	}
+
+	if err != nil {
+		return chatstore.Session{}, ErrStorage
+	}
+
+	if input.Provider == "" {
+		input.Provider = agent.Provider
 	}
 
 	if _, err := s.installedProvider(input.Provider); err != nil {
@@ -213,16 +217,13 @@ func (s *Service) CreateSession(input chatstore.SessionInput) (chatstore.Session
 		return chatstore.Session{}, ErrTitle
 	}
 
-	workspace, err := Workspace(input.WorkingDir)
+	workspace, err := s.sessionDirectory(ctx, input)
 	if err != nil {
 		return chatstore.Session{}, err
 	}
 
 	input.WorkingDir = workspace
 	input.Title = strings.TrimSpace(input.Title)
-
-	ctx, cancel := operationContext()
-	defer cancel()
 
 	session, err := s.store.CreateSession(ctx, input)
 	if err != nil {
@@ -238,10 +239,6 @@ func (s *Service) ListSessions(agentID string) ([]chatstore.Session, error) {
 
 	if s.closed {
 		return nil, ErrClosed
-	}
-
-	if agentID != "" && !validAgent(agentID) {
-		return nil, ErrAgent
 	}
 
 	ctx, cancel := operationContext()
@@ -330,8 +327,17 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 		return chatstore.Turn{}, ErrWorkspace
 	}
 
+	agent, err := s.store.GetAgent(ctx, session.AgentID)
+	if errors.Is(err, chatstore.ErrNotFound) {
+		return chatstore.Turn{}, ErrAgent
+	}
+
+	if err != nil {
+		return chatstore.Turn{}, ErrStorage
+	}
+
 	request := agentcli.Request{
-		Provider: agentcli.ProviderID(session.Provider), Prompt: prompt, WorkingDirectory: workspace,
+		Provider: agentcli.ProviderID(session.Provider), Prompt: configuredPrompt(agent, prompt), WorkingDirectory: workspace,
 		SessionID: session.ProviderSessionID,
 	}
 

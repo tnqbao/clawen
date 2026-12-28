@@ -206,6 +206,12 @@ func (s *Store) updateTurn(ctx context.Context, turnID string, status Status, st
 		return fmt.Errorf("update assistant message: %w", err)
 	}
 
+	if status.terminal() {
+		if err := finishPendingTools(ctx, tx, turnID, status); err != nil {
+			return err
+		}
+	}
+
 	result, err := tx.ExecContext(ctx, "UPDATE sessions SET status = ?, updated_at = ? WHERE id = ? AND status = ?",
 		status, now, sessionID, StatusRunning)
 	if err != nil {
@@ -243,6 +249,10 @@ func (s *Store) RecoverInterrupted(ctx context.Context) (int64, error) {
 	defer tx.Rollback()
 
 	now := time.Now().UTC().UnixNano()
+	if _, err := tx.ExecContext(ctx, "UPDATE tool_activity SET status = 'failed' WHERE status = 'running'"); err != nil {
+		return 0, fmt.Errorf("recover tool activity: %w", err)
+	}
+
 	result, err := tx.ExecContext(ctx, `UPDATE messages
 		SET status = ?, error = ?, updated_at = ?
 		WHERE role = ? AND status = ?`, StatusInterrupted, "Agent run interrupted", now,

@@ -178,6 +178,13 @@ func (r *Runtime) CreateSession(input chatstore.SessionInput) (chatstore.Session
 		return chatstore.Session{}, err
 	}
 
+	if input.WorkspaceID == "" {
+		input.WorkingDir, err = r.approvedFolder(input.WorkingDir)
+		if err != nil {
+			return chatstore.Session{}, err
+		}
+	}
+
 	return service.CreateSession(input)
 }
 

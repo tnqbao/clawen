@@ -71,7 +71,7 @@ printf '%s\n' '{"type":"turn.completed"}'
 	}
 	defer service.Close()
 
-	binding := &Runtime{service: service}
+	binding := &Runtime{service: service, pickedWorkspaces: map[string]struct{}{workspace: {}}}
 
 	providers, err := binding.ListProviders()
 	if err != nil || len(providers) != 2 || providers[0].ID != "codex" ||
@@ -79,8 +79,13 @@ printf '%s\n' '{"type":"turn.completed"}'
 		t.Fatalf("provider detection: %+v, %v", providers, err)
 	}
 
+	agent, err := binding.CreateAgent(chatstore.AgentInput{Name: "Fixture", Avatar: "black", Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	session, err := binding.CreateSession(chatstore.SessionInput{
-		AgentID: "black", Provider: "codex", WorkingDir: workspace, Title: "Fixture",
+		AgentID: agent.ID, Provider: "codex", WorkingDir: workspace, Title: "Fixture",
 	})
 	if err != nil {
 		t.Fatal(err)
