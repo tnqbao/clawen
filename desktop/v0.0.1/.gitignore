@@ -13,3 +13,4 @@ branding_windows_amd64.syso
 # Bundled pinned third-party terminal assets (npm run build)
 frontend/terminal/vendor/
 frontend/terminal.js
+frontend/terminal-dialog.js

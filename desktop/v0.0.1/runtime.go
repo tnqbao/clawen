@@ -10,6 +10,7 @@ import (
 	"gauas.local/clawen/internal/agentruntime"
 	"gauas.local/clawen/internal/appdata"
 	"gauas.local/clawen/internal/chatstore"
+	"gauas.local/clawen/internal/terminal"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -21,11 +22,13 @@ var errRuntimeUnavailable = errors.New("agent runtime unavailable; check Clawen'
 // Runtime is the desktop Wails binding. Provider and SQLite logic lives in
 // internal packages, not in the WebView or application lifecycle.
 type Runtime struct {
-	mu         sync.RWMutex
-	ctx        context.Context
-	service    *agentruntime.Service
-	data       *appdata.Directory
-	startupErr error
+	mu               sync.RWMutex
+	ctx              context.Context
+	service          *agentruntime.Service
+	data             *appdata.Directory
+	startupErr       error
+	terminals        *terminal.Manager
+	pickedWorkspaces map[string]struct{}
 }
 
 func (r *Runtime) startup(ctx context.Context) {
@@ -59,6 +62,10 @@ func (r *Runtime) startup(ctx context.Context) {
 
 	r.data = data
 	r.service = service
+	r.terminals = terminal.NewManager(func(event terminal.Event) {
+		wailsruntime.EventsEmit(ctx, terminalEventTopic, event)
+	})
+	r.pickedWorkspaces = make(map[string]struct{})
 }
 
 func (r *Runtime) failStartup(err error) {
@@ -88,9 +95,16 @@ func (r *Runtime) ready() (*agentruntime.Service, error) {
 
 func (r *Runtime) shutdown(context.Context) {
 	r.mu.Lock()
-	service, data := r.service, r.data
-	r.service, r.data, r.ctx = nil, nil, nil
+	service, data, terminals := r.service, r.data, r.terminals
+	r.service, r.data, r.ctx, r.terminals = nil, nil, nil, nil
+	r.pickedWorkspaces = nil
 	r.mu.Unlock()
+
+	if terminals != nil {
+		if err := terminals.Shutdown(); err != nil {
+			log.Print("Clawen local terminal shutdown failed")
+		}
+	}
 
 	if service != nil {
 		if err := service.Close(); err != nil {
@@ -171,7 +185,20 @@ func (r *Runtime) PickWorkspace() (string, error) {
 		return "", nil
 	}
 
-	return agentruntime.Workspace(path)
+	workspace, err := agentruntime.Workspace(path)
+	if err != nil {
+		return "", err
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if r.ctx == nil || r.pickedWorkspaces == nil {
+		return "", errRuntimeUnavailable
+	}
+
+	r.pickedWorkspaces[workspace] = struct{}{}
+	return workspace, nil
 }
 
 func (r *Runtime) Send(sessionID, prompt string) (chatstore.Turn, error) {

@@ -2,15 +2,19 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"gauas.local/clawen/internal/agentcli"
 	"gauas.local/clawen/internal/agentruntime"
 	"gauas.local/clawen/internal/chatstore"
+	"gauas.local/clawen/internal/terminal"
 )
 
 const fakeProviderSession = "550e8400-e29b-41d4-a716-446655440000"
@@ -149,6 +153,89 @@ func assertBindingTurn(t *testing.T, events <-chan agentruntime.Event, turn chat
 			}
 		case <-timer.C:
 			t.Fatal("CLI fixture did not finish")
+		}
+	}
+}
+
+func TestTerminalBindingRequiresPickedWorkspace(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("native PTY lifecycle test on Linux")
+	}
+
+	events := make(chan terminal.Event, 64)
+	manager := terminal.NewManager(func(event terminal.Event) { events <- event })
+	defer manager.Shutdown()
+
+	dir := t.TempDir()
+	binding := &Runtime{terminals: manager, pickedWorkspaces: map[string]struct{}{}}
+	if _, err := binding.OpenTerminal(dir, 80, 24); !errors.Is(err, errTerminalWorkspace) {
+		t.Fatalf("unselected directory accepted: %v", err)
+	}
+
+	// The native picker stores its canonical selection before opening a PTY.
+	workspace, err := agentruntime.Workspace(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	binding.pickedWorkspaces[workspace] = struct{}{}
+	session, err := binding.OpenTerminal(workspace, 80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := binding.WriteTerminal(session.ID, "printf 'TERM_%s\\n' READY\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	waitTerminalOutput(t, events, session.ID, "TERM_READY")
+
+	if err := binding.ResizeTerminal(session.ID, 104, 36); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := binding.WriteTerminal(session.ID, "stty size\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	waitTerminalOutput(t, events, session.ID, "36 104")
+
+	if err := binding.CloseTerminal(session.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	binding.shutdown(context.Background())
+	if _, err := binding.OpenTerminal(workspace, 80, 24); !errors.Is(err, errRuntimeUnavailable) {
+		t.Fatalf("terminal opened after shutdown: %v", err)
+	}
+}
+
+func waitTerminalOutput(t *testing.T, events <-chan terminal.Event, id, expected string) {
+	t.Helper()
+
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+
+	var output strings.Builder
+
+	for {
+		select {
+		case event := <-events:
+			if event.ID != id || event.Kind != "output" {
+				continue
+			}
+
+			data, err := base64.StdEncoding.DecodeString(event.Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			output.Write(data)
+			if strings.Contains(output.String(), expected) {
+				return
+			}
+		case <-timer.C:
+			t.Fatalf("terminal output missing %q", expected)
 		}
 	}
 }
