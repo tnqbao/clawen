@@ -25,23 +25,25 @@ const (
 )
 
 var (
-	ErrClosed       = errors.New("agent runtime is closed")
-	ErrAgent        = errors.New("unknown agent")
-	ErrSession      = errors.New("conversation not found")
-	ErrProvider     = errors.New("unknown agent provider")
-	ErrNotInstalled = errors.New("agent CLI is not installed or is unavailable")
-	ErrDisabled     = errors.New("agent provider is disabled; enable it in Settings")
-	ErrWorkspace    = errors.New("select an existing workspace directory")
-	ErrPrompt       = errors.New("enter a non-empty prompt of at most 64 KiB")
-	ErrBusy         = errors.New("this conversation already has a running turn")
-	ErrCapacity     = errors.New("six conversations are already running; stop or wait for one")
-	ErrStorage      = errors.New("could not access conversation history")
-	ErrTitle        = errors.New("conversation title must be at most 256 bytes")
+	ErrClosed            = errors.New("agent runtime is closed")
+	ErrAgent             = errors.New("unknown agent")
+	ErrSession           = errors.New("conversation not found")
+	ErrProvider          = errors.New("unknown agent provider")
+	ErrNotInstalled      = errors.New("agent CLI is not installed or is unavailable")
+	ErrDisabled          = errors.New("agent provider is disabled; enable it in Settings")
+	ErrWorkspace         = errors.New("select an existing workspace directory")
+	ErrPersonalWorkspace = errors.New("could not access personal chat workspace")
+	ErrPrompt            = errors.New("enter a non-empty prompt of at most 64 KiB")
+	ErrBusy              = errors.New("this conversation already has a running turn")
+	ErrCapacity          = errors.New("six conversations are already running; stop or wait for one")
+	ErrStorage           = errors.New("could not access conversation history")
+	ErrTitle             = errors.New("conversation title must be at most 256 bytes")
 )
 
 type Store interface {
 	rosterStore
 	CreateSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
+	CreatePersonalSession(context.Context, chatstore.SessionInput, string) (chatstore.Session, error)
 	GetSession(context.Context, string) (chatstore.Session, error)
 	ListSessions(context.Context, string) ([]chatstore.Session, error)
 	ListMessages(context.Context, string) ([]chatstore.Message, error)
@@ -89,9 +91,10 @@ type Event struct {
 }
 
 type Service struct {
-	store    Store
-	registry Registry
-	publish  func(Event)
+	store          Store
+	registry       Registry
+	publish        func(Event)
+	personalFolder func(agentID string) (string, error)
 
 	// The lifecycle lock prevents the store from closing during an RPC.
 	lifecycle sync.RWMutex
@@ -107,6 +110,12 @@ type Service struct {
 }
 
 func New(store Store, registry Registry, publish func(Event)) (*Service, error) {
+	return NewWithPersonalFolder(store, registry, publish, nil)
+}
+
+// NewWithPersonalFolder supplies the app-managed scratch resolver. A nil
+// resolver keeps explicit workspace-only behavior for standalone callers.
+func NewWithPersonalFolder(store Store, registry Registry, publish func(Event), personalFolder func(string) (string, error)) (*Service, error) {
 	ctx, cancel := operationContext()
 	defer cancel()
 
@@ -115,7 +124,7 @@ func New(store Store, registry Registry, publish func(Event)) (*Service, error) 
 	}
 
 	return &Service{
-		store: store, registry: registry, publish: publish,
+		store: store, registry: registry, publish: publish, personalFolder: personalFolder,
 		runs: make(map[string]context.CancelFunc),
 	}, nil
 }
@@ -217,20 +226,79 @@ func (s *Service) CreateSession(input chatstore.SessionInput) (chatstore.Session
 		return chatstore.Session{}, ErrTitle
 	}
 
+	input.Title = strings.TrimSpace(input.Title)
+
+	session, err := s.createConversation(ctx, input, agent.ID)
+	if err != nil {
+		return chatstore.Session{}, err
+	}
+
+	return session, nil
+}
+
+func (s *Service) createConversation(ctx context.Context, input chatstore.SessionInput, agentID string) (chatstore.Session, error) {
+	if input.WorkspaceID == "" && input.WorkingDir == "" {
+		folder, err := s.personalWorkspace(agentID)
+		if err != nil {
+			return chatstore.Session{}, err
+		}
+
+		session, err := s.store.CreatePersonalSession(ctx, input, folder)
+		if err != nil {
+			return chatstore.Session{}, ErrStorage
+		}
+
+		return session, nil
+	}
+
 	workspace, err := s.sessionDirectory(ctx, input)
 	if err != nil {
 		return chatstore.Session{}, err
 	}
 
 	input.WorkingDir = workspace
-	input.Title = strings.TrimSpace(input.Title)
-
 	session, err := s.store.CreateSession(ctx, input)
 	if err != nil {
 		return chatstore.Session{}, ErrStorage
 	}
 
 	return session, nil
+}
+
+func (s *Service) personalWorkspace(agentID string) (string, error) {
+	if s.personalFolder == nil {
+		return "", ErrWorkspace
+	}
+
+	folder, err := s.personalFolder(agentID)
+	if err != nil {
+		return "", ErrPersonalWorkspace
+	}
+
+	path, err := Workspace(folder)
+	if err != nil || path != folder {
+		return "", ErrPersonalWorkspace
+	}
+
+	return path, nil
+}
+
+func (s *Service) executionWorkspace(session chatstore.Session) (string, error) {
+	if session.Personal {
+		folder, err := s.personalWorkspace(session.AgentID)
+		if err != nil || folder != session.WorkingDir {
+			return "", ErrPersonalWorkspace
+		}
+
+		return folder, nil
+	}
+
+	workspace, err := Workspace(session.WorkingDir)
+	if err != nil || workspace != session.WorkingDir {
+		return "", ErrWorkspace
+	}
+
+	return workspace, nil
 }
 
 func (s *Service) ListSessions(agentID string) ([]chatstore.Session, error) {
@@ -322,9 +390,9 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 		return chatstore.Turn{}, ErrStorage
 	}
 
-	workspace, err := Workspace(session.WorkingDir)
-	if err != nil || workspace != session.WorkingDir {
-		return chatstore.Turn{}, ErrWorkspace
+	workspace, err := s.executionWorkspace(session)
+	if err != nil {
+		return chatstore.Turn{}, err
 	}
 
 	agent, err := s.store.GetAgent(ctx, session.AgentID)

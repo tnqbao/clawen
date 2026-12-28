@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 2
+const schemaVersion = 3
 
 var migrationV1 = []string{
 	`CREATE TABLE sessions (
@@ -44,6 +44,12 @@ var migrationV1 = []string{
 		WHERE role = 'assistant' AND status = 'running'`,
 }
 
+// Personal chats keep their controlled scratch folder separate from registered
+// workspace metadata. Existing conversations stay attached to their old folders.
+var migrationV3 = []string{
+	`ALTER TABLE sessions ADD COLUMN personal INTEGER NOT NULL DEFAULT 0 CHECK (personal IN (0,1))`,
+}
+
 func (s *Store) migrate(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -60,7 +66,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		return fmt.Errorf("unsupported chat schema version %d (expected at most %d)", version, schemaVersion)
 	}
 
-	migrations := [][]string{migrationV1, migrationV2}
+	migrations := [][]string{migrationV1, migrationV2, migrationV3}
 	for next := version; next < schemaVersion; next++ {
 		if err := applyMigration(ctx, tx, next+1, migrations[next]); err != nil {
 			return err

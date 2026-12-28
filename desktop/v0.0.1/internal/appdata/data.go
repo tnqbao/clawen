@@ -20,6 +20,7 @@ type Directory struct {
 	DatabasePath         string
 	ProviderSettingsPath string
 	lock                 *os.File
+	root                 string
 }
 
 func Open() (*Directory, error) {
@@ -73,6 +74,11 @@ func openDirectory(path string) (*Directory, error) {
 		}
 	}
 
+	root, err := filepath.EvalSymlinks(path)
+	if err != nil || !filepath.IsAbs(root) {
+		return nil, errors.New("could not resolve Clawen data directory")
+	}
+
 	lock, err := os.OpenFile(filepath.Join(path, "instance.lock"), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, err
@@ -87,6 +93,7 @@ func openDirectory(path string) (*Directory, error) {
 		DatabasePath:         filepath.Join(path, databaseName),
 		ProviderSettingsPath: filepath.Join(path, providerSettingsName),
 		lock:                 lock,
+		root:                 root,
 	}, nil
 }
 
