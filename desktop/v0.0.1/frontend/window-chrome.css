@@ -13,6 +13,8 @@
 .native-window-controls {
     display: flex;
     align-items: stretch;
+    position: relative;
+    inset-inline-end: 10px; /* WebKit frameless native edge remains clickable. */
     flex: 0 0 auto;
     margin-left: 4px;
     margin-right: 13px;
