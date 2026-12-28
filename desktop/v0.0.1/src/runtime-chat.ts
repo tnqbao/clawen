@@ -4,14 +4,16 @@ import {
     type Provider, type RunEvent, type RunStatus, type RuntimeBinding,
 } from './runtime-client.js';
 import {
-    configureRuntimeChrome, element, renderMessages, renderRoster, renderSessionHeader, statusLabel, updateVisibleMessage,
+    configureRuntimeChrome, element, renderMessages, renderRoster, renderSessionHeader, renderSetup,
+    statusLabel, updateVisibleMessage, updateRunningDuration, type NewSessionSetup,
 } from './runtime-chat-view.js';
-import { newSessionDialog, providerDialog } from './runtime-chat-dialog.js';
+import { providerDialog } from './runtime-chat-dialog.js';
 
 interface ChatHooks {
     toast(message: string): void;
     openDialog(title: string, html: string): void;
     syncOffice(runningAgents: AgentID[]): void;
+    focusAgent(id: AgentID, revealChat?: boolean): void;
 }
 
 interface PendingSend {
@@ -20,7 +22,13 @@ interface PendingSend {
 
 export class RuntimeChat {
     private selectedAgent: AgentID = 'black';
-    private selectedSessions = new Map<AgentID, string>();
+    private selectedSessionID = '';
+    private selectionMade = false;
+    private readonly selectionKey = 'clawen.ui.selected-session';
+    private setups = new Map<AgentID, NewSessionSetup>();
+    private creating = false;
+    private picking = false;
+    private checkingProviders = false;
     private sessions = new Map<string, ChatSession>();
     private messages = new Map<string, ChatMessage[]>();
     private providers: Provider[] = [];
@@ -53,12 +61,64 @@ export class RuntimeChat {
             this.initializationError = 'Không thể kết nối luồng sự kiện của runtime.';
         }
 
-        element<HTMLSelectElement>('runtimeSession').addEventListener('change', event => {
-            void this.selectSession((event.target as HTMLSelectElement).value);
+        element('conversationList').addEventListener('click', event => {
+            const row = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-session]');
+            if (row?.dataset.session) void this.selectSession(row.dataset.session);
         });
 
+        element('agentsRoster').addEventListener('click', event => {
+            const item = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-agent]');
+            const id = item?.dataset.agent as AgentID;
+            if (AGENT_IDS.includes(id)) this.selectAgent(id);
+        });
+
+        element('runtimeAgentOptions').addEventListener('click', event => {
+            const option = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-pick-agent]');
+            const id = option?.dataset.pickAgent as AgentID;
+            if (!AGENT_IDS.includes(id)) return;
+
+            element<HTMLDetailsElement>('runtimeAgentMenu').open = false;
+            this.openNewSession(id);
+        });
+
+        element('runtimeProviderOptions').addEventListener('click', event => {
+            const option = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-pick-provider]');
+            if (!option || option.disabled) return;
+
+            const config = this.setup();
+            config.provider = option.dataset.pickProvider || '';
+            element<HTMLDetailsElement>('runtimeProviderMenu').open = false;
+            this.renderChat();
+        });
+
+        const menus = ['runtimeAgentMenu', 'runtimeProviderMenu'].map(id => element<HTMLDetailsElement>(id));
+
+        for (const menu of menus) {
+            menu.addEventListener('toggle', () => {
+                if (menu.open) menus.filter(item => item !== menu).forEach(item => { item.open = false; });
+            });
+        }
+
+        document.addEventListener('pointerdown', event => {
+            for (const menu of menus) {
+                if (!menu.contains(event.target as Node)) menu.open = false;
+            }
+        });
+
+        element('runtimePick').addEventListener('click', () => void this.pickWorkspace());
+        element('runtimeProviderRefresh').addEventListener('click', () => void this.checkProviders());
+        element('runtimeOpenTerminal').addEventListener('click', () => element<HTMLButtonElement>('terminalButton').click());
         element('runtimeCancel').addEventListener('click', () => void this.cancel());
-        element('runtimeNewSession').addEventListener('click', () => void this.openNewSession());
+
+        // Tick only the selected running message's elapsed label; no provider/database polling.
+        window.setInterval(() => {
+            if (this.currentSession()?.status !== 'running') return;
+
+            const running = this.messages.get(this.selectedSessionID)?.find(
+                message => message.role === 'assistant' && message.status === 'running',
+            );
+            updateRunningDuration(running);
+        }, 1000);
 
         this.renderChat();
         this.syncOffice();
@@ -75,18 +135,35 @@ export class RuntimeChat {
         await this.loadSelectedHistory();
     }
 
-    renderList(query: string, team: string): void {
-        renderRoster(this.agents, this.selectedAgent, this.allSessions(), query, team);
+    renderList(query: string): void {
+        renderRoster(this.agents, this.selectedAgent, this.selectedSessionID, this.allSessions(), this.providers, query);
+    }
+
+    private currentAgent(): AgentIdentity {
+        return this.agents.find(item => item.id === this.selectedAgent)!;
+    }
+
+    private setup(): NewSessionSetup {
+        let config = this.setups.get(this.selectedAgent);
+
+        if (!config) {
+            config = { provider: '', workingDir: '' };
+            this.setups.set(this.selectedAgent, config);
+        }
+
+        if (!config.provider) config.provider = this.providers.find(provider => provider.installed)?.id || '';
+        return config;
     }
 
     renderChat(): void {
-        const agent = this.agents.find(item => item.id === this.selectedAgent)!;
+        const agent = this.currentAgent();
         const session = this.currentSession();
+        renderSessionHeader(agent, session, this.providers);
 
-        renderSessionHeader(agent, session, this.agentSessions(), this.providers);
+        if (!session) renderSetup(this.agents, agent, this.providers, this.setup());
 
         const draft = element<HTMLTextAreaElement>('draft');
-        draft.placeholder = session ? 'Nhắn ' + agent.name + '…' : 'Tạo hội thoại để bắt đầu…';
+        draft.placeholder = session ? 'Nhắn ' + agent.name + '…' : 'Bạn muốn agent làm gì?';
         draft.value = this.drafts.get(this.draftKey()) || '';
 
         this.renderTranscript();
@@ -95,25 +172,28 @@ export class RuntimeChat {
     }
 
     selectAgent(id: AgentID): void {
-        if (this.selectedAgent === id) return;
+        if (this.selectedAgent === id && this.selectionMade) return;
 
         this.updateDraft();
         this.selectedAgent = id;
-        this.ensureSelectedSession();
+        this.selectionMade = true;
+        this.selectedSessionID = this.allSessions().find(session => session.agentId === id)?.id || '';
+        this.saveSelection();
+        this.hooks.focusAgent(id);
         this.renderChat();
         void this.loadSelectedHistory();
     }
 
     async selectSession(id: string): Promise<void> {
         const session = this.sessions.get(id);
-
-        if (!session || session.agentId !== this.selectedAgent) {
-            this.renderChat();
-            return;
-        }
+        if (!session || id === this.selectedSessionID) return;
 
         this.updateDraft();
-        this.selectedSessions.set(this.selectedAgent, id);
+        this.selectedAgent = session.agentId;
+        this.selectedSessionID = session.id;
+        this.selectionMade = true;
+        this.saveSelection();
+        this.hooks.focusAgent(session.agentId);
         this.renderChat();
         await this.loadHistory(id);
     }
@@ -140,21 +220,52 @@ export class RuntimeChat {
             : 'Sẵn sàng nhận việc';
     }
 
-    async openNewSession(): Promise<void> {
-        const agent = this.agents.find(item => item.id === this.selectedAgent)!;
+    openNewSession(agentId: AgentID = this.selectedAgent): void {
+        this.updateDraft();
+        this.selectedAgent = agentId;
+        this.selectedSessionID = '';
+        this.selectionMade = true;
+        this.saveSelection();
+        this.hooks.focusAgent(agentId);
+        this.renderChat();
+        element<HTMLTextAreaElement>('draft').focus();
+    }
 
-        await newSessionDialog(this.binding, agent, this.hooks.openDialog,
-            providers => this.setProviders(providers),
-            session => {
-                this.updateDraft();
-                this.sessionRequest++;
-                this.sessions.set(session.id, session);
-                this.selectedSessions.set(agent.id, session.id);
-                this.messages.set(session.id, []);
-                this.renderChat();
-                this.syncOffice();
-                element<HTMLTextAreaElement>('draft').focus();
-            });
+    private async pickWorkspace(): Promise<void> {
+        if (this.picking || this.currentSession()) return;
+
+        const config = this.setup();
+        this.picking = true;
+        this.updateComposer();
+
+        try {
+            const path = await this.binding.PickWorkspace();
+            if (path) config.workingDir = path;
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        } finally {
+            this.picking = false;
+            this.renderChat();
+        }
+    }
+
+    private async checkProviders(): Promise<void> {
+        if (this.checkingProviders) return;
+
+        const button = element<HTMLButtonElement>('runtimeProviderRefresh');
+        this.checkingProviders = true;
+        button.disabled = true;
+        button.textContent = 'Đang kiểm tra…';
+
+        try {
+            await this.refreshProviders();
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        } finally {
+            this.checkingProviders = false;
+            button.disabled = false;
+            button.textContent = 'Kiểm tra lại';
+        }
     }
 
     async showProviders(): Promise<void> {
@@ -163,10 +274,18 @@ export class RuntimeChat {
     }
 
     async send(): Promise<void> {
-        const session = this.currentSession();
         const prompt = element<HTMLTextAreaElement>('draft').value.trim();
+        if (!this.initialized || !this.eventsConnected || !prompt) return;
 
-        if (!this.initialized || !this.eventsConnected || !session || !prompt) return;
+        let session = this.currentSession();
+
+        if (!session) {
+            if (!this.canCreate()) return;
+
+            session = await this.createForPrompt(prompt);
+            if (!session) return;
+        }
+
         if (session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id)) return;
 
         const provider = this.providers.find(item => item.id === session.provider);
@@ -214,6 +333,45 @@ export class RuntimeChat {
         }
     }
 
+    private canCreate(): boolean {
+        const config = this.setup();
+        return !this.creating && !this.picking && !!config.workingDir
+            && this.providers.some(provider => provider.id === config.provider && provider.installed);
+    }
+
+    private async createForPrompt(prompt: string): Promise<ChatSession | undefined> {
+        const agentId = this.selectedAgent;
+        const config = { ...this.setup() };
+        const key = this.draftKey();
+        this.creating = true;
+        this.updateComposer();
+
+        try {
+            const title = prompt.replace(/\s+/g, ' ').slice(0, 96);
+            const session = await this.binding.CreateSession({ ...config, agentId, title });
+
+            this.sessionRequest++;
+            this.sessions.set(session.id, session);
+            this.messages.set(session.id, []);
+            this.drafts.set(session.id, prompt);
+            if ((this.drafts.get(key) || '').trim() === prompt) this.drafts.delete(key);
+
+            if (!this.currentSession() && this.selectedAgent === agentId) {
+                this.selectedSessionID = session.id;
+                this.saveSelection();
+            }
+
+            this.renderChat();
+            return session;
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+            return undefined;
+        } finally {
+            this.creating = false;
+            this.updateComposer();
+        }
+    }
+
     private async cancel(): Promise<void> {
         const session = this.currentSession();
 
@@ -236,27 +394,53 @@ export class RuntimeChat {
         return [...this.sessions.values()].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     }
 
-    private agentSessions(): ChatSession[] {
-        return this.allSessions().filter(session => session.agentId === this.selectedAgent);
-    }
-
     private currentSession(): ChatSession | undefined {
-        return this.sessions.get(this.selectedSessions.get(this.selectedAgent) ?? '');
+        return this.sessions.get(this.selectedSessionID);
     }
 
     private draftKey(): string {
         return this.currentSession()?.id || 'new:' + this.selectedAgent;
     }
 
+    private saveSelection(): void {
+        try {
+            localStorage.setItem(this.selectionKey, this.selectedSessionID || 'new:' + this.selectedAgent);
+        } catch {
+            // Selection persists where local storage is available.
+        }
+    }
+
     private ensureSelectedSession(): void {
         if (this.currentSession()) return;
 
-        const session = this.agentSessions()[0];
-        if (session) this.selectedSessions.set(this.selectedAgent, session.id);
+        this.selectedSessionID = '';
+        if (this.selectionMade) return;
+
+        let saved = '';
+        try { saved = localStorage.getItem(this.selectionKey) || ''; } catch {}
+
+        const newAgent = saved.startsWith('new:') ? saved.slice(4) as AgentID : undefined;
+        if (newAgent && AGENT_IDS.includes(newAgent)) {
+            this.selectionMade = true;
+            this.selectedAgent = newAgent;
+            this.hooks.focusAgent(newAgent, false);
+            return;
+        }
+
+        const session = this.sessions.get(saved) || this.allSessions()[0];
+        if (!session) return;
+
+        this.selectedSessionID = session.id;
+        this.selectedAgent = session.agentId;
+        this.saveSelection();
+        this.hooks.focusAgent(session.agentId, false);
     }
 
     private setProviders(providers: Provider[]): void {
         this.providers = providers;
+
+        if (!this.currentSession()) renderSetup(this.agents, this.currentAgent(), providers, this.setup());
+
         this.updateComposer();
     }
 
@@ -412,9 +596,10 @@ export class RuntimeChat {
     }
 
     private renderTranscript(): void {
-        const id = this.currentSession()?.id || '';
-        renderMessages(this.messages.get(id) ?? [], !this.initialized || this.loading.has(id),
-            this.errors.get(id) || this.initializationError);
+        const session = this.currentSession();
+        const id = session?.id || '';
+        renderMessages(this.messages.get(id) ?? [], this.currentAgent(),
+            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !session);
     }
 
     private updateComposer(): void {
@@ -425,24 +610,42 @@ export class RuntimeChat {
         const draft = element<HTMLTextAreaElement>('draft');
         const send = element<HTMLButtonElement>('sendButton');
         const cancel = element<HTMLButtonElement>('runtimeCancel');
-        const installed = this.providers.some(provider => provider.id === session?.provider && provider.installed);
+        const config = this.setup();
+        const providerID = session?.provider || config.provider;
+        const installed = this.providers.some(provider => provider.id === providerID && provider.installed);
+        const newSessionBusy = !session && (this.creating || this.picking);
+        const available = session ? installed : this.canCreate();
 
-        draft.disabled = !session || pending;
-        send.disabled = !this.initialized || !this.eventsConnected || !session || pending || running
-            || this.loading.has(id) || !installed || !draft.value.trim();
+        draft.disabled = !this.initialized || pending || newSessionBusy;
+        send.disabled = !this.initialized || !this.eventsConnected || pending || running
+            || this.loading.has(id) || !available || !draft.value.trim();
         send.classList.toggle('ready', !send.disabled);
         cancel.hidden = !running;
         cancel.disabled = this.cancelPending.has(id);
-        element('chatStatus').textContent = pending ? 'Đang gửi…' : session
-            ? (installed ? statusLabel(session.status) : 'CLI chưa cài hoặc không khả dụng')
-            : (this.initialized ? 'Chưa có hội thoại' : 'Đang kết nối runtime…');
+        element<HTMLButtonElement>('runtimePick').disabled = newSessionBusy;
+        const missingCLI = this.initialized && !installed;
+        element('runtimeAvailability').hidden = !missingCLI;
+        const installedAny = this.providers.some(provider => provider.installed);
+        element('runtimeAvailabilityTitle').textContent = session ? 'CLI của hội thoại chưa khả dụng'
+            : installedAny ? 'Chọn CLI đã cài' : 'Chưa cài CLI';
+        element('runtimeAvailabilityHint').textContent = session
+            ? 'Cài lại CLI của hội thoại rồi kiểm tra, hoặc tạo hội thoại mới.'
+            : installedAny ? 'Chọn provider khả dụng, hoặc kiểm tra CLI đã cài.'
+            : 'Cài Codex hoặc Claude Code và đăng nhập trong Terminal, rồi kiểm tra lại. Clawen không tự cài đặt.';
+
+        let status = 'Sẵn sàng gửi';
+        if (!this.initialized) status = 'Đang kết nối runtime…';
+        else if (!this.eventsConnected) status = 'Không thể nhận sự kiện runtime';
+        else if (pending || newSessionBusy) status = 'Đang chuẩn bị…';
+        else if (!installed) status = 'CLI chưa khả dụng';
+        else if (!session && !config.workingDir) status = 'Chọn thư mục làm việc trước khi gửi';
+        else if (session) status = statusLabel(session.status);
+
+        element('chatStatus').textContent = status;
         element('chatStatus').parentElement!.classList.toggle('runtime-running', running);
     }
 
     private renderCurrentRoster(): void {
-        this.renderList(
-            element<HTMLInputElement>('searchInput').value.toLocaleLowerCase().trim(),
-            document.querySelector<HTMLElement>('.team[data-team-active="true"]')?.dataset.team || '',
-        );
+        this.renderList(element<HTMLInputElement>('searchInput').value.toLocaleLowerCase().trim());
     }
 }

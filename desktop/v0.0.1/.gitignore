@@ -14,3 +14,4 @@ branding_windows_amd64.syso
 frontend/terminal/vendor/
 frontend/terminal.js
 frontend/terminal-dialog.js
+frontend/runtime-markdown.js

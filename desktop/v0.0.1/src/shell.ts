@@ -18,20 +18,59 @@ const esc=(s:string)=>s.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const all:Panel[]=['conversations','office','chat'];
 const names:Record<Panel,string>={conversations:'Hội thoại',office:'Văn phòng',chat:'Chat AI'};
 interface Layout {order:Panel[];visible:Record<Panel,boolean>;weights:Record<Panel,number>}
-const defaultLayout=():Layout=>({order:[...all],visible:{conversations:true,office:true,chat:true},weights:{conversations:236,office:660,chat:540}});
-function loadLayout():Layout{
- try{const s=JSON.parse(localStorage.getItem('clawen.ui.layout.v1')||'null') as Layout|null;if(s&&Array.isArray(s.order)&&s.order.length===3&&all.every(k=>s.order.includes(k)&&typeof s.visible[k]==='boolean'&&Number.isFinite(s.weights[k])&&s.weights[k]>0)&&all.some(k=>s.visible[k]))return s}catch{}
- return defaultLayout();
+const binding = runtimeBinding();
+const legacyLayout = (): Layout => ({
+    order: ['conversations', 'office', 'chat'],
+    visible: { conversations: true, office: true, chat: true },
+    weights: { conversations: 236, office: 660, chat: 540 },
+});
+
+const defaultLayout = (): Layout => binding ? {
+    order: ['conversations', 'chat', 'office'],
+    visible: { conversations: true, office: true, chat: true },
+    weights: { conversations: 248, chat: 770, office: 392 },
+} : legacyLayout();
+
+const layoutKey = binding ? 'clawen.ui.layout.v2' : 'clawen.ui.layout.v1';
+
+function validLayout(value: Layout | null): value is Layout {
+    return !!value && Array.isArray(value.order) && value.order.length === all.length
+        && all.every(key => value.order.includes(key) && typeof value.visible?.[key] === 'boolean'
+            && Number.isFinite(value.weights?.[key]) && value.weights[key] > 0)
+        && all.some(key => value.visible[key]);
 }
+
+function isLegacyDefault(value: Layout): boolean {
+    const standard = legacyLayout();
+    return value.order.join() === standard.order.join()
+        && all.every(key => value.visible[key] && value.weights[key] === standard.weights[key]);
+}
+
+function loadLayout(): Layout {
+    try {
+        const saved = JSON.parse(localStorage.getItem(layoutKey) || 'null') as Layout | null;
+        if (validLayout(saved)) return saved;
+
+        if (binding) {
+            const old = JSON.parse(localStorage.getItem('clawen.ui.layout.v1') || 'null') as Layout | null;
+            if (validLayout(old) && !isLegacyDefault(old)) return old;
+        }
+    } catch {
+        // Storage may be disabled; the default remains fully usable.
+    }
+
+    return defaultLayout();
+}
+
 let layout=loadLayout(),selected:Skin='black',drafts:Partial<Record<Skin,string>>={},fresh=false,teamFilter='',officeReady=false,restorable:Layout|null=null,ignoreOfficeEcho:Skin|null=null;
 const panels:Record<Panel,HTMLElement>={conversations:$('panel-conversations'),office:$('panel-office'),chat:$('panel-chat')};
 const splitters=[0,1].map(i=>{const d=document.createElement('div');d.className='splitter';d.setAttribute('role','separator');d.setAttribute('aria-orientation','vertical');d.setAttribute('aria-label','Đổi kích thước panel');d.tabIndex=0;d.id='splitter-'+i;$('workspace').append(d);return d});
 const frame=$<HTMLIFrameElement>('officeFrame');
 
-const binding = runtimeBinding();
 const liveChat = binding ? new RuntimeChat(binding, agents, {
     toast,
     openDialog,
+    focusAgent: focusLiveAgent,
     syncOffice(runningAgents) {
         if (!officeReady) return;
 
@@ -40,14 +79,77 @@ const liveChat = binding ? new RuntimeChat(binding, agents, {
 }) : null;
 
 function notifyNative(part:'workspace'|'office'){const w=window as typeof window&{go?:{main?:{Preview?:{Ready:(p:string)=>Promise<unknown>}}}};w.go?.main?.Preview?.Ready(part)?.catch(()=>undefined)}
-function saveLayout(){try{localStorage.setItem('clawen.ui.layout.v1',JSON.stringify(layout))}catch{}}
+function saveLayout(){try{localStorage.setItem(layoutKey,JSON.stringify(layout))}catch{}}
 function fitOffice(){const box=$('officeFramebox');if(box.clientWidth<1||box.clientHeight<1)return;const scale=Math.min(box.clientWidth/1100,box.clientHeight/950);frame.style.width=Math.floor(scale*1100)+'px';frame.style.height=Math.floor(scale*950)+'px'}
 new ResizeObserver(fitOffice).observe($('officeFramebox'));
 function applyLayout(persist=true){
  const v=layout.order.filter(k=>layout.visible[k]);for(const k of all){const p=panels[k];p.hidden=!layout.visible[k];p.style.order=String(v.indexOf(k)*2);p.style.flexGrow=String(layout.weights[k]);p.classList.toggle('solo',v.length===1)}
  splitters.forEach((s,i)=>{s.hidden=i>=v.length-1;s.style.order=String(i*2+1);if(!s.hidden){s.dataset.left=v[i];s.dataset.right=v[i+1];s.setAttribute('aria-label',names[v[i]]+' / '+names[v[i+1]])}});
- if(persist)saveLayout();$('maximizeOffice').setAttribute('aria-label',v.length===1?'Khôi phục bố cục':'Mở rộng văn phòng');renderLayoutMenu();requestAnimationFrame(fitOffice)
+ if(persist){saveLayout();rememberSplitLayout();}
+ $('maximizeOffice').setAttribute('aria-label',v.length===1?'Khôi phục bố cục':'Mở rộng văn phòng');
+ updateFocusPresets();
+ renderLayoutMenu();
+ requestAnimationFrame(fitOffice)
 }
+type FocusPreset = 'chat' | 'balanced' | 'office';
+const splitLayoutKey = 'clawen.ui.balanced-layout';
+let splitLayout: Layout | null = null;
+
+if (binding) {
+    try {
+        const saved = JSON.parse(localStorage.getItem(splitLayoutKey) || 'null') as Layout | null;
+        if (validLayout(saved) && all.every(panel => saved.visible[panel])) splitLayout = saved;
+    } catch {}
+}
+
+function rememberSplitLayout(): void {
+    if (!binding || !all.every(panel => layout.visible[panel])) return;
+
+    splitLayout = {
+        order: [...layout.order],
+        visible: { ...layout.visible },
+        weights: { ...layout.weights },
+    };
+
+    try { localStorage.setItem(splitLayoutKey, JSON.stringify(splitLayout)); } catch {}
+}
+
+function updateFocusPresets(): void {
+    const visible = layout.visible;
+    const current = visible.chat && visible.office && visible.conversations ? 'balanced'
+        : visible.chat && !visible.office ? 'chat'
+        : visible.office && !visible.chat ? 'office' : '';
+
+    document.querySelectorAll<HTMLButtonElement>('[data-focus]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.focus === current));
+    });
+}
+
+function focusPreset(preset: FocusPreset): void {
+    rememberSplitLayout();
+
+    if (preset === 'balanced') layout = splitLayout ? {
+        order: [...splitLayout.order],
+        visible: { ...splitLayout.visible },
+        weights: { ...splitLayout.weights },
+    } : defaultLayout();
+    else if (preset === 'chat') layout = {
+        ...defaultLayout(),
+        visible: { conversations: true, chat: true, office: false },
+    };
+    else layout = {
+        ...defaultLayout(),
+        visible: { conversations: false, chat: false, office: true },
+    };
+
+    restorable = null;
+    applyLayout();
+}
+
+document.querySelectorAll<HTMLButtonElement>('[data-focus]').forEach(button => {
+    button.addEventListener('click', () => focusPreset(button.dataset.focus as FocusPreset));
+});
+
 function renderLayoutMenu(){const v=layout.order.filter(k=>layout.visible[k]);$('layoutRows').innerHTML=layout.order.map((k,i)=>`<div class="layout-row"><label><input type="checkbox" data-show="${k}" ${layout.visible[k]?'checked':''} ${layout.visible[k]&&v.length===1?'disabled':''}>${names[k]}</label><button data-move="${k}" data-delta="-1" aria-label="Di chuyển ${names[k]} sang trái" ${i===0?'disabled':''}>←</button><button data-move="${k}" data-delta="1" aria-label="Di chuyển ${names[k]} sang phải" ${i===2?'disabled':''}>→</button></div>`).join('')}
 function setVisible(k:Panel,value:boolean){if(!value&&all.filter(i=>layout.visible[i]).length===1)return;layout.visible[k]=value;restorable=null;applyLayout()}
 function move(k:Panel,delta:number){const i=layout.order.indexOf(k),n=i+delta;if(n<0||n>2)return;[layout.order[i],layout.order[n]]=[layout.order[n],layout.order[i]];restorable=null;applyLayout()}
@@ -62,16 +164,16 @@ for(const s of splitters){
   const start=e.clientX,w1=panels[l].getBoundingClientRect().width,w2=panels[r].getBoundingClientRect().width,o1=layout.weights[l],o2=layout.weights[r];
   s.setPointerCapture(e.pointerId);$('workspace').classList.add('resizing');s.classList.add('dragging');
   const onMove=(ev:PointerEvent)=>resizePair(l,r,ev.clientX-start,w1,w2,o1,o2);
-  const onEnd=()=>{s.removeEventListener('pointermove',onMove);s.removeEventListener('pointerup',onEnd);s.removeEventListener('pointercancel',onEnd);$('workspace').classList.remove('resizing');s.classList.remove('dragging');saveLayout();restorable=null;fitOffice()};
+  const onEnd=()=>{s.removeEventListener('pointermove',onMove);s.removeEventListener('pointerup',onEnd);s.removeEventListener('pointercancel',onEnd);$('workspace').classList.remove('resizing');s.classList.remove('dragging');saveLayout();rememberSplitLayout();restorable=null;fitOffice()};
   s.addEventListener('pointermove',onMove);s.addEventListener('pointerup',onEnd);s.addEventListener('pointercancel',onEnd)
  });
- s.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const l=s.dataset.left as Panel,r=s.dataset.right as Panel;if(!l||!r)return;resizePair(l,r,e.key==='ArrowLeft'?-24:24,panels[l].getBoundingClientRect().width,panels[r].getBoundingClientRect().width,layout.weights[l],layout.weights[r]);saveLayout()})
+ s.addEventListener('keydown',e=>{if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();const l=s.dataset.left as Panel,r=s.dataset.right as Panel;if(!l||!r)return;resizePair(l,r,e.key==='ArrowLeft'?-24:24,panels[l].getBoundingClientRect().width,panels[r].getBoundingClientRect().width,layout.weights[l],layout.weights[r]);saveLayout();rememberSplitLayout()})
 }
 function renderList(){
  const q=$<HTMLInputElement>('searchInput').value.toLocaleLowerCase().trim();
 
  if (liveChat) {
-    liveChat.renderList(q, teamFilter);
+    liveChat.renderList(q);
     return;
  }
 
@@ -94,15 +196,38 @@ function renderChat(){
  }else html+='<p style="text-align:center;margin-top:20%;color:var(--muted)">Bắt đầu một hội thoại mới với '+esc(a.name)+'.</p>';
  $('transcript').innerHTML=html;$('transcript').scrollTop=0;$('chatStatus').textContent=!fresh&&a.active?'Đang theo dõi tiến độ nhóm…':'Sẵn sàng · bản xem trước';$('activityText').textContent=a.activity;renderList()
 }
-function selectAgent(id:Skin,fromOffice=false){
- if(!agents.some(a=>a.id===id))return;
- if(id===selected&&!fresh)return;
- selected=id;fresh=false;
- if (liveChat) liveChat.selectAgent(id);
- else renderChat();
+function focusLiveAgent(id: Skin, revealChat = true): void {
+    const changed = id !== selected;
+    selected = id;
 
- if(!layout.visible.chat){layout.visible.chat=true;applyLayout()}
- if(!fromOffice&&officeReady){ignoreOfficeEcho=id;frame.contentWindow?.postMessage({type:'clawen-shell-select',id},'*')}
+    if (revealChat && !layout.visible.chat) {
+        layout.visible.chat = true;
+        applyLayout();
+    }
+
+    if (changed && officeReady) {
+        ignoreOfficeEcho = id;
+        frame.contentWindow?.postMessage({type: 'clawen-shell-select', id}, '*');
+    }
+}
+
+function selectAgent(id:Skin,fromOffice=false){
+    if(!agents.some(a=>a.id===id))return;
+
+    if (liveChat) {
+        if (fromOffice) selected = id;
+        focusLiveAgent(id);
+        liveChat.selectAgent(id);
+        return;
+    }
+
+    if(id===selected&&!fresh)return;
+    selected=id;
+    fresh=false;
+    renderChat();
+
+    if(!layout.visible.chat){layout.visible.chat=true;applyLayout()}
+    if(!fromOffice&&officeReady){ignoreOfficeEcho=id;frame.contentWindow?.postMessage({type:'clawen-shell-select',id},'*')}
 }
 function updateDraft(){
     if (liveChat) {
@@ -176,7 +301,19 @@ $('chatOptions').addEventListener('click',()=>{
     openDialog('Hội thoại','<p>Quản lý hội thoại sẽ được kết nối với dữ liệu thực ở phiên bản sau.</p>');
 });
 $('closeDialog').addEventListener('click',()=>$<HTMLDialogElement>('settingsDialog').close());
-$('themeButton').addEventListener('click',()=>{document.body.classList.toggle('dark');frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark:document.body.classList.contains('dark')},'*')});
+function toggleTheme() {
+    const dark = document.body.classList.toggle('dark');
+    if (binding) {
+        try { localStorage.setItem('clawen.ui.theme', dark ? 'dark' : 'light'); } catch {}
+    }
+
+    frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark},'*');
+}
+
+$('themeButton').addEventListener('click', toggleTheme);
+if (binding) {
+    try { document.body.classList.toggle('dark', localStorage.getItem('clawen.ui.theme') === 'dark'); } catch {}
+}
 $('layoutButton').addEventListener('click',()=>{const m=$('layoutMenu');m.hidden=!m.hidden;$('layoutButton').setAttribute('aria-expanded',String(!m.hidden))});
 $('layoutRows').addEventListener('click',e=>{const b=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-move]');if(b)move(b.dataset.move as Panel,Number(b.dataset.delta))});
 $('layoutRows').addEventListener('change',e=>{const t=e.target as HTMLInputElement;if(t.dataset.show)setVisible(t.dataset.show as Panel,t.checked)});
@@ -195,7 +332,10 @@ window.addEventListener('message',e=>{
  }
  if(e.data.type==='clawen-office-ready'){
     officeReady=true;
-    if (liveChat) liveChat.syncOffice();
+    if (liveChat) {
+        liveChat.syncOffice();
+        frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark:document.body.classList.contains('dark')},'*');
+    }
     else $('officeStatus').textContent='Mô phỏng';
 
     $('officeDot').classList.add('ready');
