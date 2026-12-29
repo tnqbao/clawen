@@ -19,6 +19,7 @@ const byAction: Record<Exclude<ToolAction, 'generic'>, ToolMetadata> = {
     test: { labels: ['Run tests', 'Chạy kiểm thử'], screen: 'work-main' },
     build: { labels: ['Build project', 'Build dự án'], screen: 'work-main' },
     terminal: { labels: ['Run command', 'Chạy lệnh'], screen: 'work-main' },
+    wait: { labels: ['Wait', 'Chờ'], screen: 'work-main' },
     'edit-file': { labels: ['Edit file', 'Sửa tệp'], screen: 'work-file' },
     'search-web': { labels: ['Search web', 'Tìm trên web'], screen: 'work-browser' },
     browser: { labels: ['Browse web', 'Duyệt web'], screen: 'work-browser' },
@@ -32,7 +33,7 @@ const byCategory: Record<ToolCategory, ToolMetadata> = {
     search: { labels: ['Search', 'Tìm kiếm'], screen: 'work-browser' },
     web: byAction.browser,
     mcp: byAction.mcp,
-    tool: { labels: ['Tool', 'Công cụ'], screen: 'work-main' },
+    tool: { labels: ['Other tool', 'Công cụ khác'], screen: 'work-main' },
 };
 
 export function normalizeToolAction(action: unknown): ToolAction | undefined {
@@ -64,6 +65,7 @@ const canonicalLabels = new Map(
     [...Object.values(byAction), ...Object.values(byCategory)].map(({ labels }) => [labels[1], labels[0]]),
 );
 canonicalLabels.set(defaultLabels[1], defaultLabels[0]);
+canonicalLabels.set('Công cụ', 'Other tool');
 
 export function localizeActivityLabel(canonical?: string): string {
     const english = canonical ? canonicalLabels.get(canonical) : undefined;

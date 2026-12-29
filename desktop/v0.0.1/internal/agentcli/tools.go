@@ -2,6 +2,7 @@ package agentcli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"strings"
@@ -163,7 +164,7 @@ func claudeToolCategory(name string) ToolCategory {
 	return ToolOther
 }
 
-func codexToolAction(itemType, command string) toolaction.Action {
+func codexToolAction(itemType, command string, names ...json.RawMessage) toolaction.Action {
 	switch itemType {
 	case "command_execution":
 		return commandAction(command)
@@ -177,8 +178,35 @@ func codexToolAction(itemType, command string) toolaction.Action {
 		return toolaction.Browser
 	case "app_tool_call":
 		return toolaction.App
+	case "tool_call":
+		if commandAction(command) == toolaction.Wait || explicitWaitTool(names) {
+			return toolaction.Wait
+		}
 	}
 	return toolaction.Generic
+}
+
+// Only explicitly named wait tools qualify. A generic tool event, timing,
+// prompt, arbitrary suffix or a conflicting/unknown name is not evidence.
+// Raw provider names never leave the parser.
+func explicitWaitTool(names []json.RawMessage) bool {
+	found := false
+	for _, raw := range names {
+		if len(raw) == 0 || string(raw) == "null" {
+			continue
+		}
+		var name string
+		if err := json.Unmarshal(raw, &name); err != nil {
+			return false
+		}
+		switch name {
+		case "sleep", "wait", "clock.wait", "functions.wait":
+			found = true
+		default:
+			return false
+		}
+	}
+	return found
 }
 
 func claudeToolAction(name string) toolaction.Action {

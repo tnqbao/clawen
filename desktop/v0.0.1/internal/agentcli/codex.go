@@ -1,6 +1,9 @@
 package agentcli
 
-import "strings"
+import (
+	"encoding/json"
+	"strings"
+)
 
 type codexAdapter struct{}
 
@@ -59,12 +62,15 @@ type codexEvent struct {
 	} `json:"error"`
 	Message string `json:"message"`
 	Item    struct {
-		ID       string `json:"id"`
-		Type     string `json:"type"`
-		Text     string `json:"text"`
-		Status   string `json:"status"`
-		ExitCode *int   `json:"exit_code"`
-		Command  string `json:"command"`
+		ID       string          `json:"id"`
+		Type     string          `json:"type"`
+		Text     string          `json:"text"`
+		Status   string          `json:"status"`
+		ExitCode *int            `json:"exit_code"`
+		Command  string          `json:"command"`
+		Name     json.RawMessage `json:"name"`
+		Tool     json.RawMessage `json:"tool"`
+		ToolName json.RawMessage `json:"tool_name"`
 	} `json:"item"`
 }
 
@@ -100,7 +106,7 @@ func (p *codexParser) item(event codexEvent, s *streamState) error {
 	item := event.Item
 	if item.Type != "agent_message" {
 		if category := codexToolCategory(item.Type); category != "" {
-			s.tool(item.ID, category, codexToolStatus(event.Type, item.Status, item.ExitCode), codexToolAction(item.Type, item.Command))
+			s.tool(item.ID, category, codexToolStatus(event.Type, item.Status, item.ExitCode), codexToolAction(item.Type, item.Command, item.Name, item.Tool, item.ToolName))
 		}
 
 		return nil

@@ -15,6 +15,7 @@ const (
 	Test       Action = "test"
 	Build      Action = "build"
 	Terminal   Action = "terminal"
+	Wait       Action = "wait"
 	EditFile   Action = "edit-file"
 	SearchWeb  Action = "search-web"
 	Browser    Action = "browser"
@@ -25,7 +26,7 @@ const (
 func Valid(action Action) bool {
 	switch action {
 	case Generic, ListFiles, ReadFile, SearchCode, GitStatus, GitDiff, GitLog,
-		Test, Build, Terminal, EditFile, SearchWeb, Browser, App, MCP:
+		Test, Build, Terminal, Wait, EditFile, SearchWeb, Browser, App, MCP:
 		return true
 	}
 	return false
