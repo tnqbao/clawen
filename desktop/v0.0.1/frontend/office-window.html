@@ -1,18 +1,31 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Clawen — Office</title>
+    <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="office-window.css">
 </head>
 <body>
-    <header>
-        <strong data-vi="Văn phòng">Office</strong>
-        <button id="dockOffice" type="button" data-vi="Đưa về ứng dụng">Dock in Clawen</button>
+    <header class="office-window-header">
+        <div class="office-window-heading">
+            <svg class="office-window-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="10.5" rx="1.6"/><path d="M10 13.5V17m-3 0h6"/></svg>
+            <strong class="office-window-title" data-vi="Văn phòng">Office</strong>
+            <div class="office-window-context">
+                <span id="officeWindowContext" data-vi="Không gian làm việc nhóm">Team workspace</span>
+                <span class="office-window-separator" aria-hidden="true">·</span>
+                <span id="officeWindowStatus" data-vi="Đang kết nối">Connecting</span>
+            </div>
+        </div>
+        <button id="dockOffice" type="button" title="Back to workspace" data-vi-title="Gắn lại vào không gian làm việc" aria-label="Back to workspace" data-vi-aria-label="Gắn lại vào không gian làm việc">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.6"/><path d="M11.5 4v12M10 10H5m2-2-2 2 2 2"/></svg>
+            <span class="office-return-full" data-vi="Gắn lại vào ứng dụng">Back to workspace</span>
+            <span class="office-return-compact" data-vi="Gắn lại" aria-hidden="true">Back</span>
+        </button>
     </header>
     <main id="detachedOffice" aria-label="Office" data-vi-aria-label="Văn phòng">
-        <p data-vi="Đang mở văn phòng…">Opening office…</p>
+        <p class="office-window-loading" data-vi="Đang mở văn phòng…">Opening office…</p>
     </main>
     <script type="module" src="office-window.js"></script>
 </body>

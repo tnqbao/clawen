@@ -15,6 +15,7 @@ const view = window as ViewWindow;
 const binding = view.go?.main?.OfficeView;
 const dock = document.querySelector<HTMLButtonElement>('#dockOffice')!;
 const stage = document.querySelector<HTMLElement>('#detachedOffice')!;
+const status = document.querySelector<HTMLElement>('#officeWindowStatus')!;
 let frame: HTMLIFrameElement | undefined;
 let state: OfficeState | undefined;
 let rendered: OfficeState | undefined;
@@ -23,6 +24,21 @@ let connecting = false;
 
 function post(message: object): void {
     frame?.contentWindow?.postMessage(message, '*');
+}
+
+function renderHeader(next: OfficeState): void {
+    const active = next.agents.filter(agent => agent.status === 'running').length;
+    const present = next.agents.filter(agent => agent.status === 'running' || agent.openChats > 0).length;
+    const vietnamese = next.locale === 'vi';
+
+    let label = vietnamese ? 'Chưa có agent' : 'No agents present';
+    if (active) label = active + (vietnamese ? ' đang làm việc' : ' working');
+    else if (present) label = present + (vietnamese ? ' đang có mặt' : ' present');
+
+    if (status.textContent !== label) {
+        status.textContent = label;
+        status.title = label;
+    }
 }
 
 function render(): void {
@@ -93,6 +109,7 @@ async function start(): Promise<void> {
     // event instead of replacing it with a preceding bootstrap snapshot.
     view.runtime.EventsOn('clawen:office-window-state', next => {
         state = next;
+        renderHeader(next);
         render();
     });
 
@@ -102,11 +119,17 @@ async function start(): Promise<void> {
     try { localStorage.setItem('clawen.ui.language.v1', state.locale); } catch {}
 
     const { t } = await import('./i18n.js');
+    renderHeader(state);
     frame = document.createElement('iframe');
     frame.src = 'office/index.html';
     frame.title = t('Clawen animated office', 'Văn phòng hoạt họa Clawen');
     stage.replaceChildren(frame);
 }
 
-dock.addEventListener('click', () => void binding?.Close());
+dock.addEventListener('click', () => {
+    if (!binding || dock.disabled) return;
+
+    dock.disabled = true;
+    void binding.Close().catch(() => { dock.disabled = false; });
+});
 void start().catch(() => void binding?.Close());

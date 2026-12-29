@@ -1,0 +1,86 @@
+"""Detached Office header: real rendered UI, simulated native bindings (no paid provider calls)."""
+import functools
+import http.server
+import threading
+
+from playwright.sync_api import expect, sync_playwright
+
+from runtime_chat_test import ROOT, Handler
+
+MOCK = """
+if (window === window.top) {
+  window.fixture = {closed: 0, relays: [], state: null};
+  window.runtime = { EventsOn(name, callback) { window.fixture.push = callback; return () => {}; } };
+  window.go = {main: {OfficeView: {
+      Initial: async() => window.fixture.state,
+      Relay: async event => window.fixture.relays.push(event),
+      Close: async() => window.fixture.closed++,
+  }}};
+}
+"""
+
+
+def agent(status, open_chats):
+    return {"id": "a", "name": "Test", "avatar": "black", "openChats": open_chats, "status": status}
+
+
+def verify(base):
+    import json
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, args=["--no-sandbox"])
+        for locale, theme, label, context, status in [
+            ("en", "light", "Back to workspace", "Team workspace", "1 working"),
+            ("vi", "dracula", "Gắn lại vào không gian làm việc", "Không gian làm việc nhóm", "1 đang làm việc"),
+        ]:
+            page = browser.new_page(viewport={"width": 920, "height": 780})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            initial = {"agents": [agent("running", 1)], "selected": "a", "summon": None,
+                       "theme": theme, "locale": locale}
+            page.add_init_script(MOCK + "if (window === window.top) window.fixture.state = " + json.dumps(initial) + ";")
+            page.route("**/office/index.html", lambda route: route.fulfill(
+                status=200, content_type="text/html",
+                body="<script>parent.postMessage({type:'clawen-office-ready'}, '*')</script>"))
+            page.goto(base + "/office-window.html")
+            page.wait_for_function("fixture.relays.some(event => event.type === 'ready')")
+            expect(page.locator("html")).to_have_attribute("data-theme", theme)
+            expect(page.locator("html")).to_have_attribute("lang", locale)
+            expect(page.locator("#officeWindowContext")).to_have_text(context)
+            expect(page.locator("#officeWindowStatus")).to_have_text(status)
+            expect(page.locator("#dockOffice")).to_have_attribute("aria-label", label)
+            assert "Dock" not in page.locator("#dockOffice").inner_text()
+
+            page.screenshot(path=str(ROOT / "qa" / ("office-window-header-" + locale + ".png")), clip={"x": 0, "y": 0, "width": 920, "height": 85})
+            updated = {**initial, "agents": [agent("idle", 1)], "theme": "dark"}
+            page.evaluate("state => fixture.push(state)", updated)
+            expect(page.locator("#officeWindowStatus")).to_have_text(
+                "1 present" if locale == "en" else "1 đang có mặt")
+            expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+
+            page.set_viewport_size({"width": 320, "height": 600})
+            expect(page.locator(".office-return-compact")).to_be_visible()
+            expect(page.locator(".office-return-full")).to_be_hidden()
+            assert page.evaluate("document.body.scrollWidth <= innerWidth")
+            box = page.locator("#dockOffice").bounding_box()
+            assert box["x"] + box["width"] < 321 and box["height"] >= 30
+            page.locator("#dockOffice").click()
+            assert page.evaluate("fixture.closed") == 1
+            assert not errors, errors
+            page.close()
+        browser.close()
+
+
+def main():
+    handler = functools.partial(Handler, directory=ROOT / "frontend")
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            verify(f"http://127.0.0.1:{server.server_port}")
+        finally:
+            server.shutdown()
+    print("PASS detached Office header: EN/VI, theme, live count, 320px compact, return action")
+
+
+if __name__ == "__main__":
+    main()
