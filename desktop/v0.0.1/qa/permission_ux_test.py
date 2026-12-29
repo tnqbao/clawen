@@ -46,6 +46,7 @@ def run():
                     expect(details).not_to_be_visible()
                     control.click()
                     expect(details).to_be_visible()
+                    expect(details.locator('[data-agent]')).to_have_count(0)
                     expect(details).to_contain_text(label('Writing to projects is not available yet.', 'Chưa hỗ trợ ghi tệp trong dự án.'))
                     if personal:
                         expect(details).to_contain_text(label('Personal chat uses a private app folder, not a project.', 'Hội thoại cá nhân dùng thư mục riêng của ứng dụng, không phải dự án.'))
@@ -63,10 +64,16 @@ def run():
                     control.press('Escape')
                     expect(details).not_to_be_visible()
                     control.click()
-                    details.get_by_role('button', name=label('Agent settings', 'Cài đặt agent')).click()
+                    settings = details.get_by_role('button', name=label('Agent settings', 'Cài đặt agent'))
+                    agent_id = settings.get_attribute('data-permission-agent')
+                    agent_name = page.evaluate(
+                        'async id => (await window.go.main.Runtime.ListAgents()).find(agent => agent.id === id).name',
+                        agent_id,
+                    )
+                    settings.click()
                     editor = page.locator('#providerSettingsPage .roster-agent-editor')
                     expect(editor).to_be_visible()
-                    expect(editor.get_by_role('textbox', name=label('AI agent name', 'Tên AI agent'))).to_have_value('Minh')
+                    expect(editor.get_by_role('textbox', name=label('AI agent name', 'Tên AI agent'))).to_have_value(agent_name)
                     expect(editor.locator('.roster-policy')).to_contain_text(label('Read-only access', 'Quyền chỉ đọc'))
                     expect(editor.locator('.roster-policy')).to_contain_text(label('Writing to projects is not available yet.', 'Chưa hỗ trợ ghi tệp trong dự án.'))
                     assert not errors, errors

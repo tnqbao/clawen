@@ -305,7 +305,7 @@ export class RuntimeChat {
                 case 'permission-settings':
                     this.closeMenus();
                     window.dispatchEvent(new CustomEvent('clawen:open-settings', {
-                        detail: { section: 'agents', agentId: button.dataset.agent },
+                        detail: { section: 'agents', agentId: button.dataset.permissionAgent },
                     }));
                     break;
                 case 'provider-settings':

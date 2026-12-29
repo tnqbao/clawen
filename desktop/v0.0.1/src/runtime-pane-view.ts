@@ -221,7 +221,7 @@ function permissionMenu(providerId: string, personal: boolean, agent: AgentIdent
         : t('Uses the selected working directory.', 'Sử dụng thư mục làm việc đã chọn.');
 
     const settings = actionButton('permission-settings', t('Agent settings', 'Cài đặt agent'), 'permission-settings-link');
-    settings.dataset.agent = agent.id;
+    settings.dataset.permissionAgent = agent.id;
 
     content.append(
         create('strong', '', t('Read-only access', 'Quyền chỉ đọc')),
