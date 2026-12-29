@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { providerMark } from './provider-mark.js';
+import { permissionDescription, permissionLimit } from './roster-client.js';
 import { providerAvailable, type AgentIdentity, type ChatSession, type Provider } from './runtime-client.js';
 import { EMPTY_AGENT } from './runtime-roster.js';
 import { MAX_PANES, type ChatPane, type ChatTab } from './runtime-workspace.js';
@@ -201,6 +202,39 @@ function labelControl(control: HTMLElement, label: string): void {
     control.setAttribute('aria-label', label);
 }
 
+function permissionMenu(providerId: string, personal: boolean, agent: AgentIdentity): HTMLElement {
+    const menu = create('details', 'pane-menu pane-permission-menu');
+    const summary = create('summary', 'pane-permission', t('Read-only', 'Chỉ đọc'));
+    const shield = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    shield.setAttribute('viewBox', '0 0 20 20');
+    shield.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M10 2.5 16 5v4c0 4-2.5 6.5-6 8.5C6.5 15.5 4 13 4 9V5Z');
+    shield.append(path);
+    summary.prepend(shield);
+    summary.append(dropdownChevron());
+    labelControl(summary, t('Permissions: read-only', 'Quyền: chỉ đọc'));
+
+    const content = create('div', 'pane-options permission-options');
+    const scope = personal
+        ? t('Personal chat uses a private app folder, not a project.', 'Hội thoại cá nhân dùng thư mục riêng của ứng dụng, không phải dự án.')
+        : t('Uses the selected working directory.', 'Sử dụng thư mục làm việc đã chọn.');
+
+    const settings = actionButton('permission-settings', t('Agent settings', 'Cài đặt agent'), 'permission-settings-link');
+    settings.dataset.agent = agent.id;
+
+    content.append(
+        create('strong', '', t('Read-only access', 'Quyền chỉ đọc')),
+        create('p', '', permissionDescription(providerId)),
+        create('p', '', scope),
+        create('p', 'permission-limit', permissionLimit()),
+        settings,
+    );
+    menu.append(summary, content);
+
+    return menu;
+}
+
 export function renderPaneContext(view: PaneView, model: PaneContext): void {
     const { tab, session, agent, agents, providers } = model;
     const provider = providers.find(item => item.id === tab.provider);
@@ -216,9 +250,9 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
     providerLabel.append(create('span', '', provider?.name || tab.provider || t('No CLI selected', 'Chưa chọn CLI')));
     const folder = create('span', 'pane-footer-path', personal ? t('Personal', 'Cá nhân') : projectName(tab.workingDir));
     if (!personal) folder.title = tab.workingDir;
-    const permission = create('span', 'pane-permission', t('Read-only', 'Chỉ đọc'));
-    permission.title = t('CLI runs with restricted permissions', 'CLI chạy ở chế độ quyền hạn chế');
-    view.footer.replaceChildren(...(session ? [providerLabel, folder, permission] : [permission]));
+    const permission = agent.id && (tab.provider === 'codex' || tab.provider === 'claude')
+        ? [permissionMenu(tab.provider, personal, agent)] : [];
+    view.footer.replaceChildren(...(session ? [providerLabel, folder, ...permission] : permission));
 
     if (session) return;
 

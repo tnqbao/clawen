@@ -1,3 +1,5 @@
+import { t } from './i18n.js';
+
 export type Mascot = 'black' | 'orange' | 'cat4' | 'calico' | 'cat5' | 'cat6';
 
 export interface AgentInput {
@@ -58,3 +60,20 @@ export interface RosterBinding {
 }
 
 export const MASCOTS: readonly Mascot[] = ['black', 'orange', 'cat4', 'calico', 'cat5', 'cat6'];
+
+export function permissionDescription(providerId: string): string {
+    switch (providerId) {
+        case 'claude':
+            return t('Can read and search files. File edits and shell commands are disabled.',
+                'Có thể đọc và tìm kiếm tệp. Không được sửa tệp hoặc chạy lệnh shell.');
+        case 'codex':
+            return t('Can inspect files and run read-only commands. File edits are blocked.',
+                'Có thể kiểm tra tệp và chạy lệnh chỉ đọc. Không được sửa tệp.');
+        default:
+            return t('Select a provider to use this agent.', 'Chọn provider để sử dụng agent này.');
+    }
+}
+
+export function permissionLimit(): string {
+    return t('Writing to projects is not available yet.', 'Chưa hỗ trợ ghi tệp trong dự án.');
+}
