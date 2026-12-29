@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"gauas.local/clawen/internal/agentcli"
 	"gauas.local/clawen/internal/chatstore"
 )
 
@@ -65,7 +66,10 @@ func (s *Service) StartTeamTurn(ctx context.Context, input chatstore.SessionInpu
 
 	// Prepare only validates the provider; it never starts a process. This
 	// avoids cluttering history when a provider is disabled or unavailable.
-	run, err := s.prepareRun(chatstore.Session{Provider: input.Provider}, agent, prompt, folder)
+	if !s.allowsModelOptions(agentcli.ProviderID(input.Provider), input.Model, input.Effort) {
+		return chatstore.Session{}, chatstore.Turn{}, ErrModelOptions
+	}
+	run, err := s.prepareRun(chatstore.Session{Provider: input.Provider, Model: input.Model, Effort: input.Effort}, agent, prompt, folder)
 	if err != nil {
 		return chatstore.Session{}, chatstore.Turn{}, err
 	}

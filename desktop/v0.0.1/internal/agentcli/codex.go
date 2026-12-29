@@ -38,6 +38,8 @@ func (codexAdapter) args(req Request) []string {
 		"--disable", "plugins",
 	)
 
+	args = appendModelArgs(args, req)
+
 	if req.SessionID == "" {
 		args = append(args, "--no-read-memories", "--no-subagents")
 	} else {
