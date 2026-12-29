@@ -134,6 +134,7 @@ interface RunDecision extends RunCommand { revision: number; approve: boolean }
 export interface TeamBinding extends RuntimeBinding {
     ListTeamRuns(workspaceId: string): Promise<TeamRun[] | null>;
     GetTeamRun(runId: string): Promise<TeamSnapshot>;
+    TeamEvents?(runId: string, after: number): Promise<TeamEvent[] | null>;
     RequestTeamPlan(input: PlanInput): Promise<PlanRequest>;
     CollectTeamPlan(requestId: string): Promise<ProposalResult>;
     CancelTeamPlan(requestId: string): Promise<PlanRequest>;

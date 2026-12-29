@@ -72,6 +72,16 @@ def run():
             page.get_by_role("button", name="Approve & run").click()
             expect(page.locator(".team-task").first.locator(".team-status")).to_have_text("Running")
             expect(page.locator(".team-task").nth(1).locator(".team-status")).to_have_text("Queued")
+            # The fixture emits approval immediately, queues task notifications
+            # 120ms later, but has already committed all of them to the durable suffix.
+            page.wait_for_function("""()=>window.__teamOffice.some(state=>{
+                const kinds=state.events.map(event=>event.kind);
+                return kinds.includes('run-approved')&&kinds.includes('task-queued')&&kinds.includes('attempt-started');
+            })""")
+            assert page.evaluate("""()=>window.__teamOffice.every(state=>{
+                const sequences=state.events.map(event=>event.sequence);
+                return sequences.length===new Set(sequences).size&&sequences.every((value,index)=>index===0||sequences[index-1]<value);
+            })""")
             expect(page.locator(".team-task").first).to_contain_text("Read-only")
             page.get_by_role("button", name="Stop task").first.click()
             expect(page.locator(".team-task").first.locator(".team-status")).to_have_text("Cancelled")
