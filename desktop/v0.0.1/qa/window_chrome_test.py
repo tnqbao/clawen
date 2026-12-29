@@ -31,9 +31,52 @@ def run():
             expect(chrome).to_be_visible()
             expect(chrome).to_have_count(1)
             assert chrome.evaluate("node=>node.parentElement.matches('.pane-tabbar,.panel-header')")
+            grip = chrome.locator(".window-drag-grip")
+            expect(grip).to_be_visible()
+            box = grip.bounding_box()
+            assert box["width"] >= 24 and box["height"] >= 28, box
+            assert grip.evaluate("""node => {
+                const r = node.getBoundingClientRect();
+                return document.elementFromPoint(r.x+r.width/2, r.y+r.height/2) === node;
+            }"""), "Window drag handle is not hit-testable"
             assert chrome.locator(".window-drag-grip").evaluate(
                 "node=>getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
             ) == "drag"
+            assert grip.evaluate("node => getComputedStyle(node).cursor") == "move"
+            order = page.locator("#workspace").get_attribute("data-panel-reorder")
+            page.mouse.move(box["x"] + box["width"]/2, box["y"] + box["height"]/2)
+            page.mouse.down()
+            page.mouse.move(box["x"] + box["width"]/2 - 100, box["y"] + 60, steps=5)
+            assert not page.locator("#workspace").evaluate("node => node.classList.contains('panel-drag-active')")
+            page.mouse.up()
+            assert page.locator("#workspace").get_attribute("data-panel-reorder") == order
+            tabs = page.locator(".native-window-chrome-host .pane-tabs")
+            expect(tabs).to_be_visible()
+            lane = tabs.evaluate("""node => {
+                const r = node.getBoundingClientRect();
+                const y = r.y + r.height/2;
+                // A point in the empty part after the active tab, not a control.
+                const x = r.right - 12;
+                const hit = document.elementFromPoint(x, y);
+                return { x, y, drag: getComputedStyle(hit).getPropertyValue('--wails-draggable').trim(),
+                    hit: hit === node, width: r.width };
+            }""")
+            assert lane["hit"] and lane["drag"] == "drag" and lane["width"] >= 100, lane
+            page.evaluate("""window.addEventListener('mousedown', event => {
+                window.windowDragMouseDown = {
+                    drag: getComputedStyle(event.target).getPropertyValue('--wails-draggable').trim(),
+                    prevented: event.defaultPrevented
+                };
+            }, {once: true})""")
+            page.mouse.move(lane["x"], lane["y"])
+            page.mouse.down()
+            page.mouse.move(lane["x"] - 80, lane["y"] + 40, steps=4)
+            assert not page.locator("#workspace").evaluate("node => node.classList.contains('panel-drag-active')")
+            page.mouse.up()
+            assert page.evaluate("window.windowDragMouseDown") == {"drag": "drag", "prevented": False}
+            assert tabs.locator(".pane-tab").first.evaluate(
+                "node=>getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
+            ) == "no-drag"
             assert chrome.locator("#windowClose").evaluate(
                 "node=>getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
             ) == "no-drag"
@@ -54,6 +97,8 @@ def run():
             if page.locator("#panel-office").is_hidden():
                 page.locator("#railOffice").click()
             expect(chrome).to_be_visible()
+            expect(grip).to_be_visible()
+            assert grip.bounding_box()["height"] >= 28
             page.wait_for_function("""() => {
                 const c = document.querySelector('#nativeWindowChrome').getBoundingClientRect();
                 return c.right <= innerWidth && c.top < 48;
