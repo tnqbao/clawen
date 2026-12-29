@@ -22,7 +22,7 @@ if (window === window.top) {
     window.__emitTool = (i, action, category, status) =>
         window.__toolListener({...step(i,action,category,status),kind:'tool',agentId:'cat4'});
     window.go.main.Runtime.ListToolActivity = async id => id==='qa-review' ? [
-        ...Array.from({length:9}, (_,i) => step(i+1,'generic')),
+        ...Array.from({length:9}, (_,i) => step(i+1,'generic','tool','completed',5000,i < 2 ? {tool:'tool_call',commandOmitted:true,outputOmitted:true} : undefined)),
         step(10,'test','command','failed',5000,{tool:'command_execution',command:'go test ./...',exitCode:1,
             outputBytes:98,outputLines:3,outputPreview:['FAIL [package omitted] 0.1s','FAIL','private-secret'],outputOmitted:true,failure:'exit'}),
         step(11,'wait','command','completed',5000,{tool:'command_execution',command:'sleep 5',exitCode:0,outputBytes:0,outputLines:0}),
@@ -46,7 +46,7 @@ def verify(page, vi=False):
     groups = tools.locator('.runtime-repeated-tools')
     expect(groups).to_have_count(2)
     first, second = groups.nth(0), groups.nth(1)
-    expect(first.locator(':scope > summary .runtime-tool-label')).to_have_text('Công cụ khác' if vi else 'Other tool')
+    expect(first.locator(':scope > summary .runtime-tool-label')).to_have_text('Công cụ chưa xác định' if vi else 'Unidentified tool')
     expect(first.locator(':scope > summary .runtime-tool-count')).to_have_text('×9')
     expect(first.locator(':scope > summary .runtime-tool-duration')).to_have_text('Tổng 45s' if vi else '45s total')
     expect(second.locator(':scope > summary .runtime-tool-label')).to_have_text('Chờ' if vi else 'Wait')
@@ -63,11 +63,12 @@ def verify(page, vi=False):
     expect(first).to_have_attribute('open','')
     expect(first.locator('.runtime-tool-row:visible')).to_have_count(9)
     assert first.locator('.runtime-tool-row .runtime-tool-duration').all_inner_texts() == ['5s']*9
-    legacy = first.locator('.runtime-tool-detail').first
-    legacy.locator(':scope > summary').focus()
-    page.keyboard.press('Enter')
-    expect(legacy).to_have_attribute('open','')
-    expect(legacy.locator('.runtime-tool-detail-body')).to_contain_text('Bản ghi cũ không có chi tiết.' if vi else 'Details unavailable in previous record.')
+    expect(first.locator('.runtime-tool-static')).to_have_count(9)
+    expect(first.locator('.runtime-tool-detail-body')).to_have_count(0)
+    expect(first.locator('.runtime-tool-copy')).to_have_count(0)
+    expect(first.locator('.runtime-tool-unavailable')).to_have_count(1)
+    expect(first.locator('.runtime-tool-unavailable')).to_contain_text('9 lượt gọi' if vi else '9 calls')
+    expect(first.locator('.runtime-tool-row:visible').first).to_contain_text('#1 · ' + ('Công cụ chưa xác định' if vi else 'Unidentified tool'))
     second.locator(':scope > summary').click()
     wait = second.locator('.runtime-tool-detail').first
     wait.locator(':scope > summary').click()
@@ -89,7 +90,6 @@ def verify(page, vi=False):
     # A real run event triggers a transcript re-render; open subgroup and detail survive.
     page.evaluate("__emitTool(14,'wait','tool','completed')")
     expect(first).to_have_attribute('open','')
-    expect(legacy).to_have_attribute('open','')
     expect(wait).to_have_attribute('open','')
     expect(failed).to_have_attribute('open','')
     expect(tools.locator('.runtime-tool-row[data-tool-status=running]:visible')).to_have_count(0)
@@ -143,7 +143,7 @@ def run():
                 assert page.evaluate('__testCounters.sends')==0
                 page.close()
             browser.close()
-        print('PASS grouped and individual details, legacy omission, safe output, keyboard, live rerender, errors, privacy, EN/VI, themes, split and compact width')
+        print('PASS grouped and individual details, compact legacy omission, safe output, keyboard, live rerender, errors, privacy, EN/VI, themes, split and compact width')
     finally:
         server.shutdown()
         server.server_close()

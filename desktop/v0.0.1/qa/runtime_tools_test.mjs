@@ -5,7 +5,7 @@ const i18nURL = 'data:text/javascript;base64,' + i18nSource.toString('base64');
 const displaySource = (await readFile(new URL('../frontend/tool-display.js', import.meta.url), 'utf8'))
     .replace('./i18n.js', i18nURL);
 const displayURL = 'data:text/javascript;base64,' + Buffer.from(displaySource).toString('base64');
-const { toolActionDisplay, officeToolDisplay, localizeActivityLabel, normalizeToolAction, normalizeToolDetails } = await import(displayURL);
+const { toolActionDisplay, officeToolDisplay, localizeActivityLabel, normalizeToolAction, normalizeToolDetails, chatToolLabel } = await import(displayURL);
 const compiled = (await readFile(new URL('../frontend/runtime-tools.js', import.meta.url), 'utf8'))
     .replace('./tool-display.js', displayURL);
 const { ToolActivityIndex, groupToolActivity } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
@@ -117,3 +117,20 @@ assert.equal(tool('E','turn-4','tool-1').details.tool,'clock.wait');
 assert.equal(tool('E','turn-4','tool-1').action,'wait');
 assert.equal(tool('E','turn-4','tool-1').details.waitSeconds,5);
 console.log('PASS details privacy, safe preview and semantic enrichment');
+
+assert.equal(chatToolLabel('generic','tool',{tool:'tool_call'}),'Unidentified tool');
+assert.equal(chatToolLabel('generic','tool',{tool:'update_plan'}),'Update plan');
+assert.equal(chatToolLabel('generic','tool',{tool:'view_image'}),'View image');
+assert.equal(chatToolLabel('generic','tool',{tool:'secret-raw'}),'Unidentified tool');
+assert.equal(chatToolLabel('terminal','tool',{tool:'write_stdin'}),'Send terminal input');
+assert.equal(chatToolLabel('read-file','tool',{tool:'view_image'}),'View image');
+assert.equal(chatToolLabel('edit-file','tool',{tool:'apply_patch'}),'Apply patch');
+assert.equal(chatToolLabel('git-status','tool',{tool:'local_shell'}),'Check Git status');
+for (const name of ['local_shell','write_stdin','view_image','apply_patch','exec','tool_search','update_plan','image_generation']) {
+    assert.equal(normalizeToolDetails({tool:name}).tool,name);
+}
+const distinct = ['update_plan','tool_search','tool_search','image_generation'].map((name,i)=>({
+    ...step('native-'+i,'tool','generic'), details: normalizeToolDetails({tool:name}),
+}));
+assert.deepEqual(groupToolActivity(distinct).map(group=>group.tools.length),[1,2,1]);
+console.log('PASS native generic labels, exact detail whitelist and distinct timeline grouping');
