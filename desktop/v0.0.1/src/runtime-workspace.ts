@@ -23,6 +23,7 @@ interface WorkspaceSnapshot {
     panes: ChatPane[];
     focusedPaneID: string;
     direction: SplitDirection;
+    parkedDrafts?: ChatTab[];
 }
 
 const STORAGE_KEY = 'clawen.ui.panes.v1';
@@ -76,6 +77,7 @@ export class PaneWorkspace {
     focusedPaneID = this.panes[0].id;
     direction: SplitDirection = 'horizontal';
     private drafts = new Map<string, string>();
+    private parkedDrafts: ChatTab[] = [];
     private draftTimer?: number;
     private draftDirty = false;
     private restored = false;
@@ -232,6 +234,7 @@ export class PaneWorkspace {
             }
 
             if (restored.length) {
+                this.parkedDrafts = this.restoreParkedDrafts(saved.parkedDrafts, seenTabs);
                 this.panes = restored;
                 this.focusedPaneID = restored.some(pane => pane.id === saved.focusedPaneID)
                     ? saved.focusedPaneID : restored[0].id;
@@ -245,6 +248,52 @@ export class PaneWorkspace {
         if (first) this.panes = [newPane(sessionTab(first))];
         this.focusedPaneID = this.panes[0].id;
         this.save();
+    }
+
+    private restoreParkedDrafts(saved: ChatTab[] | undefined, seen: Set<string>): ChatTab[] {
+        if (!Array.isArray(saved)) return [];
+
+        const restored: ChatTab[] = [];
+        for (const tab of saved) {
+            if (!tab || typeof tab.id !== 'string' || !tab.id || seen.has(tab.id)
+                || tab.sessionID || !this.agentIDs.has(tab.agentId) || !this.drafts.has('tab:' + tab.id)) continue;
+
+            restored.push({
+                ...newTab(tab.agentId, false),
+                id: tab.id,
+                provider: typeof tab.provider === 'string' ? tab.provider : '',
+                model: typeof tab.model === 'string' ? tab.model : '',
+                effort: typeof tab.effort === 'string' ? tab.effort : '',
+            });
+            seen.add(tab.id);
+        }
+        return restored;
+    }
+
+    closedDrafts(): readonly ChatTab[] {
+        return this.parkedDrafts;
+    }
+
+    reopenDraft(tabID: string, target: ChatPane = this.focused()): ChatTab | undefined {
+        const index = this.parkedDrafts.findIndex(tab => tab.id === tabID);
+        if (index < 0) return;
+
+        const [tab] = this.parkedDrafts.splice(index, 1);
+        const current = this.active(target);
+        if (!current.sessionID && !this.draft(current) && !current.workingDir && current.placeholder) {
+            target.tabs[target.tabs.indexOf(current)] = tab;
+        } else {
+            target.tabs.push(tab);
+        }
+
+        this.activate(target, tab.id);
+        return tab;
+    }
+
+    private parkDraft(tab: ChatTab): void {
+        if (tab.sessionID || !this.draft(tab)) return;
+
+        this.parkedDrafts.push(tab);
     }
 
     focused(): ChatPane {
@@ -313,7 +362,7 @@ export class PaneWorkspace {
         if (index < 0) return;
 
         const [closed] = pane.tabs.splice(index, 1);
-        if (!closed.sessionID) this.setDraft(closed, '');
+        this.parkDraft(closed);
 
         if (!pane.tabs.length) {
             this.closePane(pane);
@@ -345,7 +394,7 @@ export class PaneWorkspace {
 
     closePane(pane: ChatPane): void {
         for (const tab of pane.tabs) {
-            if (!tab.sessionID && this.drafts.delete(this.draftKey(tab))) this.draftDirty = true;
+            this.parkDraft(tab);
         }
 
         if (this.panes.length === 1) {
@@ -369,6 +418,7 @@ export class PaneWorkspace {
             })),
             focusedPaneID: this.focusedPaneID,
             direction: this.direction,
+            parkedDrafts: this.parkedDrafts.map(tab => ({ ...tab, workingDir: '', workspaceId: undefined })),
         };
         writeStorage(STORAGE_KEY, snapshot);
     }
