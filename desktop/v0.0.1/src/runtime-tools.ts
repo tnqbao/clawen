@@ -106,3 +106,40 @@ export class ToolActivityIndex {
 function validTimestamp(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
+
+export interface ToolActivityGroup {
+    tools: ToolActivity[];
+    totalDurationMs?: number;
+}
+
+function sameCompletedAction(left: ToolActivity, right: ToolActivity): boolean {
+    return left.status === 'completed' && right.status === 'completed'
+        && left.category === right.category
+        && (normalizeToolAction(left.action) ?? 'generic') === (normalizeToolAction(right.action) ?? 'generic');
+}
+
+function measuredDuration(tool: ToolActivity): number | undefined {
+    const start = validTimestamp(tool.startedAt);
+    const end = validTimestamp(tool.updatedAt);
+    if (start === undefined || end === undefined || end < start) return undefined;
+    return end - start;
+}
+
+/** Group only adjacent successful actions; do not hide errors or active tools. */
+export function groupToolActivity(tools: readonly ToolActivity[]): ToolActivityGroup[] {
+    const groups: ToolActivityGroup[] = [];
+
+    for (const tool of tools) {
+        const previous = groups.at(-1);
+        const duration = measuredDuration(tool);
+        if (previous && sameCompletedAction(previous.tools[0], tool)) {
+            previous.tools.push(tool);
+            previous.totalDurationMs = previous.totalDurationMs !== undefined && duration !== undefined
+                ? previous.totalDurationMs + duration : undefined;
+        } else {
+            groups.push({ tools: [tool], totalDurationMs: duration });
+        }
+    }
+
+    return groups;
+}

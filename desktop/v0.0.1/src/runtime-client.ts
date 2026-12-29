@@ -80,7 +80,7 @@ export interface Turn {
 export type ToolCategory = 'command' | 'file' | 'search' | 'web' | 'mcp' | 'tool';
 export type ToolStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 export type ToolAction = 'list-files' | 'read-file' | 'search-code' | 'git-status' | 'git-diff'
-    | 'git-log' | 'test' | 'build' | 'terminal' | 'edit-file' | 'search-web' | 'browser'
+    | 'git-log' | 'test' | 'build' | 'terminal' | 'wait' | 'edit-file' | 'search-web' | 'browser'
     | 'app' | 'mcp' | 'generic';
 
 export interface ToolActivity {
