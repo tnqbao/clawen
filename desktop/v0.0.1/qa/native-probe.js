@@ -71,7 +71,6 @@
         if (qs('#onboardingDialog')?.open) await click('#onboardingSkip');
         await until(() => qs('#railTasks'), 'native team rail');
         if (fixture.phase === 'team-restart') {
-            await click('#railTasks');
             const runs = await teamRuns();
             assert(runs.length === 1, 'team run not persisted across restart');
             const snapshot = await teamSnapshot(runs[0].id);
@@ -79,7 +78,8 @@
                 'completed team state not restored');
             assert(snapshot.run.reportSessionId, 'report session lost across restart');
             await assertMessages(snapshot.run.reportSessionId, 'Native verified explicit team report');
-            await until(() => qs('#teamTasksPage')?.innerText.includes('Native worker two'), 'persisted team rendered');
+            assert(snapshot.run.sourceSessionId, 'source session lost across restart');
+            await until(() => qs('.pane-transcript')?.innerText.includes('Native worker two'), 'persisted inline team rendered');
             report('SCREEN team-restored');
             report('PASS team-restart');
             return;
@@ -87,13 +87,13 @@
 
         const agents = [];
         for (const entry of [
-            ['Native lead', 'black', 'codex'],
-            ['Native Claude', 'orange', 'claude'],
-            ['Native Codex', 'cat4', 'codex'],
+            ['Native lead', 'black', 'codex', 'lead', ['planning', 'delegation']],
+            ['Native Claude', 'orange', 'claude', 'code', ['coding']],
+            ['Native Codex', 'cat4', 'codex', 'qa', ['testing']],
         ]) {
             agents.push(await api().CreateAgent({
                 name: entry[0], avatar: entry[1], provider: entry[2],
-                purpose: '', persona: '', permissionMode: 'read-only'
+                purpose: '', persona: '', permissionMode: 'read-only', role: entry[3], skillIds: entry[4]
             }));
         }
         const [lead, workerOne, workerTwo] = agents;
@@ -102,20 +102,20 @@
         });
         const workspace = (await api().ListWorkspaces(project.id)).find(item => item.path === fixture.workspace);
         assert(workspace, 'fixture workspace missing');
+        await api().SetProjectAgents(project.id, [lead.id, workerOne.id, workerTwo.id]);
         window.dispatchEvent(new CustomEvent('clawen:roster-changed'));
 
         const officeEvents = [], runtimeEvents = [];
         window.addEventListener('clawen:team-office-state', event => officeEvents.push(event.detail));
         const unsubscribe = window.runtime.EventsOn('clawen:team-event', event => runtimeEvents.push(event));
-        await click('#railTasks');
-        await until(() => qs('#teamWorkspace option[value="' + workspace.id + '"]'), 'native project option');
-        change('#teamWorkspace', workspace.id);
-        change('#teamLeadAgent', lead.id);
-        // The checkbox order is explicit; backend fixture uses these exact IDs.
-        await click('#teamPlanForm input[value="' + workerOne.id + '"]');
-        await click('#teamPlanForm input[value="' + workerTwo.id + '"]');
-        change('#teamGoal', 'Native team dependency objective');
-        await click('#teamRequestPlan');
+        await until(() => qs('[data-new-agent-chat="' + lead.id + '"]'), 'native lead chat');
+        await click('[data-new-agent-chat="' + lead.id + '"]');
+        window.dispatchEvent(new CustomEvent('clawen:workspace-open', {
+            detail: {id: workspace.id, path: workspace.path},
+        }));
+        await until(() => [...document.querySelectorAll('.lead-mode button')].some(button =>
+            button.textContent.trim() === 'Team' && button.getAttribute('aria-pressed') === 'true'), 'default team mode');
+        await send('Native team dependency objective');
         const run = await until(async () => (await teamRuns()).find(item => item.goal === 'Native team dependency objective'),
             'persisted proposed plan');
         const proposal = await teamSnapshot(run.id);
@@ -124,13 +124,15 @@
             'tasks not in proposed state');
         assert(!(proposal.attempts || []).length, 'worker attempt created before approval');
         const sessionsBefore = await getSessions();
-        assert(sessionsBefore.length === 1 && sessionsBefore[0].agentId === lead.id &&
-            sessionsBefore[0].teamManaged, 'unexpected provider conversation before approval');
-        await until(() => qs('#teamTasksPage')?.innerText.includes('Native worker one'), 'native proposal rendered');
+        assert(sessionsBefore.length === 2 && sessionsBefore.every(item => item.agentId === lead.id) &&
+            sessionsBefore.filter(item => item.teamManaged).length === 1, 'unexpected provider conversation before approval');
+        assert(proposal.run.sourceSessionId && proposal.run.projectRouted, 'project routing source association missing');
+        assert(proposal.tasks.some(task=>task.requiredSkillIds.includes('coding') && task.assignmentReason === 'Native code fit'), 'skill metadata missing');
+        await until(() => qs('.pane-transcript')?.innerText.includes('Native worker one') && qs('.pane-transcript')?.innerText.includes('Native code fit'), 'native inline proposal rendered');
         report('SCREEN team-preview');
         await pause(1200);
-        assert((await getSessions()).length === 1, 'worker provider invoked while waiting for approval');
-        await clickText('Approve & run', qs('#teamTasksPage'));
+        assert((await getSessions()).length === 2, 'worker provider invoked while waiting for approval');
+        await clickText('Approve plan', qs('.pane-transcript'));
         const complete = await until(async () => {
             const current = await teamSnapshot(run.id);
             return current.run.status === 'completed' && current;
@@ -145,7 +147,7 @@
             attempts.find(item => item.taskId === second.id).provider === 'codex', 'worker provider mismatch');
         assert(new Set(attempts.map(item => item.sessionId)).size === 2, 'worker sessions not distinct');
         const sessions = await getSessions();
-        assert(sessions.length === 3 && sessions.every(item => item.teamManaged),
+        assert(sessions.length === 4 && sessions.filter(item => item.teamManaged).length === 3,
             'unexpected or unguarded team conversation');
         for (const attempt of attempts) {
             await assertMessages(attempt.sessionId, attempt.taskId === first.id ? first.result : second.result);
@@ -166,18 +168,17 @@
             return current?.team?.sequence >= complete.lastSequence && [workerOne.id, workerTwo.id].every(id =>
                 current.agents.some(actor => actor.id === id && actor.teamStatus === null));
         }, 'office receives persisted worker outcomes', 30000);
-        await click('#railTasks');
-        await until(() => qs('#teamTasksPage')?.innerText.includes('2/2'), 'native task completion rendered');
+        await until(() => qs('.pane-transcript')?.innerText.includes('2/2'), 'native task completion rendered');
         report('SCREEN team-complete');
-        await clickText('Generate report', qs('#teamTasksPage'));
+        await clickText('Request report', qs('.pane-transcript'));
         const reported = await until(async () => {
             const current = await teamSnapshot(run.id);
             return current.run.reportSessionId && current;
         }, 'explicit report session');
         await status(reported.run.reportSessionId, 'completed');
         await assertMessages(reported.run.reportSessionId, 'Native verified explicit team report');
-        assert((await getSessions()).length === 4, 'unexpected extra provider invocation');
-        await until(() => qs('#teamTasksPage')?.innerText.includes('Report conversation'), 'bound native report control');
+        assert((await getSessions()).length === 5, 'unexpected extra provider invocation');
+        await until(() => qs('.pane-transcript')?.innerText.includes('Report conversation'), 'bound native inline report control');
         unsubscribe?.();
         report('SCREEN team-report');
         report('PASS team-first');
