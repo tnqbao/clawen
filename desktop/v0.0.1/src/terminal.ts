@@ -125,6 +125,7 @@ class TerminalView {
   private unsubscribe: (() => void) | null = null;
   private directory = "";
   private workspaceID = this.parent?.document.getElementById("terminalDock")?.dataset.workspaceId || "";
+  private directoryWorkspaceID = "";
   private directoryRequest = 0;
   private initialStartRequested = false;
   private initialStartHandled = false;
@@ -258,7 +259,7 @@ class TerminalView {
     const busy = this.choosing || this.opening || this.closing;
     const active = this.sessionID !== null;
     this.chooseButton.disabled = !this.host || busy || active;
-    this.openButton.disabled = !this.host || !this.directory || busy || active || this.pendingOutput > 0;
+    this.openButton.disabled = !this.host || !this.directoryReady() || busy || active || this.pendingOutput > 0;
     this.closeButton.disabled = busy || !active;
     const canResolve = !!this.host?.bridge.TerminalStartDirectory && !!this.host.bridge.OpenContextTerminal;
     const awaitingInitialStart = canResolve && this.initialStartRequested && !this.initialStartHandled;
@@ -293,24 +294,34 @@ class TerminalView {
   private maybeStart(): void {
     if (!this.initialStartRequested || this.initialStartHandled || !this.dockVisible ||
         !this.host?.bridge.TerminalStartDirectory || !this.host.bridge.OpenContextTerminal ||
-        !this.directory || this.opening || this.choosing || this.closing || this.sessionID || this.disposed ||
+        !this.directoryReady() || this.opening || this.choosing || this.closing || this.sessionID || this.disposed ||
         !this.container.clientWidth || !this.container.clientHeight) return;
 
     this.initialStartHandled = true;
     void this.open();
   }
 
+  private directoryReady(): boolean {
+    return !!this.directory && this.directoryWorkspaceID === this.workspaceID;
+  }
+
   private setWorkspace(workspaceID: string): void {
     if (this.workspaceID === workspaceID) return;
 
     this.workspaceID = workspaceID;
+    this.directoryRequest++;
     this.manualDirectory = false;
+    // The running/starting shell keeps its actual CWD until it closes.
+    // Otherwise invalidate the label even if a native picker is pending.
+    if (!this.sessionID && !this.opening && !this.closing) this.setDirectory("");
+    this.updateButtons();
     void this.refreshDirectory();
   }
 
-  private setDirectory(path: string): void {
+  private setDirectory(path: string, workspaceID = this.workspaceID, manual = this.manualDirectory): void {
     this.directory = path;
-    const home = !this.manualDirectory && !this.workspaceID;
+    this.directoryWorkspaceID = workspaceID;
+    const home = !manual && !workspaceID;
     const leaf = path.split(/[\\/]/).filter(Boolean).at(-1) || path;
     const shortened = path.length > 34 ? "… / " + leaf : path;
     const label = home && path ? t("Home", "Thư mục cá nhân") : shortened;
@@ -325,12 +336,13 @@ class TerminalView {
         this.sessionID || this.choosing || this.opening || this.closing || this.disposed) return;
 
     const revision = ++this.directoryRequest;
+    const workspaceID = this.workspaceID;
     this.directoryFailed = false;
     this.setDirectory("");
     this.updateButtons();
 
     try {
-      const path = await bridge.TerminalStartDirectory(this.workspaceID);
+      const path = await bridge.TerminalStartDirectory(workspaceID);
       if (revision !== this.directoryRequest || this.disposed) return;
 
       this.setDirectory(path);
@@ -354,30 +366,33 @@ class TerminalView {
 
     this.initialStartHandled = true;
     this.choosing = true;
-    this.directoryRequest++;
+    const revision = ++this.directoryRequest;
     this.updateButtons();
 
     try {
       const directory = await this.host.bridge.PickWorkspace();
 
-      if (directory && !this.disposed) {
+      if (directory && revision === this.directoryRequest && !this.disposed) {
         this.manualDirectory = true;
         this.setDirectory(directory);
         this.emptyText.textContent = t("Directory selected. Select Start to open the shell.", "Workspace đã chọn. Nhấn Mở để bắt đầu phiên.");
         this.status(t("Directory selected. Select Start when ready.", "Workspace đã chọn. Nhấn Mở terminal để bắt đầu."));
       }
     } catch (error) {
-      this.status(errorText(error));
+      if (revision === this.directoryRequest && !this.disposed) this.status(errorText(error));
     } finally {
       this.choosing = false;
       this.updateButtons();
-      if (!this.directory) void this.refreshDirectory();
+      if (!this.directoryReady()) void this.refreshDirectory();
     }
   }
 
   private async open(): Promise<void> {
-    if (!this.host || !this.directory || this.sessionID || this.opening || this.choosing || this.closing || this.pendingOutput > 0) return;
+    if (!this.host || !this.directoryReady() || this.sessionID || this.opening || this.choosing || this.closing || this.pendingOutput > 0) return;
 
+    const workspaceID = this.workspaceID;
+    const directory = this.directory;
+    const manual = this.manualDirectory;
     this.initialStartHandled = true;
     this.startAttempted = true;
     this.opening = true;
@@ -394,9 +409,9 @@ class TerminalView {
       const bridge = this.host.bridge;
       const cols = dimension(this.terminal.cols);
       const rows = dimension(this.terminal.rows);
-      const session = !this.manualDirectory && bridge.OpenContextTerminal
-        ? await bridge.OpenContextTerminal(this.workspaceID, cols, rows)
-        : await bridge.OpenTerminal(this.directory, cols, rows);
+      const session = !manual && bridge.OpenContextTerminal
+        ? await bridge.OpenContextTerminal(workspaceID, cols, rows)
+        : await bridge.OpenTerminal(directory, cols, rows);
 
       if (this.disposed || this.earlyOverflow) {
         await this.host.bridge.CloseTerminal(session.id);
@@ -410,8 +425,7 @@ class TerminalView {
       this.shellLabel.textContent = shell;
       this.shellLabel.title = shell;
       this.status(t("Local terminal running.", "Terminal cục bộ đang chạy."), true);
-      this.pathLabel.title = session.cwd;
-      this.chooseButton.title = session.cwd;
+      this.setDirectory(session.cwd, workspaceID, manual);
 
       for (const event of this.earlyEvents) {
         this.receiveActive(event);

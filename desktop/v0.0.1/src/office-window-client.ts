@@ -2,7 +2,8 @@ import { locale, t, type Locale } from './i18n.js';
 import type { OfficeAgent } from './runtime-roster.js';
 import type { SummonCommand } from './runtime-summon.js';
 import { localizeActivityLabel } from './tool-display.js';
-import { normalizeOfficeTeamState, OfficeTeamProjection, type OfficeTeamState } from './team-office-state.js';
+import { normalizeOfficeTeamState, type OfficeTeamState } from './team-office-state.js';
+import { officeStatusLabel, projectOfficeHeader, sameOfficeRoster } from './office-header.js';
 
 export type OfficeTheme = 'light' | 'dark' | 'dracula';
 export interface OfficeState {
@@ -50,8 +51,9 @@ export class OfficeWindowController {
     private phase: 'docked' | 'opening' | 'detached' = 'docked';
     private state: OfficeState = { agents: [], selected: '', summon: null, theme: theme(), locale: locale() };
     private publishing = false;
-    private dirty = false;
-    private readonly teamHeader = new OfficeTeamProjection();
+    private rosterInitialized = false;
+    private published: OfficeState | null = null;
+    private publicationGeneration = 0;
 
     constructor(private readonly frame: HTMLIFrameElement, private readonly hooks: Hooks) {
         window.addEventListener('clawen:team-office-state', event => {
@@ -59,7 +61,7 @@ export class OfficeWindowController {
         });
         window.addEventListener('message', event => {
             if (event.source === this.frame.contentWindow && event.data?.type === 'clawen-office-ready') {
-                this.sendTeam(true);
+                this.reconcileDocked();
             }
         });
 
@@ -100,12 +102,13 @@ export class OfficeWindowController {
     }
 
     roster(agents: OfficeAgent[]): void {
-        this.state = { ...this.state, agents };
-        this.postDocked({ type: 'clawen-runtime-presence', agents });
+        if (this.rosterInitialized && sameOfficeRoster(this.state.agents, agents)) return;
+
+        this.rosterInitialized = true;
+        this.state = { ...this.state, agents: agents.map(agent => ({ ...agent })) };
+        this.renderHeader();
+        this.postDocked({ type: 'clawen-runtime-presence', agents: this.state.agents });
         this.publish();
-        // The chat roster may update its header in the same call stack.
-        // Merge durable team presence afterwards, without adding fake chats.
-        if (this.state.team) queueMicrotask(() => this.renderTeamHeader());
     }
 
     select(id: string, notifyDocked = true): void {
@@ -118,8 +121,14 @@ export class OfficeWindowController {
 
     summon(command: SummonCommand): void {
         const { id, token } = command;
-        this.state = { ...this.state, summon: command.type === 'clawen-agent-summon' ? { id, token } : null };
+        const summon = command.type === 'clawen-agent-summon' ? { id, token } : null;
+        const prior = this.state.summon;
+        // A deliberate replay still reaches the docked renderer, but an
+        // unchanged detached snapshot is not a new native window update.
         this.postDocked(command);
+        if (prior?.id === summon?.id && prior?.token === summon?.token) return;
+
+        this.state = { ...this.state, summon };
         this.publish();
     }
 
@@ -127,11 +136,20 @@ export class OfficeWindowController {
         if (!this.binding || this.phase !== 'docked') return;
 
         this.phase = 'opening';
+        const generation = ++this.publicationGeneration;
+        const initial = this.state;
         try {
-            await this.binding.Open(this.state);
+            await this.binding.Open(initial);
+            if (generation !== this.publicationGeneration) return;
+
+            // Open must accept the bootstrap state before any Update can run.
+            this.published = initial;
             this.publish();
         } catch {
+            if (generation !== this.publicationGeneration) return;
+
             this.phase = 'docked';
+            this.published = null;
             this.hooks.notice(t('Could not open the office window.', 'Không thể mở cửa sổ văn phòng.'));
         }
     }
@@ -150,27 +168,37 @@ export class OfficeWindowController {
         const team = normalizeOfficeTeamState(value);
         if (!team || (this.state.team && team.sequence < this.state.team.sequence)) return;
 
+        if (JSON.stringify(this.state.team) === JSON.stringify(team)) return;
+
         this.state = { ...this.state, team };
-        this.teamHeader.accept(team, false);
-        this.renderTeamHeader();
+        this.renderHeader();
         this.sendTeam(false);
         this.publish();
     }
 
-    private renderTeamHeader(): void {
-        const running = this.state.agents.filter(agent => agent.status === 'running' || this.teamHeader.agent(agent.id).running);
-        const present = this.state.agents.filter(agent => agent.status === 'running' || agent.openChats > 0 || this.teamHeader.agent(agent.id).present);
+    private renderHeader(): void {
+        const header = projectOfficeHeader(this.state.agents, this.state.team);
+        const caption = document.querySelector<HTMLElement>('.office-caption');
+        const captionText = this.state.agents.length + t(this.state.agents.length === 1 ? ' agent' : ' agents', ' agent');
+        if (caption && caption.textContent !== captionText) caption.textContent = captionText;
+
         const status = document.getElementById('officeStatus');
-        if (status) {
-            status.textContent = running.length ? running.length + t(' working', ' đang làm việc')
-                : present.length + t(' present', ' đang có mặt');
-            status.title = status.textContent;
+        const label = officeStatusLabel(header, this.state.locale);
+        if (status && status.textContent !== label) {
+            status.textContent = label;
+            status.title = label;
         }
 
         const activity = document.getElementById('activityText');
-        if (activity) activity.textContent = running.length
-            ? running.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)).join(', ')
+        const detail = header.running.length
+            ? header.running.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)).join(', ')
             : t('No tasks running', 'Không có tác vụ đang chạy');
+        if (activity && activity.textContent !== detail) activity.textContent = detail;
+    }
+
+    private reconcileDocked(): void {
+        if (this.rosterInitialized) this.postDocked({ type: 'clawen-runtime-presence', agents: this.state.agents });
+        this.sendTeam(true);
     }
 
     private sendTeam(reconcile: boolean): void {
@@ -190,10 +218,9 @@ export class OfficeWindowController {
     }
 
     private publish(): void {
-        if (!this.binding || this.phase === 'docked') return;
+        if (!this.binding || this.phase !== 'detached' || !this.published || this.published === this.state || this.publishing) return;
 
-        this.dirty = true;
-        if (!this.publishing) void this.flush();
+        void this.flush();
     }
 
     private async flush(): Promise<void> {
@@ -201,12 +228,23 @@ export class OfficeWindowController {
 
         this.publishing = true;
         try {
-            while (this.dirty && this.phase !== 'docked') {
-                this.dirty = false;
-                await this.binding.Update(this.state);
+            while (this.phase === 'detached' && this.published && this.published !== this.state) {
+                const next = this.state;
+                const generation = this.publicationGeneration;
+                try {
+                    await this.binding.Update(next);
+                } catch {
+                    if (generation === this.publicationGeneration) {
+                        this.published = null;
+                        void this.dock();
+                        return;
+                    }
+
+                    continue;
+                }
+
+                if (generation === this.publicationGeneration) this.published = next;
             }
-        } catch {
-            void this.dock();
         } finally {
             this.publishing = false;
         }
@@ -228,10 +266,12 @@ export class OfficeWindowController {
         if (event.type === 'closed') {
             const previous = this.phase;
             this.phase = 'docked';
+            this.published = null;
+            this.publicationGeneration++;
             delete document.documentElement.dataset.officeDetached;
             if (previous === 'detached') {
                 this.postDocked({ type: 'clawen-shell-select', id: this.state.selected });
-                this.sendTeam(true);
+                this.reconcileDocked();
                 this.hooks.change(false);
             } else if (previous === 'opening') {
                 this.hooks.notice(t('The office window did not start. Office is still docked.', 'Cửa sổ văn phòng chưa khởi động. Văn phòng vẫn nằm trong ứng dụng.'));
