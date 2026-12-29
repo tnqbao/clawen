@@ -310,8 +310,21 @@
 .pane-menu { flex: 0 1 auto; min-width: 0; position: relative; }
 .pane-menu > summary, .pane-workspace-button { list-style: none; display: flex; align-items: center; gap: 5px; min-height: 25px; padding: 4px 6px; border: 0; border-radius: 5px; font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; cursor: pointer; background: transparent; max-width: 140px; min-width: 0; }
 .pane-menu > summary::-webkit-details-marker { display: none; }
-.pane-menu > summary::after { content: '⌄'; margin: 0 0 2px 1px; }
-.pane-menu > summary:hover, .pane-workspace-button:hover { color: var(--text); background: var(--hover); }
+.pane-menu > summary::marker { content: ''; }
+.pane-menu > summary::after {
+    content: '';
+    box-sizing: content-box;
+    flex: 0 0 5px;
+    height: 5px;
+    margin: -3px 2px 0;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+}
+.pane-menu[open] > summary::after { margin-top: 3px; transform: rotate(225deg); }
+.pane-menu[open] > summary,
+.pane-menu > summary:hover,
+.pane-workspace-button:hover { color: var(--text); background: var(--hover); }
 .pane-menu > summary > span:not(.provider-mark) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pane-menu img { width: 16px; height: 16px; border-radius: 4px; }
 .pane-workspace-button { flex-shrink: 1; text-align: left; }
