@@ -5,6 +5,7 @@ interface WindowRuntime {
     WindowToggleMaximise(): void;
     WindowIsMaximised(): Promise<boolean>;
     Quit(): void;
+    Environment?(): Promise<{ platform: string }>;
 }
 
 const native = (window as Window & { runtime?: Partial<WindowRuntime> }).runtime;
@@ -149,6 +150,18 @@ function install(runtime: WindowRuntime): void {
     void updateMaximised();
 }
 
-if (nativeControls(native)) install(native);
+async function installNativeChrome(runtime: WindowRuntime): Promise<void> {
+    // Keep this in sync with the native Wails window frame policy in main.go.
+    const environment = await runtime.Environment?.().catch(() => undefined);
+    if (environment?.platform === 'windows'
+        || (!environment && navigator.platform.startsWith('Win'))) {
+        document.body.classList.add('native-system-window-chrome');
+        return;
+    }
+
+    install(runtime);
+}
+
+if (nativeControls(native)) void installNativeChrome(native);
 
 export {};

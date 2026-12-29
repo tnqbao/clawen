@@ -13,6 +13,7 @@ html[data-office-detach-available="true"] [data-drag-panel="office"] {
 [data-drag-panel] :is(button, summary, [role="tab"], a) { cursor: pointer; }
 [data-drag-panel] .native-window-controls { --wails-draggable: drag; cursor: default; }
 [data-drag-panel] .native-window-controls button { cursor: default; }
+[data-drag-panel] .window-drag-grip { cursor: move; }
 
 .workspace.panel-drag-active { user-select: none; cursor: grabbing; }
 .panel-drag-active .panel-drag-grabbing { cursor: grabbing; }

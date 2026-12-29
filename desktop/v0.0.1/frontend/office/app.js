@@ -70,6 +70,7 @@ const isGameKey=k=>typeof k==='string'&&/^game-(0[1-9]|1[0-6])$/.test(k);
 const gameKey=i=>'game-'+String(i).padStart(2,'0');
 function screenKeyFor(a){
  if(runtimeControlled){
+  if(a.desk!==a.home)return null;
   if((a.mode==='typing'||a.mode==='receiveDocumentSeated')&&runtimeStatus(a)==='running')return a.record.screenKey||'work-main';
   if(a.desired!==PRESENCE.leisure)return null;
   if(a.mode==='game')return isGameKey(a.screenKey)?a.screenKey:'game-01';
@@ -82,8 +83,9 @@ function screenKeyFor(a){
  return null;
 }
 function standbyScreenFor(a){
- return runtimeControlled&&a.desk===a.home&&a.desired!==PRESENCE.absent&&
-  ['seatedIdle','typing','seatPeek'].includes(a.mode)&&!screenKeyFor(a);
+ // Presence owns the monitor's power; the mascot's current pose/location
+ // only determines whether a real task (or explicit leisure game) is playing.
+ return runtimeControlled&&a.desired!==PRESENCE.absent&&!screenKeyFor(a);
 }
 // Wails' local asset handler does not reliably provide media byte ranges to
 // WebKit. Fetch each small approved clip once, then use its local Blob URL.
@@ -935,7 +937,10 @@ function drawActor(a){
  else if(climbing)clip=a.mode==='descending'?'descend':'climb';
  else if(chairAction)clip=a.mode==='standingUp'?'standUp':'sitDown';
  else if(sleepPose(a))clip='sleep';
- else if(toiletPhase(a))clip=hasClip(a.mode)?a.mode:'toilet';
+ else if(toiletPhase(a)){
+   const phoneReady=a.mode==='toilet'&&a.toiletPhone&&hasClip('toiletPhone')&&a.t<clipDuration('toiletPhone');
+   clip=phoneReady?'toiletPhone':hasClip(a.mode)?a.mode:'toilet';
+ }
  else if(traveling)clip=a.travelClip||'walk';
  else if(a.mode==='fallen')clip='fallDown';
  else if(hasClip(a.mode))clip=a.mode;
@@ -1125,16 +1130,18 @@ function draw(){
  for(const z of zones)drawZoneOverlay(z);
  if(ready){
  const depth=[];
- const seatedByDesk=new Map();
+ const monitorByDesk=new Map();
  const cupDesks=new Set();
 
  for(const a of actors){
-  if(seated(a))seatedByDesk.set(a.desk,a);
+  // Runtime desks are reserved by agent ID even when the mascot is away.
+  if(runtimeControlled)monitorByDesk.set(a.home,a);
+  else if(seated(a))monitorByDesk.set(a.desk,a);
   if(a.carrying&&a.mode==='sittingDown'&&a.chairTransit)cupDesks.add(a.chairTransit.id);
  }
  for(const d of desks){
   if(!cameraVisible(d.x-120,d.y-106,240,225,12))continue;
-  depth.push({z:d.y+82,draw:()=>stationProps(d,seatedByDesk.get(d.id),cupDesks.has(d.id))});
+  depth.push({z:d.y+82,draw:()=>stationProps(d,monitorByDesk.get(d.id),cupDesks.has(d.id))});
   depth.push({z:d.y+106,draw:()=>stationChair(d)});
  }
  if(transferState?.phase==='exchange')depth.push({z:desks[transferState.desk].y+90.95,draw:drawTransferPaper});
@@ -1195,7 +1202,7 @@ function renderUI(){
  $('walkBtn').disabled=a.mode==='walking';$('typeBtn').disabled=a.mode==='typing';$('idleBtn').disabled=a.mode==='idle';
  $('gameBtn').disabled=a.mode==='game'||a.mode==='seatPeek';
  const currentScreen=screenKeyFor(a),screenPending=a.screenNext;
- const screenDesc=$('screenState');if(screenDesc)screenDesc.textContent=screenPending?t("Looking around, then switching to ","Nhìn quanh rồi chuyển sang ")+(imageLabel(screenPending)):(currentScreen?imageLabel(currentScreen):null)||t("Screen off","Màn hình đang tắt");
+ const screenDesc=$('screenState');if(screenDesc)screenDesc.textContent=screenPending?t("Looking around, then switching to ","Nhìn quanh rồi chuyển sang ")+(imageLabel(screenPending)):(currentScreen?imageLabel(currentScreen):standbyScreenFor(a)?t("Standby screen","Màn hình chờ"):t("Screen off","Màn hình đang tắt"));
  for(const [id,key] of Object.entries(SCREEN_BUTTONS)){const b=$(id);b.dataset.active=String(currentScreen===key&&a.mode==='typing');b.disabled=!screenCatalog[key]||Boolean(currentScreen===key&&a.mode==='typing');}
  $('playClipBtn').disabled=!hasClip('seatPeek')||!screenCatalog[$('gamePicker').value]||a.mode==='seatPeek';
  $('gamePicker').disabled=!Object.keys(screenCatalog).some(isGameKey);
@@ -1659,7 +1666,14 @@ function stepToilet(a,dt){
    else{a.x=start.x+(end.x-start.x)*progress;a.y=start.y+(end.y-start.y)*progress;}
    if(a.t>=duration){
      a.x=end.x;a.y=end.y;a.t=0;
-     if(sitting){a.mode=a.pending&&hasClip('toiletRise')?'toiletRise':'toilet';a.actionStart=simTime;renderUI();}
+     if(sitting){
+       a.mode=a.pending&&hasClip('toiletRise')?'toiletRise':'toilet';
+       if(a.mode==='toilet'){
+         // Alternate seated visits; the phone is an idle variant, not a new task.
+         a.toiletPhone=!a.toiletPhone;
+       }
+       a.actionStart=simTime;renderUI();
+     }
      else{const pending=a.pending;a.pending=null;a.mode='idle';if(pending)resumePending(a,pending);else{a.zone=null;renderUI();}}
    }
  }
@@ -2311,7 +2325,7 @@ function setupUI(){
 }
 async function init(){
  try{
-  manifest=await fetch('cats/manifest.json?v=9.2').then(r=>{if(!r.ok)throw new Error('Manifest '+r.status);return r.json()});
+  manifest=await fetch('cats/manifest.json?v=9.3').then(r=>{if(!r.ok)throw new Error('Manifest '+r.status);return r.json()});
   if(manifest.frameCanvas.w!==192||!manifest.clips.walk||!manifest.clips.typing)throw new Error(t("Invalid rig manifest","Manifest rig không hợp lệ"));
   const propLoad=Promise.all(propNames.map(async name=>{props[name]=await loadImage('props/'+name+'.webp'+(ORIGINAL_STATION_PROPS.has(name)?'?v='+ORIGINAL_STATION_VERSION:''))}));
   const extraLoad=Promise.all(extraNames.map(async name=>{extraProps[name]=await loadImage('extra/'+name+'.webp'+(ORIGINAL_STATION_PROPS.has(name.replace(/_dark$/,''))?'?v='+ORIGINAL_STATION_VERSION:''))}));

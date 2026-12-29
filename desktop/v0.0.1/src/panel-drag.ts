@@ -176,6 +176,10 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
     }
 
     workspace.addEventListener('pointerdown', event => {
+        // Do not cancel the compatibility mouse events Wails uses for OS dragging.
+        if (event.target instanceof Element
+            && getComputedStyle(event.target).getPropertyValue('--wails-draggable').trim() === 'drag') return;
+
         const handle = readHeader(event);
         const source = handle?.dataset.dragPanel as Panel | undefined;
         if (!handle || !source || drag || event.button !== 0 || event.ctrlKey || !event.isPrimary) return;
