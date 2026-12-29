@@ -88,15 +88,15 @@ func commandName(word string) string {
 	return word
 }
 
-func commandAction(command string) toolaction.Action {
+func classifiedCommandWords(command string) ([]string, bool) {
 	if len(command) > maxClassifiedCommandBytes {
-		return toolaction.Generic
+		return nil, false
 	}
 
 	command = windowsShellPath.ReplaceAllString(strings.TrimSpace(command), "powershell ")
 	words, ok := commandWords(command)
 	if !ok {
-		return toolaction.Generic
+		return nil, false
 	}
 
 	// Codex often emits /bin/bash -lc 'actual command'. Only one known,
@@ -106,9 +106,18 @@ func commandAction(command string) toolaction.Action {
 		case "bash", "sh", "zsh":
 			words, ok = commandWords(words[2])
 			if !ok {
-				return toolaction.Generic
+				return nil, false
 			}
 		}
+	}
+
+	return words, true
+}
+
+func commandAction(command string) toolaction.Action {
+	words, ok := classifiedCommandWords(command)
+	if !ok {
+		return toolaction.Generic
 	}
 
 	if isDelayCommand(words) {

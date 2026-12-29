@@ -5,7 +5,7 @@ const i18nURL = 'data:text/javascript;base64,' + i18nSource.toString('base64');
 const displaySource = (await readFile(new URL('../frontend/tool-display.js', import.meta.url), 'utf8'))
     .replace('./i18n.js', i18nURL);
 const displayURL = 'data:text/javascript;base64,' + Buffer.from(displaySource).toString('base64');
-const { toolActionDisplay, officeToolDisplay, localizeActivityLabel, normalizeToolAction } = await import(displayURL);
+const { toolActionDisplay, officeToolDisplay, localizeActivityLabel, normalizeToolAction, normalizeToolDetails } = await import(displayURL);
 const compiled = (await readFile(new URL('../frontend/runtime-tools.js', import.meta.url), 'utf8'))
     .replace('./tool-display.js', displayURL);
 const { ToolActivityIndex, groupToolActivity } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
@@ -96,3 +96,24 @@ assert.equal(grouped[1].tools[0].status, 'failed');
 assert.equal(grouped[4].tools[0].status, 'running');
 assert.equal(grouped[6].tools[0].status, 'cancelled');
 console.log('PASS: adjacent completed grouping, total timing, other categories and incomplete activity remain distinct');
+
+const unsafeDetails = normalizeToolDetails({
+    tool:'command_execution', command:'cat private-secret/.env',
+    outputPreview:['PASS','password=sk-protected','FAIL [package omitted] 0.1s'], exitCode:1, outputBytes:35,
+    failure:'exit', untrusted:'private-secret',
+});
+assert.equal(unsafeDetails.command, undefined);
+assert.equal(unsafeDetails.commandOmitted, true);
+assert.equal(unsafeDetails.outputOmitted,true);
+assert.deepEqual(unsafeDetails.outputPreview,['PASS','FAIL [package omitted] 0.1s']);
+assert.equal(JSON.stringify(unsafeDetails).includes('private-secret'),false);
+assert.equal(JSON.stringify(unsafeDetails).includes('sk-protected'),false);
+assert.equal(normalizeToolDetails({tool:'private-secret',command:'sleep 5'}),undefined);
+index.accept({...event('E','turn-4','tool-1','tool','running'),toolAction:'generic',
+    toolDetails:{tool:'tool_call'}});
+index.accept({...event('E','turn-4','tool-1','tool','completed'),toolAction:'wait',
+    toolDetails:{tool:'clock.wait',waitSeconds:5,outputOmitted:true}});
+assert.equal(tool('E','turn-4','tool-1').details.tool,'clock.wait');
+assert.equal(tool('E','turn-4','tool-1').action,'wait');
+assert.equal(tool('E','turn-4','tool-1').details.waitSeconds,5);
+console.log('PASS details privacy, safe preview and semantic enrichment');

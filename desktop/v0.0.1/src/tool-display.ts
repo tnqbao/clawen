@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import type { ToolAction, ToolCategory } from './runtime-client.js';
+import type { ToolAction, ToolCategory, ToolDetails } from './runtime-client.js';
 
 export type WorkScreen = 'work-main' | 'work-file' | 'work-browser' | 'work-app' | 'work-windows';
 
@@ -78,4 +78,85 @@ export function toolActionLabel(action: unknown, category: ToolCategory): string
 
 export function toolActionScreen(action: unknown, category: ToolCategory): WorkScreen {
     return toolActionDisplay(action, category).screen;
+}
+
+const detailTools = new Set([
+    'command_execution', 'file_change', 'mcp_tool_call', 'web_search', 'browser_use', 'browser_action',
+    'tool_call', 'collab_tool_call', 'app_tool_call', 'sleep', 'wait', 'clock.wait', 'functions.wait',
+    'functions.exec', 'functions.exec_command', 'exec_command', 'shell_command', 'terminal.exec', 'shell', 'terminal',
+    'Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Grep', 'Glob', 'WebSearch', 'WebFetch', 'mcp_tool', 'other_tool',
+]);
+
+// Defense in depth: only the backend's closed vocabulary is accepted into
+// the DOM, including synthetic preview and stale history bindings.
+const detailCommands = new Set([
+    'ls', 'ls -l', 'ls -a', 'ls -la', 'ls -al', 'tree', 'find', 'fd', 'cat', 'head', 'tail', 'less', 'more',
+    'sed -n', 'rg', 'rg --files', 'grep', 'ag', 'git status', 'git status --short', 'git status -s', 'git diff', 'git diff --stat', 'git log', 'git show',
+    'go test', 'go test ./...', 'go build', 'go build ./...',
+    'npm test', 'npm run test', 'npm run build', 'npm build', 'pnpm test', 'pnpm run test', 'pnpm run build', 'pnpm build',
+    'yarn test', 'yarn run test', 'yarn run build', 'yarn build', 'bun test', 'bun run test', 'bun run build', 'bun build',
+    'cargo test', 'cargo build', 'make test', 'make build', 'make compile', 'make package', 'mvn test', 'mvn package', 'mvn compile', 'gradle test', 'gradle build',
+    'pytest', 'jest', 'vitest', 'ctest', 'python -m pytest', 'python3 -m pytest', 'python -m unittest', 'python3 -m unittest',
+    'tsc', 'gcc', 'g++', 'clang', 'cmake', 'ninja', 'pwd', 'echo', 'printf', 'whoami', 'date',
+]);
+const safeDelay = /^(?:sleep(?: (?:[0-9]{1,5}(?:\.[0-9]{1,3})?|\.[0-9]{1,3})[smhd]?){1,4}|Start-Sleep(?: -(?:Seconds|Milliseconds))? (?:[0-9]{1,5}(?:\.[0-9]{1,3})?|\.[0-9]{1,3}))$/;
+const safePackageResult = /^(?:ok|FAIL|\?) \[package omitted\](?: (?:[0-9]{1,6}(?:\.[0-9]{1,4})?s|\[no test files\]|\(cached\)|\[build failed\]))?$/;
+const safeStatusLine = /^[ MADRCU?!]{2} \[path omitted\]$/;
+const safeTestSummary = /^(?:[0-9]{1,6} (?:passed|failed|skipped|errors?|xfailed|xpassed))(?:, [0-9]{1,6} (?:passed|failed|skipped|errors?|xfailed|xpassed)){0,5} in [0-9]{1,6}(?:\.[0-9]{1,4})?s$/;
+
+function exactMatch(pattern: RegExp, value: string): boolean {
+    // JS's $ can match before a trailing newline; reject it explicitly.
+    return !/[\r\n]/.test(value) && pattern.test(value);
+}
+
+function safeOutputLine(value: unknown): value is string {
+    return typeof value === 'string' && value.length <= 160 && (value === 'PASS' || value === 'FAIL' || ['Permission denied', 'Command not found', 'No such file or directory', 'Access is denied'].includes(value) ||
+        exactMatch(safePackageResult, value) || exactMatch(safeStatusLine, value) || exactMatch(safeTestSummary, value));
+}
+
+function boundedInt(value: unknown, min: number, max: number): number | undefined {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : undefined;
+}
+
+export function normalizeToolDetails(value: unknown): ToolDetails | undefined {
+    if (!value || typeof value !== 'object') return undefined;
+    const detail = value as Partial<ToolDetails>;
+    if (typeof detail.tool !== 'string' || !detailTools.has(detail.tool)) return undefined;
+    const command = typeof detail.command === 'string' && detail.command.length <= 100 &&
+        (detailCommands.has(detail.command) || exactMatch(safeDelay, detail.command)) ? detail.command : undefined;
+    const output = Array.isArray(detail.outputPreview) ? detail.outputPreview.slice(0,6).filter(safeOutputLine) : undefined;
+    const waitSeconds = typeof detail.waitSeconds === 'number' && Number.isFinite(detail.waitSeconds) &&
+        detail.waitSeconds >= 0 && detail.waitSeconds <= 3600 ? detail.waitSeconds : undefined;
+    const failure = detail.failure === 'exit' || detail.failure === 'provider' || detail.failure === 'cancelled' ||
+        detail.failure === 'missing-result' ? detail.failure : undefined;
+    return {
+        tool: detail.tool, command, commandOmitted: detail.commandOmitted === true || (!!detail.command && !command),
+        waitSeconds, exitCode: boundedInt(detail.exitCode, -2147483648, 2147483647),
+        outputBytes: boundedInt(detail.outputBytes, 0, 8 << 20), outputLines: boundedInt(detail.outputLines, 0, 8 << 20),
+        outputPreview: output, outputOmitted: detail.outputOmitted === true ||
+            (Array.isArray(detail.outputPreview) && output?.length !== detail.outputPreview.length),
+        resultCount: boundedInt(detail.resultCount, 0, 8 << 20), failure,
+    };
+}
+
+export function mergeToolDetails(previous: ToolDetails | undefined, incoming: ToolDetails | undefined): ToolDetails | undefined {
+    if (!incoming) return previous;
+    if (!previous) return incoming;
+    const result = { ...previous };
+    if (previous.tool === 'tool_call' && incoming.tool !== 'tool_call') result.tool = incoming.tool;
+    result.command = previous.command ?? incoming.command;
+    result.commandOmitted ||= incoming.commandOmitted;
+    result.waitSeconds ??= incoming.waitSeconds;
+    result.exitCode = incoming.exitCode ?? previous.exitCode;
+    if (incoming.outputBytes !== undefined) {
+        result.outputBytes = incoming.outputBytes;
+        result.outputLines = incoming.outputLines;
+        result.outputPreview = incoming.outputPreview;
+        result.outputOmitted = incoming.outputOmitted;
+    } else {
+        result.outputOmitted ||= incoming.outputOmitted;
+    }
+    result.resultCount = incoming.resultCount ?? previous.resultCount;
+    result.failure = incoming.failure ?? previous.failure;
+    return result;
 }
