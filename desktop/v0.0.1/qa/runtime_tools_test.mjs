@@ -43,13 +43,18 @@ console.log('PASS: normalized tool activity, session isolation, stale snapshot, 
 
 assert.deepEqual(toolActionDisplay('read-file', 'command'), { label: 'Read file', screen: 'work-file' });
 assert.deepEqual(toolActionDisplay('search-web', 'web'), { label: 'Search web', screen: 'work-browser' });
-assert.deepEqual(toolActionDisplay('test', 'command'), { label: 'Run tests', screen: 'work-main' });
+assert.deepEqual(toolActionDisplay('test', 'command'), { label: 'Run tests', screen: 'work-terminal' });
 assert.equal(normalizeToolAction('secret/raw/command'), undefined);
 assert.deepEqual(toolActionDisplay('wait', 'command'), { label: 'Wait', screen: 'work-main' });
 assert.deepEqual(officeToolDisplay('wait', 'tool'), { label: 'Chờ', screen: 'work-main' });
 assert.deepEqual(toolActionDisplay('generic', 'tool'), { label: 'Other tool', screen: 'work-main' });
-assert.deepEqual(toolActionDisplay('secret/raw/command', 'command'), { label: 'Run command', screen: 'work-main' });
+assert.deepEqual(toolActionDisplay('secret/raw/command', 'command'), { label: 'Run command', screen: 'work-terminal' });
 assert.deepEqual(officeToolDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
+assert.equal(officeToolDisplay('edit-file', 'file').screen, 'work-code');
+assert.equal(officeToolDisplay('search-code', 'search').screen, 'work-code');
+assert.equal(officeToolDisplay('list-files', 'file').screen, 'work-file');
+assert.equal(officeToolDisplay('build', 'command').screen, 'work-terminal');
+assert.equal(officeToolDisplay('browser', 'web').screen, 'work-browser');
 assert.equal(localizeActivityLabel('Đọc tệp'), 'Read file');
 Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => 'vi' }, configurable: true });
 // Import a fresh document-equivalent locale instance, just as the app reloads

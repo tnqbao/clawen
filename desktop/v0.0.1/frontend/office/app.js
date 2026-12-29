@@ -1,5 +1,5 @@
 import { locale, t, localizeStatic } from '../i18n.js';
-import { PRESENCE, desiredPresence, normalizeRoster, reservedDesk } from './runtime-presence.js';
+import { PRESENCE, desiredPresence, normalizeRoster, reservedDesk, entertainmentScreen, isEntertainmentKey, leisurePlacement } from './runtime-presence.js';
 import { OfficeTeamProjection, officeCoordinationLabel } from '../team-office-state.js';
 import { contactShadow, drawDarkZoneMaterial } from './zone-materials.js';
 
@@ -9,8 +9,10 @@ const $=id=>document.getElementById(id);
 const W=1100,BASE_HEIGHT=950,D=96,ROW_PITCH=303;
 let H=BASE_HEIGHT;
 const ROOT={x:96,y:184};
-const BED_FLOOR={x:300,y:646},SLEEP_ROOT={x:175,y:623};
-const TOILET_GATE={x:210,y:876},TOILET_ROOT={x:170.8,y:840.6};
+const BASE_BED_FLOOR={x:300,y:646},BASE_SLEEP_ROOT={x:175,y:623};
+const BASE_TOILET_GATE={x:210,y:876},BASE_TOILET_ROOT={x:170.8,y:840.6};
+const BED_FLOOR={...BASE_BED_FLOOR},SLEEP_ROOT={...BASE_SLEEP_ROOT};
+const TOILET_GATE={...BASE_TOILET_GATE},TOILET_ROOT={...BASE_TOILET_ROOT};
 const BED_SETTLE_MS=780,BED_WAKE_MS=500;
 let GATE_X=1068,GATE_Y=900;const gateBusy=a=>!!(a?.exitRequested||['leaving','returning','offstage'].includes(a?.mode));
 const SC=D/192;
@@ -36,6 +38,7 @@ const extraProps={};
 const extraNames=propNames.map(name=>name+'_dark');
 let previewFrames=0, centerManifest=null,petManifest=null,altHover=null;const centerSheets={},petSheets={};
 const PET_SIZE=76,PET_PATH=[{x:660,y:242},{x:520,y:242},{x:330,y:242},{x:330,y:545},{x:660,y:545},{x:660,y:848},{x:870,y:848},{x:975,y:848},{x:975,y:545},{x:975,y:242},{x:660,y:242}];
+let petPath=PET_PATH;
 let pet={x:660,y:242,next:1,t:0,wait:0,facing:'left',clip:'petWalk',visible:true};
 // Native Clawen workstation model anchor coordinates in each final runtime sprite.
 // The key plane aligns the existing seated animation; independent hardware bases
@@ -68,7 +71,7 @@ let props={},sheets={},manifest=null,actors=[],selected='black',speed=1,auto=fal
 const imgs=[];let lastUI=0;
 const ACTIVITY_TEXT={"Liệt kê thư mục":"Listing directory","Đọc tệp":"Reading file","Tìm mã nguồn":"Searching code","Kiểm tra Git":"Checking Git","Xem thay đổi":"Reviewing changes","Xem lịch sử Git":"Viewing Git history","Chạy kiểm thử":"Running tests","Build dự án":"Building project","Chạy lệnh":"Running command","Chờ":"Waiting","Sửa tệp":"Editing file","Tìm trên web":"Searching the web","Duyệt web":"Browsing web","Dùng ứng dụng":"Using application","Công cụ MCP":"MCP tool","Làm việc với tệp":"Working with files","Tìm kiếm":"Searching","Công cụ":"Tool","Công cụ khác":"Other tool","Đang xử lý yêu cầu":"Processing request"};
 function activityText(label){return ACTIVITY_TEXT[label]?t(ACTIVITY_TEXT[label],label):'';}
-const SCREEN_LABELS={'team-progress':t('Task progress','Tiến độ nhiệm vụ'),'work-main':t("Working","Làm việc"),'work-file':t("Working with files","Làm việc với file"),'work-browser':t("Browser / search","Trình duyệt / tìm kiếm"),'work-windows':'Windows','work-app':t("Applications","Ứng dụng")};
+const SCREEN_LABELS={'team-progress':t('Task progress','Tiến độ nhiệm vụ'),'work-main':t("Working","Làm việc"),'work-file':t("Working with files","Làm việc với file"),'work-browser':t("Browser / search","Trình duyệt / tìm kiếm"),'work-windows':'Windows','work-app':t("Applications","Ứng dụng"),'work-code':t('Coding','Viết mã'),'work-terminal':t('Terminal','Terminal')};
 let screenCatalog={};const screenPlayers=new Map(),pendingScreenPlayers=new Map();
 const isGameKey=k=>typeof k==='string'&&/^game-(0[1-9]|1[0-6])$/.test(k);
 const gameKey=i=>'game-'+String(i).padStart(2,'0');
@@ -78,8 +81,8 @@ function screenKeyFor(a){
   if(a.desk!==a.home)return null;
   if((a.mode==='typing'||a.mode==='receiveDocumentSeated')&&runtimeStatus(a)==='running')return a.record.screenKey||'work-main';
   if(a.desired!==PRESENCE.leisure)return null;
-  if(a.mode==='game')return isGameKey(a.screenKey)?a.screenKey:'game-01';
-  if(a.mode==='seatPeek'&&isGameKey(a.peekFromScreen))return a.peekFromScreen;
+  if(a.mode==='game')return isEntertainmentKey(a.screenKey)?a.screenKey:'game-01';
+  if(a.mode==='seatPeek'&&isEntertainmentKey(a.peekFromScreen))return a.peekFromScreen;
   return null;
  }
  if(a.mode==='seatPeek'||a.mode==='receiveDocumentSeated'||(seated(a)&&transferBusy(a)))return a.screenKey||a.workKey||'work-main'; // Keep previous content during glance.
@@ -196,6 +199,8 @@ const WORK_SCREEN_VISUALS={
  'work-browser':{accent:'#6687ae',focus:1.30,background:'#dce6ed'},
  'work-app':{accent:'#887da5',focus:1.12,background:'#dfe3e9'},
  'work-windows':{accent:'#568e99',focus:1.24,background:'#dce9ea'},
+ 'work-code':{accent:'#718cb4',focus:1.12,background:'#28303d'},
+ 'work-terminal':{accent:'#70988c',focus:1.12,background:'#20292c'},
 };
 function normalizedMonitor(r,paint){
  ctx.save();ctx.beginPath();ctx.rect(r.x,r.y,r.w,r.h);ctx.clip();
@@ -226,6 +231,13 @@ function paintTaskPlaceholder(r,key){
    monitorRect('#172229',5,5,90,39);monitorRect('#42555b',5,5,90,5);
    monitorLines('#abc5bd',11,15,[24,38,21,48,34,28],4);
    monitorLines('#718f88',68,15,[17,13,20,15],5);
+  }else if(key==='work-code'){
+   monitorRect('#151b24',5,5,90,40);monitorRect('#343e50',5,5,90,5);
+   monitorRect('#283340',5,10,20,35);monitorLines('#92a5b5',9,15,[11,8,12,10,8],5);
+   for(let i=0;i<7;i++){const indent=30+(i%3)*4;monitorRect('#8ca5c7',indent,13+i*4,9,1.4);monitorRect('#b7c4ce',indent+12,13+i*4,20+(i%4)*4,1.4);}
+  }else if(key==='work-terminal'){
+   monitorRect('#11201d',5,5,90,40);monitorRect('#36524a',5,5,90,5);
+   for(let i=0;i<6;i++){monitorRect('#93bda4',10,14+i*5,5,1.5);monitorRect('#aac5bb',19,14+i*5,19+(i%4)*10,1.4);}
   }else if(key==='work-file'){
    monitorRect('#fafafb',6,5,88,40);monitorRect('#d6e0e4',6,5,22,40);
    for(let i=0;i<5;i++){
@@ -322,13 +334,38 @@ const aisle=660,leftAisle=330,rightAisle=975;
 const AISLES=[leftAisle,aisle,rightAisle];
 let LANES=[...new Set([...desks.map(d=>d.y+140),GATE_Y])];
 const near=(a,b)=>Math.abs(a-b)<.01;
-const zones=[
+const zoneTemplates=[
  {id:'coffee',label:t("Coffee bar","Quầy cà phê"),x:184,y:204,tagX:161,tagY:35,prop:'water_bar',px:20,py:48,pw:278},
  {id:'run',label:t("Treadmill","Máy chạy bộ"),x:184,y:376,tagX:161,tagY:260,prop:'treadmill',px:20,py:268,pw:278},
  {id:'rest',label:t("Bed","Giường ngủ"),x:SLEEP_ROOT.x,y:SLEEP_ROOT.y,tagX:161,tagY:528},
  {id:'toilet',label:t("Restroom","Khu vệ sinh"),x:TOILET_ROOT.x,y:TOILET_ROOT.y,tagX:161,tagY:713,prop:'toilet',px:20,py:716,pw:278}
 ];
+const zones=zoneTemplates.map(z=>({...z,dx:0,dy:0}));
 const zoneMap=Object.fromEntries(zones.map(z=>[z.id,z]));
+function placeAnchor(anchor,base,zone){
+ anchor.x=base.x+zone.dx;anchor.y=base.y+zone.dy;
+}
+function arrangeLeisure(count){
+ const offsets=leisurePlacement(count,aisle-leftAisle,rightAisle-leftAisle);
+ const previous=new Map(zones.map(z=>[z.id,{dx:z.dx,dy:z.dy}]));
+ let changed=false;
+ for(const [i,z] of zones.entries()){
+  const base=zoneTemplates[i],[dx,dy]=offsets[z.id];
+  if(z.dx===dx&&z.dy===dy)continue;
+  changed=true;
+  Object.assign(z,{dx,dy,x:base.x+dx,y:base.y+dy,tagX:base.tagX+dx,tagY:base.tagY+dy});
+  if(base.prop)Object.assign(z,{px:base.px+dx,py:base.py+dy});
+  const tag=$('zone-'+z.id);if(tag){tag.dataset.worldX=z.tagX;tag.dataset.worldY=z.tagY;}
+ }
+ placeAnchor(BED_FLOOR,BASE_BED_FLOOR,zoneMap.rest);placeAnchor(SLEEP_ROOT,BASE_SLEEP_ROOT,zoneMap.rest);
+ placeAnchor(TOILET_GATE,BASE_TOILET_GATE,zoneMap.toilet);placeAnchor(TOILET_ROOT,BASE_TOILET_ROOT,zoneMap.toilet);
+ if(changed){
+  // Keep the decorative pet on the clear top cross-lane in a sparse room.
+  petPath=count<=4?[{x:aisle,y:242},{x:leftAisle,y:242},{x:rightAisle,y:242}]:PET_PATH;
+  pet={...pet,x:petPath[0].x,y:petPath[0].y,next:1,t:0,wait:0,avoid:null};
+ }
+ return changed?previous:null;
+}
 const zoneOccupancy=id=>actors.find(a=>a.zone===id||a.targetZone===id);
 const SEATED=['receiveDocumentSeated','typing','game','seatPeek','seatedIdle','chairSleep','coffeeSeated','talkSeated'];
 const SOLO_EMOTES=['ticket','salute','peek','sigh','sorry','highPress','fallDown','cheerMain'];
@@ -656,15 +693,15 @@ function stationChair(d){
 }
 
 function drawZone(z,staticOnly=false){
+ ctx.save();ctx.translate(z.dx,z.dy);
  if(z.prop){
    // The legacy light-mode composite is unchanged. In dark mode, isolate
    // furniture from its baked room panel and cast a shared floor shadow.
-   const darkMaterial=darkTheme&&drawDarkZoneMaterial(ctx,z.prop,extraProps[z.prop+'_dark'],z.px,z.py,z.pw);
+   const darkMaterial=darkTheme&&drawDarkZoneMaterial(ctx,z.prop,extraProps[z.prop+'_dark'],z.px-z.dx,z.py-z.dy,z.pw);
    if(!darkMaterial){
-     ctx.save();ctx.globalCompositeOperation='multiply';ctx.filter='brightness(1.03239)';drawProp(z.prop,z.px,z.py,z.pw);ctx.restore();
+     ctx.save();ctx.globalCompositeOperation='multiply';ctx.filter='brightness(1.03239)';drawProp(z.prop,z.px-z.dx,z.py-z.dy,z.pw);ctx.restore();
    }
    if(z.id==='coffee')drawCafePickupTable();
-   if(!staticOnly)drawZoneOverlay(z);
  }else{
    // White low-profile upholstered daybed; top and frame are distinct surfaces.
    if(darkTheme)contactShadow(ctx,163,670,115,28,.37);
@@ -682,16 +719,15 @@ function drawZone(z,staticOnly=false){
    const pillow=ctx.createLinearGradient(0,559,0,647);pillow.addColorStop(0,darkTheme?'#a4a8a6':'#fff');pillow.addColorStop(1,darkTheme?'#858b89':'#f0f1f1');
    ctx.fillStyle=pillow;ctx.beginPath();ctx.roundRect(105,559,58,88,13);ctx.fill();ctx.restore();ctx.strokeStyle=darkTheme?'#939895':'#e6e9e9';ctx.lineWidth=.8;ctx.beginPath();ctx.roundRect(105,559,58,88,13);ctx.stroke();
 
-   if(!staticOnly)drawZoneOverlay(z);
-
-
  }
+ ctx.restore();
+ if(!staticOnly)drawZoneOverlay(z);
 }
 function drawZoneOverlay(z){
- if(z.id==='coffee'&&cafeMugAvailable&&!actors.some(a=>a.zone==='coffee'))drawTakeawayCup(162,182);
+ if(z.id==='coffee'&&cafeMugAvailable&&!actors.some(a=>a.zone==='coffee'))drawTakeawayCup(162+z.dx,182+z.dy);
  if(z.id==='rest'&&!actors.some(a=>a.zone==='rest'&&sleepPose(a)))drawBedCover(null,0);
  if(z.id==='run'&&actors.some(a=>a.zone==='run'&&a.mode==='run')){
-   ctx.save();ctx.beginPath();ctx.moveTo(135,352);ctx.lineTo(218,352);ctx.lineTo(224,373);ctx.lineTo(126,373);ctx.closePath();ctx.clip();
+   ctx.save();ctx.translate(z.dx,z.dy);ctx.beginPath();ctx.moveTo(135,352);ctx.lineTo(218,352);ctx.lineTo(224,373);ctx.lineTo(126,373);ctx.closePath();ctx.clip();
    ctx.strokeStyle='rgba(255,255,255,.10)';ctx.lineWidth=1.25;
    for(let x=112;x<234;x+=17){const p=x+(simTime*.0673214)%17;ctx.beginPath();ctx.moveTo(p,350);ctx.lineTo(p-5,376);ctx.stroke();}
    ctx.restore();
@@ -702,7 +738,9 @@ function drawBedCover(a,amount){
  // is vacant. On tuck-in, its head-side hem is lifted and laid across the
  // body, rather than expanding a rolled strip from the end of the bed.
  const anchor=manifest?.clips?.sleep?.blanketEdge||{x:116};
- const chest=(a?.x??SLEEP_ROOT.x)+(Number(anchor.x??anchor)-ROOT.x)*SC;
+ const {dx,dy}=zoneMap.rest;
+ ctx.save();ctx.translate(dx,dy);
+ const chest=(a?a.x-dx:BASE_SLEEP_ROOT.x)+(Number(anchor.x??anchor)-ROOT.x)*SC;
  const p=clamp(amount,0,1),ease=p*p*(3-2*p);
  const left=a?chest+9*(1-ease):chest-15,right=258;
  const lift=a&&a.mode!=='rest'?7*(1-ease):0;
@@ -738,6 +776,7 @@ function drawBedCover(a,amount){
  // Barely visible seam near the lower edge rather than a rolled/folded band.
  ctx.strokeStyle='rgba(153,174,181,.21)';ctx.beginPath();ctx.moveTo(left+15,bottom-7);ctx.quadraticCurveTo(left+w*.55,bottom-5,right-11,bottom-7);ctx.stroke();ctx.restore();
  ctx.strokeStyle=darkTheme?'#64737b':'#d4dfe1';ctx.lineWidth=.8;shape();ctx.stroke();
+ ctx.restore();
 }
 function drawSleepZ(a,key='sleep'){
  const clip=manifest.clips[key],root=clip?.root||ROOT;
@@ -1060,14 +1099,14 @@ function stepPet(dt){
   const target=horizontal?{x:pet.x,y:lane>H-75?lane-48:lane+48}:{x:lane>900?lane-48:lane+48,y:pet.y};
   if(!pet.avoid||pet.avoid.phase!=='away'||Math.hypot(target.x-pet.avoid.target.x,target.y-pet.avoid.target.y)>12){pet.avoid={origin,target,phase:'away',hold:0};pet.wait=0;}
  }
- let dest=pet.avoid?(pet.avoid.phase==='back'?pet.avoid.origin:pet.avoid.target):PET_PATH[pet.next];
+ let dest=pet.avoid?(pet.avoid.phase==='back'?pet.avoid.origin:pet.avoid.target):petPath[pet.next];
  if(pet.avoid?.phase==='hold'){
   if(threat||actors.some(a=>a.mode==='walking'&&Math.hypot(a.x-pet.avoid.origin.x,a.y-pet.avoid.origin.y)<92)){pet.avoid.hold=0;return;}
   pet.avoid.hold+=dt;if(pet.avoid.hold<420)return;pet.avoid.phase='back';dest=pet.avoid.origin;
  }
  const dx=dest.x-pet.x,dy=dest.y-pet.y,len=Math.hypot(dx,dy);
  if(!pet.avoid&&pet.wait>0){pet.wait-=dt;return;}
- if(len<.2){pet.x=dest.x;pet.y=dest.y;pet.t=0;pet.clip=pet.facing==='up'?'petIdleUp':pet.facing==='down'?'petIdleDown':'petIdle';if(pet.avoid){if(pet.avoid.phase==='away'){pet.avoid.phase='hold';pet.avoid.hold=0;}else pet.avoid=null;}else{pet.next=(pet.next+1)%PET_PATH.length;pet.wait=650;}return;}
+ if(len<.2){pet.x=dest.x;pet.y=dest.y;pet.t=0;pet.clip=pet.facing==='up'?'petIdleUp':pet.facing==='down'?'petIdleDown':'petIdle';if(pet.avoid){if(pet.avoid.phase==='away'){pet.avoid.phase='hold';pet.avoid.hold=0;}else pet.avoid=null;}else{pet.next=(pet.next+1)%petPath.length;pet.wait=650;}return;}
  const facing=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'),clip=facing==='up'?'petWalkUp':facing==='down'?'petWalkDown':'petWalk';
  const rate=pet.avoid?3.2:1,v=petManifest.clips[clip].movement.texturePxPerSecond*PET_SIZE/192/1000*rate,step=Math.min(len,v*dt),px=pet.x+dx/len*step,py=pet.y+dy/len*step;
  if(!pet.avoid&&actors.some(a=>a.mode!=='offstage'&&!seated(a)&&Math.hypot(a.x-px,a.y-py)<42)){const idle=pet.facing==='up'?'petIdleUp':pet.facing==='down'?'petIdleDown':'petIdle';if(pet.clip!==idle){pet.clip=idle;pet.t=0;}pet.wait=240;return;}
@@ -1414,11 +1453,12 @@ function chairAccess(d,side){
  return {kind:'desk',id:d.id,side,points:[point(ax,lane),point(laneX,lane),point(laneX,d.y+CHAIR_APPROACH_Y),seatRoot(d)]};
 }
 function zoneAccess(z){
+ const local=(x,y)=>point(x+z.dx,y+z.dy);
  let pts;
- if(z.id==='coffee')pts=[point(leftAisle,204),point(295,204),point(z.x,z.y)];
- else if(z.id==='run')pts=[point(leftAisle,422),point(250,422),point(232,405),point(z.x,z.y)];
- else if(z.id==='rest')pts=[point(leftAisle,BED_FLOOR.y),point(BED_FLOOR.x,BED_FLOOR.y)];
- else pts=[point(leftAisle,895),point(235,895),point(TOILET_GATE.x,TOILET_GATE.y)];
+ if(z.id==='coffee')pts=[local(leftAisle,204),local(295,204),point(z.x,z.y)];
+ else if(z.id==='run')pts=[local(leftAisle,422),local(250,422),local(232,405),point(z.x,z.y)];
+ else if(z.id==='rest')pts=[local(leftAisle,BASE_BED_FLOOR.y),point(BED_FLOOR.x,BED_FLOOR.y)];
+ else pts=[local(leftAisle,895),local(235,895),point(TOILET_GATE.x,TOILET_GATE.y)];
  return {kind:'zone',id:z.id,points:pts};
 }
 function accessKey(access){return {kind:access.kind,id:access.id,side:access.side};}
@@ -1540,6 +1580,7 @@ function startScreen(key,a=actor(selected)){
  renderUI();
 }
 function startGame(a=actor(selected),key='game-01'){
+ if(runtimeControlled&&!isEntertainmentKey(key))return;
  if(screenCatalog[key])startScreen(key,a);
  else if(!Object.keys(screenCatalog).some(isGameKey))goHome(a,'game');
 }
@@ -1639,7 +1680,7 @@ function finishPickup(a){
 function bedMotionPoint(key,t){
  const clip=manifest.clips[key],offsets=clip.rootOffsets||clip.movement?.rootOffsets||[];
  const i=Math.min(clip.frameCount-1,Math.floor(Math.max(0,t)*clip.fps/1000)),p=offsets[i]||offsets[offsets.length-1]||{x:0,y:0};
- const origin=key==='descend'?{x:222,y:623}:BED_FLOOR;
+ const origin=key==='descend'?{x:222+zoneMap.rest.dx,y:623+zoneMap.rest.dy}:BED_FLOOR;
  return {x:origin.x+SC*(p.x??p.dx??p[0]??0),y:origin.y+SC*(p.y??p.dy??p[1]??0)};
 }
 function bedWalkStep(a,dt,dest,done){
@@ -1846,7 +1887,7 @@ function autoplay(){
  const candidates=actors.filter(a=>!gateBusy(a)&&a.mode==='typing');if(!candidates.length)return;
  const a=candidates[autoIndex%candidates.length],activities=['ticket','coffee','run','game','rest','seatedIdle','chairSleep','carry','toilet','talkSeated','salute','peek','sigh','sorry','highPress','cheerMain','talk','cheer'];
  const activity=activities[autoIndex++%activities.length];
- if(activity==='game'){startGame(a,gameKey(autoIndex%16+1));return;}
+ if(activity==='game'){const key=entertainmentScreen(Object.keys(screenCatalog),autoIndex);if(key)startGame(a,key);return;}
  if(['seatedIdle','chairSleep'].includes(activity)&&hasClip(activity)){goHome(a,activity);return;}
  if(activity==='carry'){startCarry(a);return;}
  if(activity==='talkSeated'){startSeatedTalk(a);return;}
@@ -2194,6 +2235,7 @@ function applyRoster(roster){
   ...roster.filter(record=>!previous.has(record.id))];
  const structureChanged=ordered.length!==desks.length||ordered.some((r,i)=>actors[i]?.id!==r.id);
  const previousGateY=GATE_Y;
+ let previousLeisure=null;
  const initial=!hasReceivedRoster&&pendingRoster!==null;
  hasReceivedRoster=hasReceivedRoster||pendingRoster!==null;
 
@@ -2202,7 +2244,11 @@ function applyRoster(roster){
   desks.splice(0,desks.length,...ordered.map((_,i)=>reservedDesk(i,deskTemplates,ROW_PITCH)));
   H=Math.max(BASE_HEIGHT,(Math.ceil(desks.length/2)-1)*ROW_PITCH+BASE_HEIGHT-2*ROW_PITCH);
   GATE_X=W+D/2;GATE_Y=H-50;
-  LANES=[...new Set([...desks.map(d=>d.y+140),204,422,BED_FLOOR.y,895,GATE_Y])];
+  previousLeisure=arrangeLeisure(desks.length);
+  // Leisure entrances connect vertically to an aisle; never make a cross-lane
+  // through a relocated amenity. Dense layouts keep their original grid.
+  const leisureLanes=desks.length<=4?[]:[204,422,BED_FLOOR.y,895];
+  LANES=[...new Set([...desks.map(d=>d.y+140),...leisureLanes,GATE_Y])];
   camera={zoom:1,x:W/2,y:H/2};cameraAuto=true;lastCompactTarget=null;backdrop=null;
   hoverCat=null;hoverPoint=null;
  }
@@ -2230,6 +2276,17 @@ function applyRoster(roster){
    current.home=index;current.targetDesk=null;current.access=null;
   }
 
+  if(previousLeisure&&!seated(current)&&current.mode!=='offstage'){
+   const old=previousLeisure.get(current.zone),zone=zoneMap[current.zone];
+   // A settled cat relocates with its amenity. An active route belongs to
+   // the previous floor plan, so resume from the safe office entrance.
+   if(old&&zone&&!current.pending&&current.targetDesk==null&&!current.targetZone&&!current.route.length){
+    current.x+=zone.dx-old.dx;current.y+=zone.dy-old.dy;
+   }else{
+    disposeScreenPlayer(current.id);clearPendingVideo(current.id);
+    return runtimeActor(record,index,false);
+   }
+  }
   if(current.exitRequested&&previousGateY!==GATE_Y){
    if(['leaving','returning'].includes(current.mode)||current.x>=W){
     disposeScreenPlayer(current.id);clearPendingVideo(current.id);
@@ -2251,6 +2308,7 @@ function applyRoster(roster){
   current.label=record.name;current.record=record;current.desired=next;
   return current;
  });
+ if(previousLeisure&&!actors.some(a=>a.zone==='coffee'||a.carrying||a.coffeePlan))cafeMugAvailable=true;
  if(!actor(selected))selected=actors[0]?.id||null;
 
  // Demo timers and assignments remain isolated from committed task cues.
@@ -2303,8 +2361,9 @@ function chooseLeisure(a){
  for(let attempt=0;attempt<IDLE_BREAKS.length;attempt++){
   const activity=IDLE_BREAKS[a.leisureIndex++%IDLE_BREAKS.length];
   if(activity==='game'){
-   if(!hasClip('seatPeek')||!Object.keys(screenCatalog).some(isGameKey))continue;
-   startGame(a,gameKey((a.leisureIndex+Math.floor(a.screenPhase*16))%16+1));
+   const key=entertainmentScreen(Object.keys(screenCatalog),a.leisureIndex+Math.floor(a.screenPhase*16));
+   if(!hasClip('seatPeek')||!key)continue;
+   startGame(a,key);
    return;
   }
   if(!enabledClip(activity)||zoneOccupancy(activity))continue;
@@ -2408,7 +2467,7 @@ async function init(){
   const handoffLoad=fetch('extra/handoff/manifest.json').then(r=>r.ok?r.json():null).then(async m=>{if(!m)return;transferMeta=m;transferPaper=await loadImage('extra/handoff/'+m.paper.file);});
   const centerLoad=fetch('extra/center/manifest.json').then(r=>{if(!r.ok)throw new Error('Center '+r.status);return r.json()}).then(async m=>{centerManifest=m;await Promise.all(Object.entries(m.skins).map(async ([id,item])=>{centerSheets[id]=await loadImage('extra/center/'+item.file+'?v='+item.sha256)}));window.__clavenCenterReady=true;});
   // Parallel asset queue avoids 36 serial RTTs per skin across the ROG tunnel.
-  const screenFetch=fetch('screens/manifest.json?v=9.2').then(r=>r.ok?r.json():null).catch(()=>null);
+  const screenFetch=fetch('screens/manifest.json?v=9.3').then(r=>r.ok?r.json():null).catch(()=>null);
   const jobs=[];for(const c of theme){sheets[c.id]={};for(const clip of Object.keys(manifest.clips).filter(k=>manifest.skins[c.id].sheets[k]))jobs.push([c.id,clip,manifest.skins[c.id].sheets[clip]]);}
   const core=new Set(['walk','walkUp','walkDown','typing','standUp','sitDown','seatedIdle','seatPeek']);
   const first=jobs.filter(j=>core.has(j[1])),rest=jobs.filter(j=>!core.has(j[1]));
@@ -2419,7 +2478,7 @@ async function init(){
   }
   await Promise.all([propLoad,loadQueue(first),extraLoad,centerLoad,petLoad,handoffLoad]);
   const media=await screenFetch;if(media&&Array.isArray(media.games)&&media.work){
-    for(const item of [...Object.values(media.work),...media.games])if(item&&typeof item.id==='string'&&/^(work-(main|file|browser|windows|app)|game-(0[1-9]|1[0-6]))$/.test(item.id)&&/^previews\/[a-z0-9-]+\.mp4$/.test(item.file))screenCatalog[item.id]=item;
+    for(const item of [...Object.values(media.work),...media.games])if(item&&typeof item.id==='string'&&/^(work-(main|file|browser|windows|app|code|terminal)|game-(0[1-9]|1[0-6]))$/.test(item.id)&&/^previews\/[a-z0-9-]+\.mp4$/.test(item.file))screenCatalog[item.id]=item;
   }
   ready=true;setupUI();reset();$('loadCover').classList.add('hidden');
   loadQueue(rest).then(()=>{renderUI();window.__clawenAllAssets=true;}).catch(e=>console.error(t("Background clip load:","Clip tải nền:"),e.message));

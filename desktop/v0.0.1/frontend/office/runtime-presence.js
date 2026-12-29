@@ -3,7 +3,17 @@ export const PRESENCE = Object.freeze({ work: 'work', coordinating: 'coordinatin
 
 const SKINS = new Set(['black', 'orange', 'calico', 'cat4', 'cat5', 'cat6']);
 
-const WORK_SCREENS = new Set(['work-main', 'work-file', 'work-browser', 'work-app', 'work-windows']);
+const WORK_SCREENS = new Set(['work-main', 'work-file', 'work-browser', 'work-app', 'work-windows', 'work-code', 'work-terminal']);
+// Work-like demonstrations have semantic work aliases. Keep their original
+// IDs for manual asset preview, but never choose them as runtime leisure.
+const WORK_PREVIEW_GAMES = new Set(['game-10', 'game-11', 'game-12']);
+export const isEntertainmentKey = key => typeof key === 'string' && /^game-(0[1-9]|1[0-6])$/.test(key) && !WORK_PREVIEW_GAMES.has(key);
+
+export function entertainmentScreen(keys, index) {
+    const eligible = keys.filter(isEntertainmentKey);
+    return eligible.length ? eligible[Math.abs(index) % eligible.length] : null;
+}
+
 const ACTIVITY_LABELS = new Set([
     'Liệt kê thư mục', 'Đọc tệp', 'Tìm mã nguồn', 'Kiểm tra Git',
     'Xem thay đổi', 'Xem lịch sử Git', 'Chạy kiểm thử', 'Build dự án',
@@ -51,4 +61,13 @@ export function reservedDesk(index, templates, rowPitch) {
         x: templates[index % 2].x,
         y: templates[0].y + Math.floor(index / 2) * rowPitch,
     };
+}
+
+// Reserve the occupied workstation rows first. A sparse office can use
+// vacant lower/right cells without crossing a desk or shrinking furniture.
+export function leisurePlacement(deskCount, centerShift, rightShift) {
+    const perimeter = {coffee: [0, 0], run: [0, 0], rest: [0, 0], toilet: [0, 0]};
+    if (deskCount <= 2) return { ...perimeter, coffee: [0, 180], run: [rightShift, 0], toilet: [rightShift, -110] };
+    if (deskCount <= 4) return { ...perimeter, rest: [centerShift, 40], toilet: [rightShift, 0] };
+    return perimeter;
 }

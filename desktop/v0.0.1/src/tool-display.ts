@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import type { ToolAction, ToolCategory, ToolDetails } from './runtime-client.js';
 
-export type WorkScreen = 'work-main' | 'work-file' | 'work-browser' | 'work-app' | 'work-windows';
+export type WorkScreen = 'work-main' | 'work-file' | 'work-browser' | 'work-app' | 'work-windows' | 'work-code' | 'work-terminal';
 
 type ToolDisplay = { label: string; screen: WorkScreen };
 type ToolMetadata = { labels: readonly [english: string, canonical: string]; screen: WorkScreen };
@@ -12,15 +12,15 @@ export const DEFAULT_ACTIVITY_LABEL = defaultLabels[1];
 const byAction: Record<Exclude<ToolAction, 'generic'>, ToolMetadata> = {
     'list-files': { labels: ['List files', 'Liệt kê thư mục'], screen: 'work-file' },
     'read-file': { labels: ['Read file', 'Đọc tệp'], screen: 'work-file' },
-    'search-code': { labels: ['Search code', 'Tìm mã nguồn'], screen: 'work-main' },
-    'git-status': { labels: ['Check Git status', 'Kiểm tra Git'], screen: 'work-main' },
-    'git-diff': { labels: ['View changes', 'Xem thay đổi'], screen: 'work-main' },
-    'git-log': { labels: ['View Git history', 'Xem lịch sử Git'], screen: 'work-main' },
-    test: { labels: ['Run tests', 'Chạy kiểm thử'], screen: 'work-main' },
-    build: { labels: ['Build project', 'Build dự án'], screen: 'work-main' },
-    terminal: { labels: ['Run command', 'Chạy lệnh'], screen: 'work-main' },
+    'search-code': { labels: ['Search code', 'Tìm mã nguồn'], screen: 'work-code' },
+    'git-status': { labels: ['Check Git status', 'Kiểm tra Git'], screen: 'work-terminal' },
+    'git-diff': { labels: ['View changes', 'Xem thay đổi'], screen: 'work-code' },
+    'git-log': { labels: ['View Git history', 'Xem lịch sử Git'], screen: 'work-terminal' },
+    test: { labels: ['Run tests', 'Chạy kiểm thử'], screen: 'work-terminal' },
+    build: { labels: ['Build project', 'Build dự án'], screen: 'work-terminal' },
+    terminal: { labels: ['Run command', 'Chạy lệnh'], screen: 'work-terminal' },
     wait: { labels: ['Wait', 'Chờ'], screen: 'work-main' },
-    'edit-file': { labels: ['Edit file', 'Sửa tệp'], screen: 'work-file' },
+    'edit-file': { labels: ['Edit file', 'Sửa tệp'], screen: 'work-code' },
     'search-web': { labels: ['Search web', 'Tìm trên web'], screen: 'work-browser' },
     browser: { labels: ['Browse web', 'Duyệt web'], screen: 'work-browser' },
     app: { labels: ['Use app', 'Dùng ứng dụng'], screen: 'work-app' },

@@ -43,7 +43,7 @@ def verify(base):
         assert frame.locator('video[data-screen-for="agent-1"]').count() == 1
 
         for key, label in (("work-file", "Đọc tệp"), ("work-browser", "Duyệt web"),
-                           ("work-main", "Chạy lệnh")):
+                           ("work-code", "Sửa tệp"), ("work-terminal", "Chạy lệnh")):
             before = screen(snapshot(page), "agent-1")["time"]
             records[0].update(screenKey=key, activityLabel=label)
             update(page, records)
@@ -54,7 +54,7 @@ def verify(base):
             page.wait_for_timeout(400)
             assert screen(snapshot(page), "agent-1")["time"] != before
             assert frame.locator('video[data-screen-for="agent-0"]').count() == 1
-        print("Actual main → file → browser → main, second independent clip PASS", flush=True)
+        print("Actual main → file → browser → code → terminal, second independent clip PASS", flush=True)
 
         # Ignore malicious/unclassified labels and keys; text-only work is main.
         records[0].update(screenKey="untrusted", activityLabel="private/path or prompt")
@@ -77,15 +77,15 @@ def verify(base):
         # old video playback and do not decode a new video until visible.
         send(page, "clawen-office-visibility", visible=False)
         page.evaluate("document.querySelector('iframe').style.display='none'")
-        records[0].update(status="running", screenKey="work-file", activityLabel="Sửa tệp")
+        records[0].update(status="running", screenKey="work-code", activityLabel="Sửa tệp")
         records[1].update(screenKey="work-windows", activityLabel="Công cụ")
         update(page, records)
         state, _ = wait_for(page, lambda s: not s["visible"] and
-                            agent(s, "agent-0")["screenKey"] == "work-file")
+                            agent(s, "agent-0")["screenKey"] == "work-code")
         assert not any(video["key"] == "work-app" or not video["paused"] for video in state["screens"])
         page.evaluate("document.querySelector('iframe').style.display='block'")
         send(page, "clawen-office-visibility", visible=True)
-        wait_for(page, lambda s: matches(s, "agent-0", "work-file")
+        wait_for(page, lambda s: matches(s, "agent-0", "work-code")
                  and matches(s, "agent-1", "work-windows"))
         print("Hidden/off playback stops, actual new keys resume independently PASS", flush=True)
 
