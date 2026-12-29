@@ -153,7 +153,7 @@ def run():
                 expect(terminal.locator("#openTerminal")).to_be_enabled()
 
                 if viewport["width"] == 1440:
-                    page.locator("button[data-workspace-id=workspace-a]").click()
+                    page.locator("[data-project-id=project-a] [data-action=project-new-chat]").first.click()
                     expect(terminal.locator("#workspacePath")).to_have_text("/fixture/project/source")
                     assert page.evaluate("themeTerminal.opened.length") == 1
                     terminal.locator("#hideTerminal").click()

@@ -134,7 +134,7 @@ def test_dialog(page, language):
     dialog.get_by_role("button", name=label("Save", "Lưu"), exact=True).click()
     expect(dialog).to_have_count(0)
     selected = page.evaluate("rosterFixture['clawen:workspace-open']")
-    assert selected == {"id": "standalone-folder", "path": "/fixture/folder-2", "projectId": ""}
+    assert selected == {"id": "standalone-folder", "path": "/fixture/folder-2", "projectId": "", "coordinator": None}
 
     dialog = open_dialog(page, "clawen:manage-agents")
     dialog.get_by_role("button", name=label("Delete", "Xóa"), exact=True).click()

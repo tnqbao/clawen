@@ -73,7 +73,7 @@ def run():
             if pane.locator("[data-part=cancel]").is_visible():
                 pane.locator("[data-part=cancel]").click()
 
-            page.locator("[data-workspace-id=workspace-a]").click()
+            page.locator("[data-project-id=project-a] [data-action=project-new-chat]").first.click()
             expect(page.locator("#terminalDock")).to_have_attribute("data-workspace-id", "workspace-a")
             page.locator("#railTerminal").click()
             terminal = page.frame_locator("#terminalFrame")
@@ -107,7 +107,7 @@ def run():
             assert page.evaluate("themeTerminal.written.length") == 0
             page.close()
             page = create_page(browser, url, DEFER_PICK)
-            page.locator("[data-workspace-id=workspace-a]").click()
+            page.locator("[data-project-id=project-a] [data-action=project-new-chat]").first.click()
             page.locator("#railTerminal").click()
             terminal = page.frame_locator("#terminalFrame")
             expect(terminal.locator(".xterm-rows")).to_contain_text("/fixture/project/source")
@@ -117,7 +117,8 @@ def run():
             # A cancelled picker must not leave workspace A's label for B.
             terminal.locator("#chooseWorkspace").click()
             page.wait_for_function("typeof window.finishPicker === 'function'")
-            page.locator("[data-workspace-id=workspace-b]").click()
+            page.locator("[data-action=pick-workspace]:visible").first.click()
+            page.locator(".roster-dialog:visible .roster-workspace").filter(has_text="Existing folder").get_by_role("button",name="Open",exact=True).click()
             expect(terminal.locator("#openTerminal")).to_be_disabled()
             page.evaluate("finishPicker('')")
             expect(terminal.locator("#workspacePath")).to_have_attribute("title", "/fixture/standalone")
@@ -126,14 +127,15 @@ def run():
             # Even an accepted old picker result cannot change the new workspace.
             terminal.locator("#chooseWorkspace").click()
             page.wait_for_function("typeof window.finishPicker === 'function'")
-            page.locator("[data-workspace-id=workspace-a]").click()
+            page.locator("[data-project-id=project-a] [data-action=project-new-chat]").first.click()
             page.evaluate("finishPicker('/fixture/obsolete-choice')")
             expect(terminal.locator("#workspacePath")).to_have_attribute("title", "/fixture/project/source")
             expect(terminal.locator("#openTerminal")).to_be_enabled()
             terminal.locator("#openTerminal").click()
             expect(terminal.locator(".xterm-rows")).to_contain_text("/fixture/project/source")
             assert page.evaluate("themeTerminal.opened.at(-1).cwd") == "/fixture/project/source"
-            page.locator("[data-workspace-id=workspace-b]").click()
+            page.locator("[data-action=pick-workspace]:visible").first.click()
+            page.locator(".roster-dialog:visible .roster-workspace").filter(has_text="Existing folder").get_by_role("button",name="Open",exact=True).click()
             expect(terminal.locator("#workspacePath")).to_have_attribute("title", "/fixture/project/source")
             terminal.locator("#closeTerminal").click()
             expect(terminal.locator("#workspacePath")).to_have_attribute("title", "/fixture/standalone")

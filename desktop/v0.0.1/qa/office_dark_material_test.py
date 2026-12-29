@@ -62,8 +62,9 @@ def verify(base):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(base + "/fixture")
         page.wait_for_function(API + "?.stats().assetsReady", timeout=90000)
-        update(page, roster(2,status="idle",open_chats=0))
-        wait_for(page, lambda s:s["deskCount"]==2)
+        # Dense layout retains the left-column geometry used by the pixel crops.
+        update(page, roster(6,status="idle",open_chats=0))
+        wait_for(page, lambda s:s["deskCount"]==6)
         page.evaluate(API+".setZoom(1,550,475)")
         send_theme(page, "light")
         light = capture(page)

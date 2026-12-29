@@ -63,7 +63,9 @@ def run():
             assert page.evaluate("remoteStarts.length") == 1
             assert page.evaluate("remoteStarts[0].scope") == "scope-a"
             assert page.evaluate("themeTerminal.opened.length") == 1
-            page.locator("[data-workspace-id=workspace-b]").click()
+            page.locator("[data-project-id=project-a] [data-action=project-new-chat]").first.click()
+            page.locator("[data-action=pick-workspace]:visible").first.click()
+            page.locator(".roster-dialog:visible .roster-workspace").filter(has_text="Existing folder").get_by_role("button",name="Open",exact=True).click()
             expect(terminal.locator("#workspacePath")).to_have_attribute("title", "/fixture/remote")
 
             terminal.locator("#closeTerminal").click()
