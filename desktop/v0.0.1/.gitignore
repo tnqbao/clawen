@@ -61,3 +61,7 @@ frontend/composer-keyboard.js
 # Bundled chat syntax highlighter and generated renderer
 /frontend/chat/vendor/
 /frontend/runtime-code.js
+
+# Team workspace TypeScript outputs and deterministic fixture source
+/frontend/team-*.js
+!qa/team-task-fixture.js

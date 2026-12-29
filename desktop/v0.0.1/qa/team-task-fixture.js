@@ -1,0 +1,161 @@
+/* Explicit QA-only Team runtime fixture. Never imported by the production app. */
+(() => {
+    if (window.top !== window) return;
+    const api = window.go?.main?.Runtime;
+    if (!api) throw new Error('Requires the isolated runtime-chat QA fixture');
+    const now = () => new Date().toISOString();
+    const clone = value => structuredClone(value);
+    const storageKey = 'clawen-team-qa-fixture';
+    const data = JSON.parse(localStorage.getItem(storageKey) || 'null') || {
+        sequence: 0, number: 0, runs: [], pending: {}, calls: {request: 0, approve: 0, worker: 0, stop: 0, retry: 0, report: 0},
+    };
+    const save = () => localStorage.setItem(storageKey, JSON.stringify(data));
+    const listeners = [];
+    const eventsOn = window.runtime.EventsOn.bind(window.runtime);
+    window.runtime.EventsOn = (name, listener) => {
+        if (name !== 'clawen:team-event') return eventsOn(name, listener);
+        listeners.push(listener);
+        return () => listeners.splice(listeners.indexOf(listener), 1);
+    };
+    const emit = (snapshot, task, attempt, kind, status) => {
+        snapshot.lastSequence = ++data.sequence;
+        snapshot.run.updatedAt = now();
+        save();
+        const event = {sequence: data.sequence, runId: snapshot.run.id, taskId: task?.id || '',
+            attemptId: attempt?.id || '', kind, status};
+        listeners.forEach(listener => listener(clone(event)));
+    };
+    const snapshotOfRun = id => {
+        const snapshot = data.runs.find(item => item.run.id === id);
+        if (!snapshot) throw new Error('Unknown fixture run');
+        return snapshot;
+    };
+    const snapshotOfTask = id => {
+        const snapshot = data.runs.find(item => item.tasks.some(task => task.id === id));
+        if (!snapshot) throw new Error('Unknown fixture task');
+        return snapshot;
+    };
+    const project = {id:'fixture-project',name:'Demo project',description:'QA only',rootDir:'/fixture/workspace',createdAt:now(),updatedAt:now()};
+    const workspace = {id:'fixture-workspace',name:'Demo workspace',projectId:project.id,path:'/fixture/workspace',legacy:false,createdAt:now(),updatedAt:now()};
+    const listAgents = api.ListAgents.bind(api);
+    api.ListAgents = async () => (await listAgents()).map(agent => agent.id === 'cat6' ? {...agent,provider:'claude'} : agent);
+    api.ListProjects = async () => [project];
+    api.ListWorkspaces = async id => id === '' || id === project.id ? [workspace] : [];
+    api.ListTeamRuns = async id => clone(data.runs.map(item => item.run).filter(run => !id || run.workspaceId === id));
+    api.GetTeamRun = async id => clone(snapshotOfRun(id));
+    api.RequestTeamPlan = async input => {
+        if (input.workspaceId !== workspace.id || input.leadAgentId !== 'black' || !input.workerAgentIds.length) throw new Error('Invalid fixture input');
+        data.calls.request++;
+        const request = { ...input, id:'request-'+(++data.number), sessionId:'minh-1',turnId:'fixture-plan',status:'running' };
+        data.pending[request.id] = {request,finished:false};
+        save();
+        return clone(request);
+    };
+    api.CollectTeamPlan = async id => {
+        const entry = data.pending[id];
+        if (!entry) throw new Error('Unknown request');
+        if (!entry.finished) return {request:clone(entry.request)};
+        if (entry.snapshotId) return {request:clone(entry.request),snapshot:clone(snapshotOfRun(entry.snapshotId))};
+        if (entry.request.status === 'cancelled') return {request:clone(entry.request)};
+        const run = {id:'run-'+(++data.number),leadAgentId:entry.request.leadAgentId,workspaceId:workspace.id,
+            leadSessionId:'minh-1',goal:entry.request.goal,status:'proposed',revision:1,createdAt:now(),updatedAt:now()};
+        const tasks = entry.request.workerAgentIds.map((workerAgentId,index) => ({
+            id:run.id+'-task-'+index,runId:run.id,workerAgentId,goal:index?'Check result':'Inspect source <img id="injected-team">',
+            deliverable:index?'Review note':'Verified result',dependencies:index?[run.id+'-task-0']:[],
+            position:index,status:'proposed',result:'',error:'',createdAt:now(),updatedAt:now(),
+        }));
+        entry.request.status = 'proposed';
+        entry.snapshotId = run.id;
+        const snapshot = {run,tasks,attempts:[],approvals:[],lastSequence:data.sequence};
+        data.runs.unshift(snapshot);
+        emit(snapshot,null,null,'run-proposed','proposed');
+        return {request:clone(entry.request),snapshot:clone(snapshot)};
+    };
+    api.CancelTeamPlan = async id => {
+        const entry = data.pending[id];
+        entry.request.status = 'cancelled';
+        entry.finished = true;
+        save();
+        return clone(entry.request);
+    };
+    const launch = (snapshot, task) => {
+        data.calls.worker++;
+        task.status = 'running';
+        const attempt = {id:'attempt-'+(++data.number),taskId:task.id,runId:snapshot.run.id,agentId:task.workerAgentId,
+            provider:'codex',sessionId:'cam-1',turnId:'fixture-worker',permission:'read-only',result:'',error:'',
+            number:snapshot.attempts.filter(item => item.taskId === task.id).length+1,status:'running',updatedAt:now()};
+        snapshot.attempts.push(attempt);
+        emit(snapshot,task,attempt,'attempt-started','running');
+    };
+    api.DecideTeamRun = async input => {
+        if (!input.key) throw new Error('Missing command key');
+        const snapshot = snapshotOfRun(input.runId);
+        if (input.revision !== snapshot.run.revision || snapshot.run.status !== 'proposed') throw new Error('Invalid revision');
+        snapshot.run.revision++;
+        snapshot.run.status = input.approve ? 'queued' : 'rejected';
+        if (input.approve) data.calls.approve++;
+        snapshot.tasks.forEach(task => task.status = input.approve ? 'queued' : 'rejected');
+        emit(snapshot,null,null,input.approve?'run-approved':'run-rejected',snapshot.run.status);
+        if (input.approve) {
+            snapshot.run.status = 'running';
+            launch(snapshot,snapshot.tasks[0]);
+        }
+        return clone(snapshot);
+    };
+    api.CancelTeamTask = async input => {
+        const snapshot = snapshotOfTask(input.taskId);
+        const task = snapshot.tasks.find(item=>item.id===input.taskId);
+        const attempt = snapshot.attempts.findLast(item=>item.taskId===task.id);
+        if (attempt) attempt.status = 'cancelled';
+        task.status = 'cancelled';
+        data.calls.stop++;
+        emit(snapshot,task,attempt,'attempt-finished','cancelled');
+        return clone(snapshot);
+    };
+    api.RetryTeamTask = async input => {
+        const snapshot = snapshotOfTask(input.taskId);
+        data.calls.retry++;
+        launch(snapshot,snapshot.tasks.find(item=>item.id===input.taskId));
+        return clone(snapshot);
+    };
+    api.CancelTeamRun = async input => {
+        const snapshot = snapshotOfRun(input.runId);
+        snapshot.run.status='cancelled';
+        snapshot.tasks.forEach(task=>task.status='cancelled');
+        emit(snapshot,null,null,'run-cancelled','cancelled');
+        return clone(snapshot);
+    };
+    api.RequestTeamReport = async input => {
+        const snapshot = snapshotOfRun(input.runId);
+        data.calls.report++;
+        snapshot.run.reportSessionId = 'minh-1';
+        snapshot.run.status = 'acknowledged';
+        emit(snapshot,null,null,'report-completed','acknowledged');
+        return clone(snapshot);
+    };
+    window.__teamFixture = {
+        calls: data.calls,
+        finishPlan() {
+            const entry = Object.values(data.pending).find(item=>!item.finished);
+            if (!entry) throw new Error('No pending fixture plan');
+            entry.finished = true;
+            save();
+        },
+        finishTask(runId) {
+            const snapshot = snapshotOfRun(runId);
+            const task = snapshot.tasks.find(item=>item.status==='running');
+            if (!task) throw new Error('No running fixture task');
+            const attempt = snapshot.attempts.findLast(item=>item.taskId===task.id);
+            task.status='completed';
+            attempt.status='completed';
+            task.result='Safe result <script id="injected-team-result">bad</script>';
+            emit(snapshot,task,attempt,'attempt-finished','completed');
+            const next = snapshot.tasks.find(item=>item.status==='queued');
+            if (next) launch(snapshot,next);
+            else {
+                snapshot.run.status='report-ready';
+                emit(snapshot,null,null,'report-ready','report-ready');
+            }
+        },
+    };
+})();
