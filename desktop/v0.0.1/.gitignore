@@ -72,3 +72,5 @@ frontend/composer-keyboard.js
 frontend/lead-chat.js
 
 frontend/chat-fork.js
+frontend/chat-fork-labels.js
+frontend/chat-fork-view.js
