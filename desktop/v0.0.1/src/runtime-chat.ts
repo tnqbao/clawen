@@ -598,7 +598,10 @@ export class RuntimeChat {
         const host = element('paneWorkspace');
         host.dataset.direction = this.workspace.direction;
         host.dataset.panes = String(this.workspace.panes.length);
-        for (const view of this.views.values()) this.rememberScroll(view);
+        for (const view of this.views.values()) {
+            this.rememberScroll(view);
+            view.dispose();
+        }
 
         this.views.clear();
 
@@ -719,8 +722,9 @@ export class RuntimeChat {
         const teamPrompt = mode.visible && mode.mode === 'team';
         view.draft.placeholder = teamPrompt ? t('Describe the work you want the team to do…', 'Mô tả công việc bạn muốn nhóm thực hiện…')
             : t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…');
-        view.send.title = teamPrompt ? t('Ask lead for a plan', 'Yêu cầu trưởng nhóm lập kế hoạch') : t('Send request', 'Gửi yêu cầu');
-        view.send.setAttribute('aria-label', view.send.title);
+        const sendLabel = teamPrompt ? t('Ask lead for a plan', 'Yêu cầu trưởng nhóm lập kế hoạch') : t('Send request', 'Gửi yêu cầu');
+        view.send.title = sendLabel + ' (Ctrl/⌘+Enter)';
+        view.send.setAttribute('aria-label', sendLabel);
         const enabled = (mode.mode !== 'team' || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
             && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
 

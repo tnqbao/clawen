@@ -200,8 +200,20 @@ func codexToolAction(itemType, command string, names ...json.RawMessage) toolact
 		if action := commandAction(command); action != toolaction.Generic {
 			return action
 		}
+		name := recognizedToolName(names...)
 		if explicitWaitTool(names) {
 			return toolaction.Wait
+		}
+
+		// The v0.180.0 exec protocol reports some tool attempts as name-only
+		// items. Do not guess their command, output, duration, or success.
+		switch name {
+		case "local_shell", "write_stdin", "exec_command", "shell_command", "terminal.exec", "shell", "terminal", "functions.exec_command":
+			return toolaction.Terminal
+		case "view_image":
+			return toolaction.ReadFile
+		case "apply_patch":
+			return toolaction.EditFile
 		}
 	}
 	return toolaction.Generic

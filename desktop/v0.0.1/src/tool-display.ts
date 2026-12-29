@@ -84,11 +84,57 @@ const detailTools = new Set([
     'command_execution', 'file_change', 'mcp_tool_call', 'web_search', 'browser_use', 'browser_action',
     'tool_call', 'collab_tool_call', 'app_tool_call', 'sleep', 'wait', 'clock.wait', 'functions.wait',
     'functions.exec', 'functions.exec_command', 'exec_command', 'shell_command', 'terminal.exec', 'shell', 'terminal',
+    'local_shell', 'write_stdin', 'view_image', 'apply_patch', 'exec', 'tool_search', 'update_plan', 'image_generation',
     'Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Grep', 'Glob', 'WebSearch', 'WebFetch', 'mcp_tool', 'other_tool',
 ]);
 
 // Defense in depth: only the backend's closed vocabulary is accepted into
 // the DOM, including synthetic preview and stale history bindings.
+const nativeToolLabels: Readonly<Record<string, readonly [string, string]>> = {
+    local_shell: ['Run shell command', 'Chạy lệnh shell'],
+    write_stdin: ['Send terminal input', 'Gửi đầu vào terminal'],
+    view_image: ['View image', 'Xem ảnh'],
+    apply_patch: ['Apply patch', 'Áp dụng bản vá'],
+    exec: ['Execute tool', 'Thực thi công cụ'],
+    tool_search: ['Find tools', 'Tìm công cụ'],
+    update_plan: ['Update plan', 'Cập nhật kế hoạch'],
+    image_generation: ['Generate image', 'Tạo ảnh'],
+};
+
+function nativeToolName(detail: ToolDetails | undefined): string | undefined {
+    return detail && Object.hasOwn(nativeToolLabels, detail.tool) ? detail.tool : undefined;
+}
+
+function preciseNativeName(action: unknown, detail: ToolDetails | undefined): string | undefined {
+    const name = nativeToolName(detail);
+    const safeAction = normalizeToolAction(action);
+    if (!name) return undefined;
+    if (!safeAction || safeAction === 'generic') return name;
+    if (name === 'write_stdin' && safeAction === 'terminal') return name;
+    if (name === 'view_image' && safeAction === 'read-file') return name;
+    if (name === 'apply_patch' && safeAction === 'edit-file') return name;
+
+    return undefined;
+}
+
+/** A chat-only key keeps distinct known native calls separate without trusting raw names. */
+export function chatToolKey(action: unknown, category: ToolCategory, detail?: ToolDetails): string {
+    const nativeName = preciseNativeName(action, detail);
+    if (nativeName) return nativeName;
+
+    const safeAction = normalizeToolAction(action);
+    return safeAction && safeAction !== 'generic' ? safeAction : category;
+}
+
+export function chatToolLabel(action: unknown, category: ToolCategory, detail?: ToolDetails): string {
+    const nativeName = preciseNativeName(action, detail);
+    const safeAction = normalizeToolAction(action);
+    if (nativeName) return t(...nativeToolLabels[nativeName]);
+    if (category === 'tool' && (!safeAction || safeAction === 'generic')) return t('Unidentified tool', 'Công cụ chưa xác định');
+
+    return toolActionLabel(action, category);
+}
+
 const detailCommands = new Set([
     'ls', 'ls -l', 'ls -a', 'ls -la', 'ls -al', 'tree', 'find', 'fd', 'cat', 'head', 'tail', 'less', 'more',
     'sed -n', 'rg', 'rg --files', 'grep', 'ag', 'git status', 'git status --short', 'git status -s', 'git diff', 'git diff --stat', 'git log', 'git show',

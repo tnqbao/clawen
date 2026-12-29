@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { MASCOTS, permissionDescription, permissionLimit, type AgentInput, type Mascot, type ProjectInput, type RosterBinding,
+import { MASCOTS, safeProjectFolder, projectFolderHint, permissionDescription, permissionLimit, type AgentInput, type Mascot, type ProjectInput, type RosterBinding,
     type AgentRoleCatalog, type StoredAgent, type StoredProject, type StoredWorkspace, type WorkspaceInput,
 } from './roster-client.js';
 
@@ -255,12 +255,12 @@ class RosterDialog {
         (host || document.body).append(this.dialog);
     }
 
-    open(mode: Mode, agentId?: string, projectId?: string): void {
+    open(mode: Mode, agentId?: string, projectId?: string, projectFolder?: string): void {
         this.mode = mode;
         this.title.textContent = titleFor(mode);
         this.dialog.setAttribute('aria-label', titleFor(mode));
         if (this.modal && !this.modal.open) this.modal.showModal();
-        void this.refresh(agentId, projectId);
+        void this.refresh(agentId, projectId, projectFolder);
     }
 
     private close(): void {
@@ -268,7 +268,7 @@ class RosterDialog {
         else this.leave?.();
     }
 
-    private async refresh(agentId?: string, projectId?: string): Promise<void> {
+    private async refresh(agentId?: string, projectId?: string, projectFolder?: string): Promise<void> {
         const revision = ++this.revision;
         this.error.textContent = '';
         this.dialog.classList.remove('roster-agent-editor', 'roster-detail-view');
@@ -294,7 +294,12 @@ class RosterDialog {
                 this.binding.ListProjects(), this.binding.ListWorkspaces(''),
             ]);
             if (revision !== this.revision) return;
-            const project = projects?.find(item => item.id === projectId);
+            const project = projects?.find(item => item.id === projectId || item.rootDir === projectFolder);
+            if (projectFolder && !project) {
+                if (!safeProjectFolder(projectFolder)) throw new Error(projectFolderHint());
+                this.projectForm(undefined, projectFolder);
+                return;
+            }
             if (project && this.binding.ListProjectAgents && this.binding.SetProjectAgents) {
                 await this.projectTeam(project);
                 return;
@@ -658,15 +663,17 @@ class RosterDialog {
         return row;
     }
 
-    private projectForm(project?: StoredProject): void {
-        const name = textInput(project?.name);
+    private projectForm(project?: StoredProject, projectFolder = ''): void {
+        const initialName = projectFolder.split(/[\\/]/).filter(Boolean).pop() || '';
+        const name = textInput(project?.name || initialName);
         name.required = true;
         const description = textarea(project?.description);
-        const folder = this.folderField(project?.rootDir || '');
+        const folder = this.folderField(project?.rootDir || projectFolder);
         let saved: StoredProject;
         const assignTeam = !project && !!this.binding.ListProjectAgents && !!this.binding.SetProjectAgents;
         const form = this.form(project ? t('Edit project', 'Sửa dự án') : t('Create project', 'Tạo dự án'), async () => {
             if (!folder.path.value) throw new Error(t('Choose a project folder.', 'Hãy chọn thư mục project.'));
+            if (!safeProjectFolder(folder.path.value)) throw new Error(projectFolderHint());
             const input: ProjectInput = { name: name.value, description: description.value, rootDir: folder.path.value };
             saved = project ? await this.binding.UpdateProject(project.id, input) : await this.binding.CreateProject(input);
         }, assignTeam ? () => void this.projectTeam(saved) : undefined,
@@ -721,13 +728,13 @@ export function installRosterControls(binding: RosterBinding): void {
 
     const dialog = new RosterDialog(binding);
     function manage(event: Event, section: 'agents' | 'projects'): void {
-        const detail = (event as CustomEvent<{ agentId?: string; projectId?: string }>).detail;
+        const detail = (event as CustomEvent<{ agentId?: string; projectId?: string; projectFolder?: string }>).detail;
         if (document.getElementById('providerSettingsPage')) {
             window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { ...detail, section } }));
             return;
         }
 
-        dialog.open(section, detail?.agentId, detail?.projectId);
+        dialog.open(section, detail?.agentId, detail?.projectId, detail?.projectFolder);
     }
 
     window.addEventListener('clawen:manage-agents', event => manage(event, 'agents'));
@@ -735,11 +742,11 @@ export function installRosterControls(binding: RosterBinding): void {
     window.addEventListener('clawen:choose-workspace', () => dialog.open('choose'));
 }
 
-export function mountRosterSettings(host: HTMLElement, mode: 'agents' | 'projects', leave: () => void, agentId?: string, projectId?: string): void {
+export function mountRosterSettings(host: HTMLElement, mode: 'agents' | 'projects', leave: () => void, agentId?: string, projectId?: string, projectFolder?: string): void {
     if (!installedBinding) {
         host.append(element('p', 'roster-message', t('Open Clawen desktop to manage local data.', 'Mở Clawen desktop để quản lý dữ liệu cục bộ.')));
         return;
     }
 
-    new RosterDialog(installedBinding, host, leave).open(mode, agentId, projectId);
+    new RosterDialog(installedBinding, host, leave).open(mode, agentId, projectId, projectFolder);
 }

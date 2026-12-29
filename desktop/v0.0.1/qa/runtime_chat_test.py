@@ -231,24 +231,26 @@ def run():
             wait_pane(page,0,'Historical answer')
             assert page.locator('#panel-office').is_hidden()
 
-            # Keyboard sends only on plain Enter; modifiers and IME keep the draft.
+            # Ctrl/Command+Enter sends; Enter, Shift+Enter and IME keep the draft.
             composer = draft(page,0)
             composer.fill('keyboard')
             composer.press('End')
             composer.press('Shift+Enter')
-            composer.press('Control+Enter')
+            composer.press('Enter')
             assert composer.input_value() == 'keyboard\n\n', repr(composer.input_value())
-            composer.evaluate("(el) => el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',isComposing:true,bubbles:true,cancelable:true}))")
+            composer.evaluate("(el) => el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',ctrlKey:true,isComposing:true,bubbles:true,cancelable:true}))")
             assert page.evaluate('window.__testCounters.sends') == 0
             page.wait_for_function("!document.querySelector('[data-action=send]').disabled", timeout=30000)
-            composer.press('Enter')
+            composer.press('Control+Enter')
             assert pane(page,0).locator('[data-queued-prompt]').is_visible()
             assert page.evaluate('window.__testCounters.sends') == 0
             assert composer.input_value() == ''
+            assert pane(page,0).locator('[data-action=send]').is_hidden()
+            assert pane(page,0).locator('[data-action=cancel]').is_visible()
             pane(page,0).locator('[data-action=cancel]').click()
             assert composer.input_value() == 'keyboard\n\n'
             assert page.evaluate('window.__testCounters.sends') == 0
-            composer.press('Enter')
+            composer.press('Meta+Enter')
             assert pane(page,0).locator('[data-queued-prompt]').is_visible()
             page.wait_for_function('window.__arrival', timeout=30000)
             page.evaluate("window.__holdArrival=false; window.dispatchEvent(new MessageEvent('message', window.__arrival))")
@@ -290,7 +292,13 @@ def run():
             wait_pane(page,1,'cancel me')
             assert 'cancel me' not in pane(page,0).locator('.pane-transcript').inner_text()
             assert 'normal minh' not in pane(page,1).locator('.pane-transcript').inner_text()
+            assert pane(page,1).locator('[data-action=send]').is_hidden()
+            assert pane(page,1).locator('[data-action=cancel]').is_visible()
+            draft(page,1).fill('next unsent draft')
+            draft(page,1).press('Control+Enter')
+            assert draft(page,1).input_value() == 'next unsent draft'
             pane(page,1).locator('[data-action=cancel]').click()
+            assert draft(page,1).input_value() == 'next unsent draft'
             wait_pane_status(page,1,'Đã hủy')
             wait_pane(page,0,'Early late')
             wait_presence(page,'black','leisure')
