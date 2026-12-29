@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 root="$PWD"
-version="$(node -p 'require("./package.json").version')"
+version="$(node scripts/check-release-version.mjs)"
 out="$root/build/windows-$version"
 mkdir -p "$out"
 npm run build

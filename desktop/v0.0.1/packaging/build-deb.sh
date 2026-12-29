@@ -2,10 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-version="$(node -p 'require("./package.json").version')"
+version="$(node scripts/check-release-version.mjs)"
 binary="${1:-build/bin/clawen}"
 export DEB_ROOT="build/deb-$version"
-test "$(awk '/^Version:/ {print $2}' packaging/control)" = "$version"
 
 mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/usr/bin" "$DEB_ROOT/usr/share/applications"
 install -m 755 "$binary" "$DEB_ROOT/usr/bin/clawen"
