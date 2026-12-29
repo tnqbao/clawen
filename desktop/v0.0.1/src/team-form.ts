@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import { providerAvailable, type Provider } from './runtime-client.js';
-import type { StoredAgent, StoredProject, StoredWorkspace } from './roster-client.js';
+import { safeProjectFolder, type StoredAgent, type StoredProject, type StoredWorkspace } from './roster-client.js';
 import type { PlanInput } from './team-client.js';
 
 export interface TeamRoster {
@@ -30,8 +30,12 @@ function option(value: string, label: string, disabled = false): HTMLOptionEleme
 export function teamProjectWorkspace(workspace: StoredWorkspace | undefined): workspace is StoredWorkspace {
     if (!workspace || workspace.legacy || !workspace.projectId || !workspace.path) return false;
 
-    const sensitiveFolders = new Set(['.aws', '.ssh', '.gnupg', '.kube', '.config']);
-    return !workspace.path.split(/[\\/]/).some(part => sensitiveFolders.has(part.toLowerCase()));
+    return safeProjectFolder(workspace.path);
+}
+
+export function eligibleProjectWorkspaces(roster: TeamRoster): StoredWorkspace[] {
+    const projects = new Set(roster.projects.filter(project => safeProjectFolder(project.rootDir)).map(project => project.id));
+    return roster.workspaces.filter(workspace => teamProjectWorkspace(workspace) && projects.has(workspace.projectId));
 }
 
 export function agentAvailable(agent: StoredAgent, roster: TeamRoster): boolean {
@@ -116,7 +120,7 @@ export class TeamPlanForm {
         this.roster = roster;
         const lastWorkspace = this.workspace.value;
         const lastLeader = this.leader.value;
-        const workspaces = roster.workspaces.filter(item => teamProjectWorkspace(item) && roster.projects.some(project => project.id === item.projectId));
+        const workspaces = eligibleProjectWorkspaces(roster);
         this.workspace.replaceChildren(option('', t('Choose a project workspace', 'Chọn workspace dự án')),
             ...workspaces.map(item => option(item.id, workspaceName(item.id, roster))));
         if (workspaces.some(item => item.id === lastWorkspace)) this.workspace.value = lastWorkspace;

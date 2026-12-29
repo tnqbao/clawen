@@ -228,3 +228,18 @@
     .team-launch-actions { justify-content: flex-start; }
     .team-launch-actions .team-action { white-space: normal; }
 }
+
+/* A folder picker is the primary action until a real project exists. */
+.team-project-controls { display: grid; gap: 9px; }
+.team-project-controls [hidden], .team-launch-advanced[hidden] { display: none; }
+.team-project-empty {
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--bg);
+}
+.team-project-empty strong { font-size: 13px; font-weight: 600; }
+.team-project-empty p { margin: 5px 0 0; line-height: 1.5; font-size: 12px; }
+.team-open-folder { justify-self: start; display: inline-flex; align-items: center; gap: 7px; }
+.team-folder-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.team-launch-actions:has(> button[hidden]:first-child + button[hidden]) { display: none; }

@@ -1,13 +1,20 @@
 import { t } from './i18n.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import { errorText } from './runtime-client.js';
-import type { StoredAgent, StoredWorkspace } from './roster-client.js';
-import { agentAvailable, teamProjectWorkspace, workspaceName, type TeamRoster } from './team-form.js';
+import { safeProjectFolder, projectFolderHint, type StoredAgent, type StoredWorkspace } from './roster-client.js';
+import { agentAvailable, eligibleProjectWorkspaces, workspaceName, type TeamRoster } from './team-form.js';
 import { providerMark } from './provider-mark.js';
 
 export class TeamLauncher {
     readonly element = node('section', 'team-launch');
     private readonly workspace = node('select', 'team-select');
+    private readonly workspaceField = node('label', 'team-field');
+    private readonly folderAction = button(t('Open project folder', 'Mở thư mục dự án'), 'team-action team-open-folder');
+    private readonly folderError = node('p', 'team-launch-guidance');
+    private readonly empty = node('div', 'team-project-empty');
+    private readonly advanced = node('details', 'team-launch-advanced');
+    private availableWorkspaces: StoredWorkspace[] = [];
+    private picking = false;
     private readonly leads = node('div', 'team-launch-leads');
     private readonly leadHeading = node('h3', '', t('Who should lead?', 'Ai sẽ phụ trách?'));
     private readonly guidance = node('p', 'team-launch-guidance');
@@ -24,26 +31,31 @@ export class TeamLauncher {
         private readonly listMembers: (projectId: string) => Promise<StoredAgent[]>,
         private readonly open: (workspace: StoredWorkspace, leadId: string) => void,
         manual: () => void,
+        private readonly pickFolder: () => Promise<string>,
     ) {
         this.workspace.id = 'teamLaunchWorkspace';
         const title = node('header', 'team-launch-intro');
         title.append(node('h2', '', t('Work with your AI team', 'Làm việc cùng đội ngũ AI')),
             node('p', '', t('Tell the team lead what you need. It picks suitable teammates and prepares a plan for you to review.',
                 'Nói với trưởng nhóm điều bạn cần. Agent sẽ chọn đồng đội phù hợp và chuẩn bị kế hoạch để bạn duyệt.')));
-        const steps = node('ol', 'team-launch-steps');
-        for (const label of [t('Choose a project', 'Chọn dự án'), t('Describe your work in chat', 'Mô tả công việc trong chat'),
-            t('Review the plan and approve', 'Xem và duyệt kế hoạch')]) steps.append(node('li', '', label));
-
-        const field = node('label', 'team-field');
-        field.append(node('span', 'team-field-label', t('Project folder', 'Thư mục dự án')), this.workspace);
+        this.workspaceField.append(node('span', 'team-field-label', t('Project folder', 'Thư mục dự án')), this.workspace);
+        const folderIcon = node('span', 'team-folder-icon');
+        folderIcon.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5h6l2 2h7v9h-15zM10 9v5m-2.5-2.5h5"/></svg>';
+        this.folderAction.prepend(folderIcon);
+        this.folderAction.addEventListener('click', () => void this.chooseFolder());
+        this.folderError.setAttribute('role', 'status');
+        this.folderError.hidden = true;
+        this.empty.append(node('strong', '', t('No project folder yet', 'Chưa có thư mục dự án')),
+            node('p', 'team-muted', t('Open a local folder to create a project and choose its team.', 'Mở thư mục trên máy để tạo dự án và chọn đội ngũ.')));
+        const projectControls = node('div', 'team-project-controls');
+        projectControls.append(this.workspaceField, this.empty, this.folderAction, this.folderError);
         const actions = node('div', 'team-actions team-launch-actions');
         actions.append(this.settings, this.start);
-        const advanced = node('details', 'team-launch-advanced');
-        advanced.append(node('summary', '', t('Advanced options', 'Tùy chọn nâng cao')));
+        this.advanced.append(node('summary', '', t('Advanced options', 'Tùy chọn nâng cao')));
         const manualButton = button(t('Assign teammates manually', 'Tự chọn người thực hiện'), 'team-action');
         manualButton.addEventListener('click', manual);
-        advanced.append(manualButton);
-        this.element.append(title, steps, field, this.leadHeading, this.leads, this.guidance, actions, advanced);
+        this.advanced.append(manualButton);
+        this.element.append(title, projectControls, this.leadHeading, this.leads, this.guidance, actions, this.advanced);
 
         this.workspace.addEventListener('change', () => void this.load());
         this.settings.addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-projects',
@@ -58,7 +70,8 @@ export class TeamLauncher {
     update(roster: TeamRoster): void {
         this.roster = roster;
         const selected = this.workspace.value;
-        const workspaces = roster.workspaces.filter(workspace => teamProjectWorkspace(workspace) && roster.projects.some(project => project.id === workspace.projectId));
+        const workspaces = eligibleProjectWorkspaces(roster);
+        this.availableWorkspaces = workspaces;
         const placeholder = node('option', '', t('Select a project folder', 'Chọn thư mục dự án'));
         placeholder.value = '';
         this.workspace.replaceChildren(placeholder, ...workspaces.map(workspace => {
@@ -73,7 +86,32 @@ export class TeamLauncher {
     }
 
     private selectedWorkspace(): StoredWorkspace | undefined {
-        return this.roster.workspaces.find(workspace => workspace.id === this.workspace.value);
+        return this.availableWorkspaces.find(workspace => workspace.id === this.workspace.value);
+    }
+
+    private async chooseFolder(): Promise<void> {
+        if (this.picking) return;
+
+        this.picking = true;
+        this.folderAction.disabled = true;
+        this.folderError.hidden = true;
+        this.render();
+        try {
+            const path = await this.pickFolder();
+            if (!path) return;
+            if (!safeProjectFolder(path)) throw new Error(projectFolderHint());
+
+            const existing = this.roster.projects.find(project => project.rootDir === path);
+            const detail = existing ? { projectId: existing.id } : { projectFolder: path };
+            window.dispatchEvent(new CustomEvent('clawen:manage-projects', { detail }));
+        } catch (error) {
+            this.folderError.textContent = errorText(error);
+            this.folderError.hidden = false;
+            this.render();
+        } finally {
+            this.picking = false;
+            this.folderAction.disabled = false;
+        }
     }
 
     private eligibleLeads(): StoredAgent[] {
@@ -133,15 +171,21 @@ export class TeamLauncher {
         this.start.disabled = !ready || this.loading;
         this.leadHeading.hidden = !workspace || !leads.length;
         this.start.hidden = !leads.length;
-        this.settings.hidden = leads.length > 0 || this.loading;
+        const hasProjects = this.availableWorkspaces.length > 0;
+        this.workspaceField.hidden = !hasProjects;
+        this.empty.hidden = hasProjects;
+        this.folderAction.classList.toggle('primary', !hasProjects);
+        this.advanced.hidden = !workspace;
+        this.settings.hidden = !workspace || leads.length > 0 || this.loading;
         this.settings.classList.toggle('primary', !this.settings.hidden);
-        this.settings.textContent = workspace ? t('Set up project team', 'Thiết lập đội ngũ dự án') : t('Manage projects', 'Quản lý dự án');
+        this.settings.textContent = t('Set up project team', 'Thiết lập đội ngũ dự án');
         let guidance = t('Your AI team will wait for you to approve its plan before starting any work.', 'Đội ngũ AI sẽ chờ bạn duyệt kế hoạch trước khi bắt đầu.');
-        if (!workspace) guidance = t('Choose a project folder, or create a project if you have none.', 'Chọn thư mục dự án hoặc tạo dự án mới.');
+        if (!workspace) guidance = hasProjects ? t('Choose an existing project or open another folder.', 'Chọn dự án có sẵn hoặc mở thư mục khác.') : projectFolderHint();
         else if (this.loading) guidance = t('Finding available teammates…', 'Đang tìm các agent khả dụng…');
         else if (this.error) guidance = this.error;
         else if (!leads.length) guidance = t('Add a Lead and at least one teammate with a connected provider to this project.', 'Thêm một trưởng nhóm và ít nhất một agent đã kết nối provider vào dự án.');
         else if (!ready) guidance = t('Select the lead you want to ask.', 'Chọn trưởng nhóm bạn muốn giao việc.');
         this.guidance.textContent = guidance;
+        this.guidance.hidden = !this.folderError.hidden;
     }
 }
