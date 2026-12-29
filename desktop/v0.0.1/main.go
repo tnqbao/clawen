@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -64,8 +65,10 @@ func main() {
 	runtime := &Runtime{}
 	office := &OfficeWindow{}
 	app := &options.App{
-		Title:     "Clawen",
-		Frameless: true,
+		Title: "Clawen",
+		// Keep the OS caption on Windows so moving, snapping, and restoring
+		// the window never depends on WebView mouse capture.
+		Frameless: goruntime.GOOS != "windows",
 		Width:     1440, Height: 850, MinWidth: 940, MinHeight: 640,
 		BackgroundColour: options.NewRGB(248, 249, 250),
 		AssetServer:      &assetserver.Options{Assets: assets},
