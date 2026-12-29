@@ -1,0 +1,80 @@
+"""Dynamic coordinator browser fixture; no real provider processes."""
+import functools
+import http.server
+import threading
+from playwright.sync_api import sync_playwright, expect
+from lead_chat_team_test import ROOT, FIXTURE, TEAM_FIXTURE, PROJECT_FIXTURE, Handler
+
+AUTO_FIXTURE = r"""
+(() => {
+    if (window !== window.top) return;
+    const api = window.go.main.Runtime;
+    const request = api.RequestProjectPlan;
+    const collect = api.CollectTeamPlan;
+    let empty;
+    api.RequestProjectPlan = async input => {
+        window.__lastCoordination = {...input};
+        if (input.autoDispatchReadOnly && input.goal === 'Simple question') {
+            empty = {...input, id:'fixture-empty', sessionId:'fixture-planner', turnId:'fixture-turn', status:'completed', noDelegation:true};
+            return empty;
+        }
+        return request(input);
+    };
+    api.CollectTeamPlan = async id => id === empty?.id ? {request:empty} : collect(id);
+})();
+"""
+
+def run():
+    server = http.server.HTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=ROOT / "frontend"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-gpu", "--renderer-process-limit=1"])
+            page = browser.new_page(viewport={"width":1440,"height":860})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.add_init_script("localStorage.setItem('clawen.ui.language.v1','en');window.addEventListener('clawen:runtime-ready', e=>window.__ready=e.detail);" + FIXTURE + TEAM_FIXTURE + PROJECT_FIXTURE + AUTO_FIXTURE)
+            page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
+            page.wait_for_function("window.__ready?.ready")
+            if page.locator("#onboardingDialog[open]").is_visible():
+                page.locator("#onboardingSkip").click()
+            page.locator("#railTasks").click()
+            expect(page.locator(".team-launch-lead")).to_have_count(3)
+            page.locator(".team-launch-lead[data-lead-id=orange]").click()
+            page.get_by_role("button", name="Open agent chat").click()
+            mode = page.locator(".lead-mode:visible")
+            expect(mode.get_by_role("button", name="Team", exact=True)).to_have_attribute("aria-pressed", "true")
+            mode.get_by_role("button", name="Direct", exact=True).click()
+            expect(page.locator("[data-action=send]:visible")).to_have_attribute("aria-label", "Send request")
+            mode.get_by_role("button", name="Auto (read-only)", exact=True).click()
+            expect(mode).to_contain_text("read-only tasks")
+            draft = page.locator("[data-part=draft]:visible")
+            draft.fill("Simple question")
+            page.locator("[data-action=send]:visible").click()
+            expect(page.get_by_role("button", name="Continue directly")).to_be_visible(timeout=20000)
+            assert page.evaluate("window.__lastCoordination.leadAgentId==='orange' && window.__lastCoordination.autoDispatchReadOnly===true && !!window.__lastCoordination.sourceSessionId")
+            assert page.evaluate("window.__teamFixture.calls.worker === 0 && window.__testCounters.sends === 0")
+            page.get_by_role("button", name="Continue directly").click()
+            expect(draft).to_have_value("Simple question")
+            expect(mode.get_by_role("button", name="Direct", exact=True)).to_have_attribute("aria-pressed", "true")
+            assert page.evaluate("window.__testCounters.sends===0")
+            mode.get_by_role("button", name="Team", exact=True).click()
+            draft.fill("Inspect source and review the result")
+            page.locator("[data-action=send]:visible").click()
+            expect(page.locator(".lead-plan-card")).to_contain_text("Workers have not started", timeout=20000)
+            assert page.evaluate("window.__lastCoordination.leadAgentId==='orange' && window.__lastCoordination.autoDispatchReadOnly===false")
+            page.evaluate("window.__teamFixture.finishPlan()")
+            expect(page.get_by_role("button", name="Approve plan")).to_be_visible(timeout=15000)
+            expect(page.locator(".lead-plan-coordinator")).to_be_visible()
+            assert page.evaluate("window.__teamFixture.calls.worker===0")
+            page.set_viewport_size({"width":570,"height":850})
+            expect(mode.get_by_role("button",name="Auto (read-only)",exact=True)).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            assert not errors, errors
+            print("PASS: non-lead coordinator, explicit Auto/direct fallback, per-chat opt-in, Team approval gate, narrow layout")
+            browser.close()
+    finally:
+        server.shutdown()
+
+if __name__ == "__main__":
+    run()

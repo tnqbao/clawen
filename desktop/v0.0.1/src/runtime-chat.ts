@@ -39,6 +39,7 @@ interface QueuedPrompt {
     retry: boolean;
     dispatching: boolean;
     teamPlan: boolean;
+    autoDispatchReadOnly: boolean;
 }
 
 interface PendingSend {
@@ -116,7 +117,8 @@ export class RuntimeChat {
                 this.renderTranscript(pane);
                 this.renderComposer(pane);
             }
-        }, id => void this.openPersistedSession(id), message => this.hooks.toast(message));
+        }, id => void this.openPersistedSession(id), message => this.hooks.toast(message),
+            (id, goal) => this.stageDirectRequest(id, goal));
     }
 
     canChangeLanguage(): boolean {
@@ -495,6 +497,7 @@ export class RuntimeChat {
                 const tab = this.workspace.active(pane);
                 tab.workspaceId = workspace.id;
                 tab.workingDir = workspace.path;
+                this.lead.setMode(this.leadContext(tab), 'team');
                 this.workspace.save();
                 this.renderChat();
                 this.activatePane(pane);
@@ -830,6 +833,24 @@ export class RuntimeChat {
             this.workspace.panes.length, this.sessions, this.agents);
     }
 
+    private stageDirectRequest(sessionId: string, goal: string): boolean {
+        const pane = this.workspace.visibleSession(sessionId);
+        if (!pane) return false;
+
+        const tab = this.workspace.active(pane);
+        if (this.workspace.draft(tab).trim()) {
+            this.hooks.toast(t('Your existing draft was kept. Clear it before restoring this request.', 'Bản nháp hiện tại được giữ nguyên. Xóa nội dung trước khi phục hồi yêu cầu.'));
+            return false;
+        }
+
+        this.lead.setMode(this.leadContext(tab), 'direct');
+        this.workspace.setDraft(tab, goal);
+        this.workspace.flushDrafts();
+        this.renderPane(pane);
+        this.views.get(pane.id)?.draft.focus();
+        return true;
+    }
+
     private leadContext(tab: ChatTab) {
         const session = this.session(tab);
         return { tabId: tab.id, sessionId: session?.id || '', agent: this.agent(tab),
@@ -876,14 +897,15 @@ export class RuntimeChat {
         const available = providerAvailable(provider);
         const desk = this.desk.state(this.agent(tab).id);
         const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
-        const teamPrompt = mode.visible && mode.mode === 'team';
+        const teamPrompt = mode.visible && mode.mode !== 'direct';
         view.modelPicker.update(this.modelPickerState(tab, teamPrompt));
         view.draft.placeholder = teamPrompt ? t('Describe the work you want the team to do…', 'Mô tả công việc bạn muốn nhóm thực hiện…')
             : t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…');
-        const sendLabel = teamPrompt ? t('Ask lead for a plan', 'Yêu cầu trưởng nhóm lập kế hoạch') : t('Send request', 'Gửi yêu cầu');
+        const sendLabel = mode.mode === 'auto' ? t('Delegate read-only', 'Tự giao việc chỉ đọc')
+            : teamPrompt ? t('Request team plan', 'Yêu cầu kế hoạch nhóm') : t('Send request', 'Gửi yêu cầu');
         view.send.title = sendLabel + ' (' + shortcutLabel('sendMessage') + ')';
         view.send.setAttribute('aria-label', sendLabel);
-        const canSend = (mode.mode !== 'team' || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
+        const canSend = (!teamPrompt || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
             && !!this.agent(tab).id && !this.loading.has(id) && available;
         this.draftCanSend.set(view, canSend);
         const enabled = canSend && !!this.workspace.draft(tab).trim();
@@ -894,6 +916,7 @@ export class RuntimeChat {
         else if (pending || picking) status = t('Getting ready…', 'Đang chuẩn bị…');
         else if (!this.agent(tab).id) status = t('Create or select an AI agent', 'Tạo hoặc chọn AI agent');
         else if (!available) status = t('CLI unavailable', 'CLI chưa khả dụng');
+        else if (this.lead.planning(id)) status = t('Preparing team assignments…', 'Đang chuẩn bị giao việc…');
         else if (working) status = statusLabel(session!.status);
         else if (desk === 'returning') status = this.agent(tab).name + t(' is returning to the desk…', ' đang về bàn…');
         else if (desk === 'unconfirmed') status = t('Agent return not confirmed · call again', 'Chưa xác nhận agent đã về bàn · gọi lại');
@@ -1198,10 +1221,10 @@ export class RuntimeChat {
         this.focusPane(pane);
         this.workspace.markOpen(tab);
         const mode = this.lead.mode(this.leadContext(tab));
-        const teamPlan = retryPrompt === undefined && mode.mode === 'team';
+        const teamPlan = retryPrompt === undefined && mode.mode !== 'direct';
         if (this.lead.planning(session?.id || '') || (teamPlan && !mode.eligible)) return;
         this.workspace.flushDrafts();
-        const queued = { pane, tab, prompt, retry: retryPrompt !== undefined, dispatching: false, teamPlan };
+        const queued = { pane, tab, prompt, retry: retryPrompt !== undefined, dispatching: false, teamPlan, autoDispatchReadOnly: teamPlan && mode.mode === 'auto' };
         this.queuedPrompts.set(tab.id, queued);
         this.renderPane(pane);
         this.renderCurrentRoster();
@@ -1228,7 +1251,7 @@ export class RuntimeChat {
 
         if (queued.teamPlan) {
             try {
-                await this.lead.request(this.leadContext(tab), prompt);
+                await this.lead.request(this.leadContext(tab), prompt, queued.autoDispatchReadOnly);
                 this.workspace.setDraft(tab, '');
                 this.workspace.flushDrafts();
             } catch (failure) {
@@ -1360,7 +1383,7 @@ export class RuntimeChat {
         const tab = this.workspace.active(pane);
         const session = this.session(tab);
         const mode = this.lead.mode(this.leadContext(tab));
-        const state = this.modelPickerState(tab, mode.visible && mode.mode === 'team');
+        const state = this.modelPickerState(tab, mode.visible && mode.mode !== 'direct');
 
         if (!allowsSelection(state, model, effort)) return;
         if (state.model === model && state.effort === effort) return;

@@ -23,6 +23,9 @@ func validateTeamPlan(input teamdomain.CreateRun) error {
 	if !input.ProjectRouted && input.SourceSessionID != "" {
 		return ErrInvalid
 	}
+	if input.AutoDispatchReadOnly && (!input.ProjectRouted || input.SourceSessionID == "" || input.LeadSessionID == "") {
+		return ErrInvalid
+	}
 	tasks := make(map[string]teamdomain.TaskSpec, len(input.Tasks))
 	for _, task := range input.Tasks {
 		if !validName(task.ID) || !validName(task.WorkerAgentID) || task.WorkerAgentID == input.LeadAgentID ||
@@ -146,6 +149,13 @@ func (s *Store) CreateTeamRun(ctx context.Context, input teamdomain.CreateRun) (
 			if !sameTeamProposal(snap, input) {
 				return empty, ErrConflict
 			}
+			var autoApproved bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM task_events WHERE run_id=? AND kind='team-auto-approved')", id).Scan(&autoApproved); err != nil {
+				return empty, err
+			}
+			if autoApproved != input.AutoDispatchReadOnly {
+				return empty, ErrConflict
+			}
 			return snap, tx.Commit()
 		}
 	}
@@ -170,6 +180,12 @@ func (s *Store) CreateTeamRun(ctx context.Context, input teamdomain.CreateRun) (
 		return empty, err
 	}
 	if err := recordTeamEvent(ctx, tx, runID, "", "", "team-proposed", "", teamdomain.Proposed, now); err != nil {
+		return empty, err
+	}
+	if !input.AutoDispatchReadOnly {
+		return commitTeamSnapshot(ctx, tx, runID)
+	}
+	if err := transitionProposal(ctx, tx, runID, "team-auto-approved", "", teamdomain.Queued, now); err != nil {
 		return empty, err
 	}
 	return commitTeamSnapshot(ctx, tx, runID)
@@ -216,24 +232,32 @@ func (s *Store) DecideTeamRun(ctx context.Context, input teamdomain.RunDecision)
 		}
 	}
 
-	now := teamNow()
-	if _, err = tx.ExecContext(ctx, "UPDATE team_runs SET status=?,updated_at=? WHERE id=?", status, now, run.ID); err != nil {
+	if err := transitionProposal(ctx, tx, run.ID, kind, input.Key, status, teamNow()); err != nil {
 		return empty, err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE team_tasks SET status=?,updated_at=? WHERE run_id=?", status, now, run.ID); err != nil {
-		return empty, err
-	}
-	if err := recordTeamEvent(ctx, tx, run.ID, "", "", kind, input.Key, status, now); err != nil {
-		return empty, err
-	}
-
-	for _, task := range tasks {
-		if err := recordTeamEvent(ctx, tx, run.ID, task.ID, "", "task-queued", "", status, now); err != nil {
-			return empty, err
-		}
-	}
-
 	return commitTeamSnapshot(ctx, tx, run.ID)
+}
+
+// Both manual and explicit auto-read-only approval use the same transactional
+// transition. Only the event kind differs, so auto-dispatch cannot impersonate
+// a manual approval. Queue events are inserted set-wise from validated tasks.
+func transitionProposal(ctx context.Context, tx *sql.Tx, runID, kind, key string, status teamdomain.Status, now int64) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE team_runs SET status=?,updated_at=? WHERE id=?", status, now, runID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE team_tasks SET status=?,updated_at=? WHERE run_id=?", status, now, runID); err != nil {
+		return err
+	}
+	if err := recordTeamEvent(ctx, tx, runID, "", "", kind, key, status, now); err != nil {
+		return err
+	}
+	if status != teamdomain.Queued {
+		return nil
+	}
+
+	_, err := tx.ExecContext(ctx, `INSERT INTO task_events(run_id,task_id,kind,idempotency_key,status,created_at)
+		SELECT run_id,id,'task-queued','event:queued-'||id,?,? FROM team_tasks WHERE run_id=? ORDER BY position`, status, now, runID)
+	return err
 }
 
 func validateApprovedAssignments(ctx context.Context, tx *sql.Tx, run teamdomain.Run, tasks []teamdomain.Task) error {

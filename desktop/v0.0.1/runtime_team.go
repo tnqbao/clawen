@@ -92,7 +92,7 @@ func safeTeamError(err error) error {
 	case errors.Is(err, chatstore.ErrInvalid):
 		return teamruntime.ErrInput
 	}
-	for _, safe := range []error{teamruntime.ErrClosed, teamruntime.ErrInput, teamruntime.ErrRequest, teamruntime.ErrPlan, teamruntime.ErrTeamState, teamruntime.ErrTeamCapacity, agentruntime.ErrClosed, agentruntime.ErrAgent, agentruntime.ErrProvider, agentruntime.ErrNotInstalled, agentruntime.ErrDisabled, agentruntime.ErrWorkspace, agentruntime.ErrCapacity, agentruntime.ErrBusy, agentruntime.ErrPrompt} {
+	for _, safe := range []error{teamruntime.ErrClosed, teamruntime.ErrInput, teamruntime.ErrRequest, teamruntime.ErrPlan, teamruntime.ErrTeamState, teamruntime.ErrTeamCapacity, agentruntime.ErrClosed, agentruntime.ErrAgent, agentruntime.ErrProvider, agentruntime.ErrNotInstalled, agentruntime.ErrDisabled, agentruntime.ErrWorkspace, agentruntime.ErrCapacity, agentruntime.ErrBusy, agentruntime.ErrPrompt, agentruntime.ErrModelOptions} {
 		if errors.Is(err, safe) {
 			return safe
 		}

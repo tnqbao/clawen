@@ -76,13 +76,17 @@ func ParsePlan(raw string, lead string, allowed []string) ([]teamdomain.TaskSpec
 }
 
 func ParseProjectPlan(raw, lead string, roster []chatstore.Agent) ([]teamdomain.TaskSpec, error) {
+	return parseProjectPlan(raw, lead, roster, false)
+}
+
+func parseProjectPlan(raw, lead string, roster []chatstore.Agent, allowEmpty bool) ([]teamdomain.TaskSpec, error) {
 	if len(raw) > maxPlanBytes || !utf8.ValidString(raw) || !uniqueJSONKeys([]byte(raw)) {
 		return nil, ErrPlan
 	}
 	var plan projectPlanDocument
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&plan); err != nil || plan.Version != 2 || len(plan.Tasks) == 0 || len(plan.Tasks) > teamdomain.MaxTasks {
+	if err := decoder.Decode(&plan); err != nil || plan.Version != 2 || plan.Tasks == nil || (!allowEmpty && len(plan.Tasks) == 0) || len(plan.Tasks) > teamdomain.MaxTasks {
 		return nil, ErrPlan
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF {
@@ -91,7 +95,7 @@ func ParseProjectPlan(raw, lead string, roster []chatstore.Agent) ([]teamdomain.
 	members := make(map[string]chatstore.Agent, len(roster))
 	allowed := make([]string, 0, len(roster))
 	for _, agent := range roster {
-		if agent.ID == lead || agent.Role == "lead" {
+		if agent.ID == lead {
 			continue
 		}
 		members[agent.ID] = agent

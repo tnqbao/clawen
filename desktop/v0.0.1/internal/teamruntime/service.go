@@ -25,7 +25,7 @@ const (
 
 var (
 	ErrClosed       = errors.New("Team runtime is closed.")
-	ErrInput        = errors.New("Select a registered project, lead agent and teammates with configured providers.")
+	ErrInput        = errors.New("Select a project chat and eligible teammates with configured providers.")
 	ErrRequest      = errors.New("Team plan request not found. Create a new plan to continue.")
 	ErrTeamState    = errors.New("Team run is not ready for this action.")
 	ErrTeamCapacity = errors.New("Too many active team runs or pending plans.")
@@ -34,6 +34,7 @@ var (
 type Store interface {
 	GetAgent(context.Context, string) (chatstore.Agent, error)
 	GetWorkspace(context.Context, string) (chatstore.Workspace, error)
+	GetSession(context.Context, string) (chatstore.Session, error)
 	ProjectPlanRoster(context.Context, string, string, string) ([]chatstore.Agent, error)
 	CreateTeamRun(context.Context, teamdomain.CreateRun) (teamdomain.Snapshot, error)
 	DecideTeamRun(context.Context, teamdomain.RunDecision) (teamdomain.Snapshot, error)
@@ -77,16 +78,20 @@ type PlanRequestInput struct {
 }
 
 type ProjectPlanRequestInput struct {
-	LeadAgentID     string `json:"leadAgentId"`
-	WorkspaceID     string `json:"workspaceId"`
-	Goal            string `json:"goal"`
-	SourceSessionID string `json:"sourceSessionId,omitempty"`
+	// This explicit user choice authorizes only this bounded read-only plan.
+	AutoDispatchReadOnly bool   `json:"autoDispatchReadOnly,omitempty"`
+	LeadAgentID          string `json:"leadAgentId"`
+	WorkspaceID          string `json:"workspaceId"`
+	Goal                 string `json:"goal"`
+	SourceSessionID      string `json:"sourceSessionId,omitempty"`
 }
 
 type PlanRequest struct {
-	ProjectRouted   bool   `json:"projectRouted"`
-	SourceSessionID string `json:"sourceSessionId,omitempty"`
-	ID              string `json:"id"`
+	NoDelegation         bool   `json:"noDelegation,omitempty"`
+	AutoDispatchReadOnly bool   `json:"autoDispatchReadOnly,omitempty"`
+	ProjectRouted        bool   `json:"projectRouted"`
+	SourceSessionID      string `json:"sourceSessionId,omitempty"`
+	ID                   string `json:"id"`
 	PlanRequestInput
 	SessionID string            `json:"sessionId"`
 	TurnID    string            `json:"turnId"`

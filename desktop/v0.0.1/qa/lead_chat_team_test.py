@@ -28,7 +28,7 @@ PROJECT_FIXTURE = r"""
     api.RequestProjectPlan = async input => {
         if ('workerAgentIds' in input) throw Error('Manual worker selection sent from chat');
         if (!input.sourceSessionId) throw Error('Missing source session');
-        const result = await request({...input,workerAgentIds:['orange','cat4']});
+        const result = await request({...input,workerAgentIds:['black','orange','cat4'].filter(id=>id!==input.leadAgentId)});
         origins[result.id] = input.sourceSessionId;
         save();
         return result;
@@ -101,9 +101,10 @@ def run():
             expect(page.locator("#teamPlanForm")).to_have_count(0)
             expect(page.locator("#teamLaunchWorkspace")).to_have_value("fixture-workspace")
             expect(page.locator("#teamLaunchWorkspace option[value=fixture-credentials-workspace]")).to_have_count(0)
-            expect(page.get_by_role("button", name="Open lead chat")).to_be_enabled()
+            page.locator('.team-launch-lead[data-lead-id=black]').click()
+            expect(page.get_by_role("button", name="Open agent chat")).to_be_enabled()
             page.screenshot(path="/tmp/clawen-guided-team-setup.png")
-            page.get_by_role("button", name="Open lead chat").click()
+            page.get_by_role("button", name="Open agent chat").click()
             expect(page.locator("#teamTasksPage")).not_to_be_visible()
             page.set_viewport_size({"width": 1440, "height": 860})
             mode = page.locator(".lead-mode:visible")

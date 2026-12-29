@@ -26,7 +26,7 @@ func HasRequiredSkills(agent Agent, ids []string) bool {
 }
 
 func eligibleProjectMember(agent Agent) bool {
-	return !agent.Legacy && (agent.Provider == "codex" || agent.Provider == "claude")
+	return !agent.Legacy && agent.PermissionMode == PermissionReadOnly && (agent.Provider == "codex" || agent.Provider == "claude")
 }
 
 func safeProjectPath(path string) bool {
@@ -112,22 +112,22 @@ func projectPlanRoster(ctx context.Context, db teamReader, workspaceID, leadID, 
 	if len(members) > teamdomain.MaxRosterWorkers {
 		return nil, ErrInvalid
 	}
-	leadOK := false
+	coordinatorEligible := false
 	workers := make([]Agent, 0, len(members))
 	for _, agent := range members {
 		if !eligibleProjectMember(agent) {
 			continue
 		}
 		if agent.ID == leadID {
-			leadOK = agent.Role == "lead" && HasRequiredSkills(agent, []string{"planning", "delegation"})
+			coordinatorEligible = true
 			continue
 		}
-		if agent.Role != "lead" && len(agent.SkillIDs) > 0 {
+		if len(agent.SkillIDs) > 0 {
 			workers = append(workers, agent)
 		}
 	}
-	if !leadOK || len(workers) == 0 {
-		return nil, fmt.Errorf("%w: requires a project lead with planning and delegation enabled and an eligible member", ErrInvalid)
+	if !coordinatorEligible || len(workers) == 0 {
+		return nil, fmt.Errorf("%w: requires a registered coordinator and an eligible member with enabled skills", ErrInvalid)
 	}
 	return workers, nil
 }

@@ -117,7 +117,7 @@ function mascotLabel(mascot: Mascot): string {
 }
 
 const ROLE_LABELS: Record<string, [string, string]> = {
-    general: ['General', 'Đa năng'], lead: ['Lead', 'Trưởng nhóm'],
+    general: ['General', 'Đa năng'], lead: ['Planning', 'Lập kế hoạch'],
     design: ['Design', 'Thiết kế'], code: ['Code', 'Lập trình'],
     research: ['Research', 'Nghiên cứu'], qa: ['QA', 'Kiểm thử'], media: ['Media', 'Truyền thông'],
 };
@@ -192,8 +192,8 @@ function roleSkillsEditor(catalog: AgentRoleCatalog, agent?: StoredAgent) {
     render();
     node.append(labeled(t('Role', 'Vai trò'), role), element('p', 'roster-muted',
         t('Changing role applies its default skills.', 'Đổi vai trò sẽ áp dụng bộ kỹ năng mặc định.')), toolbar, group,
-        element('p', 'roster-muted', t('Skills help the lead route tasks; they do not grant tool access.',
-            'Kỹ năng giúp trưởng nhóm phân công việc, không cấp quyền truy cập công cụ.')));
+        element('p', 'roster-muted', t('Skills describe capabilities for task routing, not authority or tool access. Every agent can coordinate a chat.',
+            'Kỹ năng mô tả năng lực phân công, không phải cấp bậc hay quyền công cụ. Mọi agent đều có thể điều phối hội thoại.')));
     return { node, value: () => ({ role: role.value, skillIds: [...active] }) };
 }
 
@@ -601,17 +601,14 @@ class RosterDialog {
             const update = () => {
                 summary.textContent = t(`${selected.size} selected`, `Đã chọn ${selected.size}`);
                 const configured = (agents || []).filter(agent => selected.has(agent.id) && agent.provider && !agent.legacy);
-                const hasLead = configured.some(agent => agent.role === 'lead' && agent.skillIds?.includes('delegation'));
-                readiness.textContent = !hasLead
-                    ? t('Add a Lead with Delegation enabled and a configured provider.', 'Thêm trưởng nhóm đã bật kỹ năng phân công và có provider.')
-                    : configured.length < 2
-                        ? t('Choose at least one more agent with a provider.', 'Chọn ít nhất một agent khác có provider.')
-                        : t('Team selected. Save, open the project workspace and chat with the lead.', 'Đã chọn đội ngũ. Lưu, mở workspace dự án rồi chat với trưởng nhóm.');
+                readiness.textContent = configured.length < 2
+                    ? t('Choose at least two agents with providers.', 'Chọn ít nhất hai agent có provider.')
+                    : t('Team selected. Save, open the project workspace and chat with any member.', 'Đã chọn đội ngũ. Lưu, mở workspace dự án rồi chat với agent bất kỳ.');
             };
             update();
             fields.append(element('h4', '', project.name), element('p', 'roster-muted',
-                t('Choose the agents that can collaborate in this project. Add a lead to coordinate the team.',
-                    'Chọn các agent được cộng tác trong dự án này. Thêm trưởng nhóm để điều phối đội.')), summary);
+                t('Choose the agents that can collaborate in this project. The active chat agent coordinates each session.',
+                    'Chọn các agent được cộng tác trong dự án này. Agent trong hội thoại hiện tại điều phối phiên đó.')), summary);
 
             if (!agents?.length) {
                 fields.append(element('p', 'roster-message', t('No agents yet. Create agents in AI settings, then return here.',
