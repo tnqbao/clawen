@@ -108,13 +108,15 @@ export function createPaneView(pane: ChatPane): PaneView {
                     <button type="button" data-action="provider-settings" class="pane-secondary">${t('CLI settings', 'Cài đặt CLI')}</button>
                     <button type="button" data-action="refresh-provider" data-part="refresh" class="pane-secondary">${t('Check again', 'Kiểm tra lại')}</button>
                 </div>
-                <div data-part="host-row" class="pane-host-row" hidden>
-                    <label class="pane-host-select-label"><span>${t('Host', 'Máy chạy')}</span><select data-part="host-select" aria-label="${t('Execution host', 'Máy thực thi')}"></select></label>
-                    <button type="button" data-part="host-probe" data-action="discover-remote-cli" class="pane-secondary" hidden>${t('Discover CLI', 'Tìm CLI')}</button>
-                    <span data-part="host-notice" class="pane-host-notice" role="status"></span>
-                </div>
-                <div data-part="lead-mode" class="lead-mode" hidden></div>
                 <textarea data-part="draft" class="pane-draft" aria-label="${t('Enter request', 'Nhập yêu cầu')}" placeholder="${t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…')}"></textarea>
+                <div class="pane-composer-options">
+                    <div data-part="host-row" class="pane-host-row" hidden>
+                        <label class="pane-host-select-label"><span>${t('Host', 'Máy chạy')}</span><select data-part="host-select" aria-label="${t('Execution host', 'Máy thực thi')}"></select></label>
+                        <button type="button" data-part="host-probe" data-action="discover-remote-cli" class="pane-secondary" hidden>${t('Discover CLI', 'Tìm CLI')}</button>
+                        <span data-part="host-notice" class="pane-host-notice" role="status"></span>
+                    </div>
+                    <div data-part="lead-mode" class="lead-mode" hidden></div>
+                </div>
                 <div class="pane-composer-controls">
                     <div data-part="setup" class="pane-setup">
                         <details class="pane-menu"><summary data-part="agent-choice" aria-label="${t('Select agent', 'Chọn agent')}"></summary><div data-part="agent-options" class="pane-options"></div></details>
@@ -123,7 +125,7 @@ export function createPaneView(pane: ChatPane): PaneView {
                     </div>
                     <div class="pane-send-actions">
                         <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" aria-label="${t('Stop', 'Dừng')}" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1.7" fill="currentColor" stroke="none"/></svg></button>
-                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="${t('Send request', 'Gửi yêu cầu')}" title="${t('Send request (Ctrl/⌘+Enter)', 'Gửi yêu cầu (Ctrl/⌘+Enter)')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m-4.5 4.5L10 5l4.5 4.5"/></svg></button>
+                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="${t('Send request', 'Gửi yêu cầu')}" title="${t('Send request (Enter)', 'Gửi yêu cầu (Enter)')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m-4.5 4.5L10 5l4.5 4.5"/></svg></button>
                     </div>
                 </div>
             </div>

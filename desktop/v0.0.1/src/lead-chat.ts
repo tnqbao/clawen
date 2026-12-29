@@ -176,12 +176,15 @@ export class LeadChat {
 
         const direct = state.mode === 'direct';
         const auto = state.mode === 'auto' && state.eligible;
-        const label = node('span', 'lead-mode-copy', direct
-            ? t('No delegation.', 'Không giao việc.')
-            : auto
-                ? t('Auto-dispatch eligible read-only tasks. Other plans require review.', 'Tự giao tác vụ chỉ đọc đủ điều kiện. Kế hoạch khác cần duyệt.')
-                : state.hint);
-        if (!direct && state.eligible) label.title = state.count + t(' available agents', ' agent khả dụng');
+        const hint = auto
+            ? t('Auto-dispatch eligible read-only tasks. Other plans require review.', 'Tự giao tác vụ chỉ đọc đủ điều kiện. Kế hoạch khác cần duyệt.')
+            : state.hint;
+        const label = node('span', 'lead-mode-copy', direct || (!state.eligible && state.setup) ? '' : auto
+            ? t('Auto-dispatch read-only tasks', 'Tự giao tác vụ chỉ đọc')
+            : state.eligible ? t('Review required', 'Cần duyệt') : state.hint);
+        label.hidden = direct;
+        label.title = hint;
+        if (!direct && state.eligible) label.title += ' · ' + state.count + t(' available agents', ' agent khả dụng');
         if (!direct && !state.eligible && state.setup) {
             const setup = state.setup;
             const caption = setup === 'project' ? t('Choose project', 'Chọn dự án') : setup === 'team' ? t('Set up team', 'Thiết lập đội ngũ') : t('Connect provider', 'Kết nối provider');

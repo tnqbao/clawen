@@ -59,18 +59,66 @@ function progressLabel(message: ChatMessage, drafting = false): string {
     return statusLabel(message.status) + (elapsed ? ' · ' + elapsed : '');
 }
 
-function copyButton(label: string, text: string, className: string): HTMLButtonElement {
-    const button = create('button', className, label);
+const copyGlyph = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="10" height="10" rx="1.5"/><path d="M4 13H3V3h10v1"/></svg>';
+const checkGlyph = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>';
+const infoGlyph = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 9v5M10 6v.5"/></svg>';
+
+function copyButton(label: string, text: string, className: string, compact = false): HTMLButtonElement {
+    const button = create('button', className);
     button.type = 'button';
+    const display = (caption: string, copied = false) => {
+        button.title = caption;
+        button.setAttribute('aria-label', caption);
+        if (compact) button.innerHTML = copied ? checkGlyph : copyGlyph;
+        else button.textContent = caption;
+    };
+    display(label);
     button.addEventListener('click', async () => {
         button.disabled = true;
-        button.textContent = await copyText(text) ? t('Copied', 'Đã sao chép') : t('Copy failed', 'Không thể sao chép');
+        const copied = await copyText(text);
+        display(copied ? t('Copied', 'Đã sao chép') : t('Copy failed', 'Không thể sao chép'), copied);
         window.setTimeout(() => {
             button.disabled = false;
-            button.textContent = label;
+            display(label);
         }, 1400);
     });
     return button;
+}
+
+function responseInfo(message: ChatMessage, open: boolean): { trigger: HTMLButtonElement; panel: HTMLElement } {
+    const label = t('Response info', 'Thông tin phản hồi');
+    const trigger = create('button', 'response-icon runtime-response-info');
+    trigger.type = 'button';
+    trigger.dataset.messageInfo = message.id;
+    trigger.title = label;
+    trigger.setAttribute('aria-label', label);
+    trigger.innerHTML = infoGlyph;
+    const panel = create('div', 'response-info-panel');
+    panel.append(create('strong', '', label));
+    const fields = create('dl', 'response-info-fields');
+    const field = (key: string, value: string) => {
+        if (value) fields.append(create('dt', '', key), create('dd', '', value));
+    };
+    field(t('Model', 'Model'), message.model || t('Provider default', 'Mặc định provider'));
+    field(t('Reasoning', 'Suy luận'), message.effort || '');
+    field(t('Time worked', 'Thời gian làm'), elapsedTime(message.createdAt, message.updatedAt));
+    const date = new Date(message.createdAt);
+    if (Number.isFinite(date.getTime())) field(t('Started', 'Bắt đầu'), date.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US'));
+    field(t('Token usage', 'Token đã dùng'), usageLabel(message.tokenUsage) || t('Not reported', 'Provider chưa báo'));
+    panel.append(fields);
+    const toggle = (expanded: boolean) => {
+        panel.hidden = !expanded;
+        trigger.setAttribute('aria-expanded', String(expanded));
+    };
+    toggle(open);
+    trigger.addEventListener('click', () => toggle(panel.hidden));
+    trigger.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !panel.hidden) {
+            event.stopPropagation();
+            toggle(false);
+        }
+    });
+    return { trigger, panel };
 }
 
 export function create<K extends keyof HTMLElementTagNameMap>(
@@ -452,13 +500,12 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     return details;
 }
 
-function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>, drafting: boolean): HTMLElement {
+function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>, drafting: boolean, infoOpen: boolean): HTMLElement {
     const user = message.role === 'user';
     const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
     bubble.dataset.messageId = message.id;
     bubble.dataset.turnId = message.turnId;
     bubble.dataset.role = message.role;
-    bubble.title = timeLabel(message.createdAt);
 
     const header = create('header', 'message-header');
     if (!user) header.append(avatar(agent));
@@ -489,16 +536,15 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
         const status = create('div', 'runtime-message-status');
         const progress = create('span', 'runtime-run-progress', progressLabel(message, drafting));
         if (drafting && message.status === 'running') progress.dataset.drafting = 'true';
-        status.append(statusDot(message.status), progress);
-        if (message.status !== 'running' && message.content) {
-            status.append(copyButton(t('Copy response', 'Sao chép phản hồi'), message.content, 'runtime-response-copy'));
-        }
-        bubble.append(status);
-        const usage = usageLabel(message.tokenUsage);
-        if (message.status === 'completed' && usage) {
-            const details = create('details', 'runtime-run-details');
-            details.append(create('summary', '', t('Token usage', 'Token đã dùng')), create('p', 'runtime-run-progress', usage));
-            bubble.append(details);
+        if (message.status === 'running') {
+            status.append(statusDot(message.status), progress);
+            bubble.append(status);
+        } else {
+            status.classList.add('response-actions');
+            if (message.content) status.append(copyButton(t('Copy response', 'Sao chép phản hồi'), message.content, 'response-icon runtime-response-copy', true));
+            const info = responseInfo(message, infoOpen);
+            status.append(createBranchButton(message), info.trigger, progress);
+            bubble.append(status, info.panel);
         }
         if (message.status === 'failed' || message.status === 'interrupted') {
             const retry = actionButton('retry-turn', t('Retry', 'Thử lại'), 'runtime-retry');
@@ -507,7 +553,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
         }
     }
 
-    bubble.append(createBranchButton(message));
+    if (user || message.status === 'running' || message.status === 'idle') bubble.append(createBranchButton(message));
 
     return bubble;
 }
@@ -534,8 +580,10 @@ export function renderMessages(
         .map(details => details.dataset.toolGroup!));
     const openDetails = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-detail][open]')]
         .map(details => details.dataset.toolDetail!));
+    const openInfo = new Set([...transcript.querySelectorAll<HTMLButtonElement>('[data-message-info][aria-expanded=true]')]
+        .map(details => details.dataset.messageInfo!));
     for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [],
-        opened.has(message.turnId), openGroups, openDetails, draftingTurn === message.turnId));
+        opened.has(message.turnId), openGroups, openDetails, draftingTurn === message.turnId, openInfo.has(message.id)));
 
     if (!loading && !messages.length && !error && !queuedPrompt) {
         const welcome = create('div', 'runtime-welcome');
