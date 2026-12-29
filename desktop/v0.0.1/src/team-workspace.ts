@@ -160,7 +160,7 @@ export class TeamWorkspace {
     private async refresh(): Promise<void> {
         try {
             await Promise.all([this.state.refreshList(), this.refreshRoster()]);
-            if (this.selected !== NEW && this.selected !== PENDING && this.selected) await this.state.load(this.selected);
+            if (this.selected !== NEW && this.selected !== PENDING && this.selected) await this.state.loadSelected(this.selected);
             if (this.pending?.status === 'running') await this.collect(this.pending.id);
             this.render();
         } catch (error) {
@@ -217,7 +217,7 @@ export class TeamWorkspace {
         this.setNotice('');
         this.render();
         if (id && id !== NEW && id !== PENDING) {
-            void this.state.load(id).then(() => {
+            void this.state.loadSelected(id).then(() => {
                 if (this.selected === id) this.renderDetail();
             }).catch(error => this.fail(error));
         }
