@@ -78,6 +78,14 @@ def verify(page, vi=False):
     expect(failed.locator('.runtime-tool-output')).to_have_text("FAIL [package omitted] 0.1s\nFAIL")
     expect(failed.locator('.runtime-tool-detail-body')).to_contain_text('go test ./...')
     expect(failed.locator('.runtime-tool-detail-body')).to_contain_text('Mã thoát' if vi else 'Exit code')
+    failed.locator('.runtime-tool-copy').click()
+    copied = page.evaluate('window.__copiedText')
+    assert 'go test ./...' in copied and 'FAIL [package omitted]' in copied
+    assert 'private-secret' not in copied and 'sk-protected' not in copied
+    expect(page.locator('.runtime-run-progress')).to_contain_text('Đã làm việc' if vi else 'Worked for')
+    page.locator('.runtime-response-copy').click()
+    assert 'Mình đã rà soát' in page.evaluate('window.__copiedText')
+    failed.locator(':scope > summary').scroll_into_view_if_needed()
     # A real run event triggers a transcript re-render; open subgroup and detail survive.
     page.evaluate("__emitTool(14,'wait','tool','completed')")
     expect(first).to_have_attribute('open','')
@@ -102,7 +110,8 @@ def run():
                 page=browser.new_page(viewport={'width':1440,'height':850})
                 errors=[]
                 page.on('pageerror',lambda error: errors.append(str(error)))
-                page.add_init_script("localStorage.setItem('clawen.ui.language.v1',"+repr(lang)+");")
+                page.add_init_script("localStorage.setItem('clawen.ui.language.v1',"+repr(lang)+");"
+                    "Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.__copiedText=value;}},configurable:true});")
                 page.route("**/office/**",lambda route:route.fulfill(status=200,content_type="text/html",body=""))
                 page.add_init_script("if(window===window.top){"+POPULATED+SECOND+LIFECYCLE+"}\n"+FIXTURE+FIXTURE_TOOLS)
                 page.goto(f'http://127.0.0.1:{server.server_port}/')
