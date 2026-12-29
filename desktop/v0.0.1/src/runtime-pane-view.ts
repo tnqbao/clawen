@@ -13,6 +13,7 @@ export interface PaneView {
     context: HTMLElement;
     transcript: HTMLElement;
     draft: HTMLTextAreaElement;
+    leadMode: HTMLElement;
     setup: HTMLElement;
     agentChoice: HTMLElement;
     agentOptions: HTMLElement;
@@ -94,6 +95,7 @@ export function createPaneView(pane: ChatPane): PaneView {
                     <button type="button" data-action="provider-settings" class="pane-secondary">${t('CLI settings', 'Cài đặt CLI')}</button>
                     <button type="button" data-action="refresh-provider" data-part="refresh" class="pane-secondary">${t('Check again', 'Kiểm tra lại')}</button>
                 </div>
+                <div data-part="lead-mode" class="lead-mode" hidden></div>
                 <textarea data-part="draft" class="pane-draft" aria-label="${t('Enter request', 'Nhập yêu cầu')}" placeholder="${t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…')}"></textarea>
                 <div class="pane-composer-controls">
                     <div data-part="setup" class="pane-setup">
@@ -119,6 +121,7 @@ export function createPaneView(pane: ChatPane): PaneView {
         context: find(root, 'context'),
         transcript: find(root, 'transcript'),
         draft: find(root, 'draft'),
+        leadMode: find(root, 'lead-mode'),
         setup: find(root, 'setup'),
         agentChoice: find(root, 'agent-choice'),
         agentOptions: find(root, 'agent-options'),

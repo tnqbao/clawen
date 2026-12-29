@@ -1,0 +1,350 @@
+import { t } from './i18n.js';
+import { errorText, providerAvailable, type AgentIdentity, type Provider, type RuntimeBinding } from './runtime-client.js';
+import type { StoredAgent, StoredWorkspace } from './roster-client.js';
+import { setupElement as node } from './setup-elements.js';
+import { key, subscribeToTeam, teamBinding, type PlanRequest, type TeamBinding, type TeamRun, type TeamSnapshot, type TeamTask } from './team-client.js';
+import { action, statusBadge } from './team-view.js';
+
+type ProjectAgent = StoredAgent & { role?: string; skillIds?: string[] };
+type ProjectRun = TeamRun & { sourceSessionId?: string };
+type ProjectTask = TeamTask & { workerRole?: string; requiredSkillIds?: string[]; assignmentReason?: string };
+interface LeadBinding extends TeamBinding {
+    ListProjectAgents(projectId: string): Promise<ProjectAgent[]>;
+    RequestProjectPlan(input: { leadAgentId: string; workspaceId: string; goal: string; sourceSessionId: string }): Promise<PlanRequest>;
+}
+type Pending = { id: string; goal: string; sessionId: string; request?: PlanRequest; error?: string };
+type Mode = 'team' | 'direct';
+interface Context {
+    tabId: string;
+    sessionId: string;
+    agent: AgentIdentity;
+    workspace?: StoredWorkspace;
+    providers: Provider[];
+    managed?: boolean;
+}
+interface ModeState { visible: boolean; mode: Mode; eligible: boolean; hint: string; count: number }
+
+const PENDING_KEY = 'clawen.lead.pending.v1';
+const POLL_MS = 900;
+const roleLabel = (role: string): string => ({
+    lead: t('Lead', 'Trưởng nhóm'), design: t('Design', 'Thiết kế'), code: t('Code', 'Lập trình'),
+    research: t('Research', 'Nghiên cứu'), qa: 'QA', media: t('Media', 'Truyền thông'), general: t('General', 'Đa năng'),
+})[role] || role;
+const teamRole = (agent: AgentIdentity): string => (agent as AgentIdentity & { teamRole?: string }).teamRole || '';
+
+export class LeadChat {
+    private readonly binding?: LeadBinding;
+    private roster = new Map<string, ProjectAgent[] | null>();
+    private rosterErrors = new Map<string, string>();
+    private modes = new Map<string, Mode>();
+    private pending = new Map<string, Pending>();
+    private runs: ProjectRun[] = [];
+    private snapshots = new Map<string, TeamSnapshot>();
+    private visible = new Set<string>();
+    private busy = new Set<string>();
+    private notice = new Map<string, string>();
+    private refreshing = false;
+    private scheduled = false;
+
+    constructor(
+        runtime: RuntimeBinding,
+        private readonly changed: () => void,
+        private readonly open: (id: string) => void,
+        private readonly notify: (message: string) => void,
+    ) {
+        const binding = runtime as LeadBinding;
+        if (teamBinding() && typeof binding.ListProjectAgents === 'function' && typeof binding.RequestProjectPlan === 'function') this.binding = binding;
+    }
+
+    start(): void {
+        if (!this.binding) return;
+
+        try {
+            const stored = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]') as Pending[];
+            for (const pending of stored) {
+                if (pending.id && pending.sessionId) this.pending.set(pending.sessionId, pending);
+            }
+        } catch {}
+        subscribeToTeam(() => this.schedule());
+        void this.refresh();
+        this.pending.forEach(item => void this.collect(item));
+    }
+
+    invalidateRoster(): void {
+        this.roster.clear();
+        this.rosterErrors.clear();
+    }
+
+    private loadRoster(projectId: string): void {
+        if (!this.binding || this.roster.has(projectId)) return;
+
+        this.roster.set(projectId, null);
+        void this.binding.ListProjectAgents(projectId).then(agents => {
+            this.roster.set(projectId, agents || []);
+            this.rosterErrors.delete(projectId);
+        }).catch(error => {
+            this.roster.set(projectId, []);
+            this.rosterErrors.set(projectId, errorText(error));
+        }).finally(this.changed);
+    }
+
+    mode(context: Context): ModeState {
+        const { tabId, agent, workspace, providers } = context;
+        if (!this.binding || context.managed || teamRole(agent) !== 'lead') return { visible: false, mode: 'direct', eligible: false, hint: '', count: 0 };
+
+        const projectId = workspace?.projectId || '';
+        if (projectId) this.loadRoster(projectId);
+
+        const members = projectId ? this.roster.get(projectId) : undefined;
+        const available = Array.isArray(members) ? members.filter(member =>
+            member.id !== agent.id && providerAvailable(providers.find(provider => provider.id === member.provider))) : [];
+        const leadMember = Array.isArray(members) && members.some(member => member.id === agent.id);
+        const eligible = !!workspace && !!projectId && !!leadMember && available.length > 0
+            && providerAvailable(providers.find(provider => provider.id === agent.provider));
+        let hint = t('Lead proposes a plan; workers start only after approval.', 'Trưởng nhóm lập kế hoạch; agent chỉ bắt đầu sau khi duyệt.');
+        if (!workspace || !projectId) hint = t('Choose a registered project workspace (not a credentials folder).', 'Chọn workspace đã đăng ký (không phải thư mục thông tin xác thực).');
+        else if (this.rosterErrors.has(projectId)) hint = this.rosterErrors.get(projectId)!;
+        else if (members === null || members === undefined) hint = t('Loading project teammates…', 'Đang tải agent trong dự án…');
+        else if (!leadMember || !available.length) hint = t('Add this lead and available teammates in project settings.', 'Thêm trưởng nhóm và agent khả dụng trong cài đặt dự án.');
+        else if (!eligible) hint = t('Configure the lead’s provider in agent settings.', 'Cấu hình provider của trưởng nhóm.');
+        const mode = this.modes.get(tabId) || (eligible ? 'team' : 'direct');
+        return { visible: true, mode, eligible, hint, count: available.length };
+    }
+
+    renderMode(target: HTMLElement, context: Context, locked: boolean): ModeState {
+        const state = this.mode(context);
+        target.hidden = !state.visible;
+        if (!state.visible) return state;
+
+        const controls = node('div', 'lead-mode-controls');
+        for (const mode of ['team', 'direct'] as const) {
+            const button = action(mode === 'team' ? t('Team', 'Nhóm') : t('Direct', 'Trực tiếp'), () => {
+                this.modes.set(context.tabId, mode);
+                this.changed();
+            }, false, locked || (mode === 'team' && !state.eligible));
+            button.setAttribute('aria-pressed', String(state.mode === mode));
+            controls.append(button);
+        }
+        const label = node('span', 'lead-mode-copy', state.mode === 'team' && state.eligible
+            ? t('Plan with ', 'Lập kế hoạch với ') + state.count + t(' teammates', ' agent')
+            : state.eligible ? t('One-to-one chat', 'Chat riêng') : state.hint);
+        label.title = state.hint;
+        if (!state.eligible) controls.append(action(t('Projects', 'Dự án'), () => window.dispatchEvent(new Event('clawen:manage-projects'))));
+        target.replaceChildren(controls, label);
+        return state;
+    }
+
+    planning(sessionId: string): boolean {
+        const pending = this.pending.get(sessionId);
+        return !!pending && !pending.error && (!pending.request || pending.request.status === 'running');
+    }
+
+    async request(context: Context, goal: string): Promise<void> {
+        if (!this.binding || !context.workspace || !context.sessionId || !this.mode(context).eligible) {
+            throw new Error(t('Choose a project lead and available teammates first.', 'Chọn trưởng nhóm và agent khả dụng trong dự án trước.'));
+        }
+
+        const request = await this.binding.RequestProjectPlan({
+            leadAgentId: context.agent.id, workspaceId: context.workspace.id, goal, sourceSessionId: context.sessionId,
+        });
+        const pending = { id: request.id, goal, sessionId: context.sessionId, request };
+        this.pending.set(context.sessionId, pending);
+        this.persist();
+        this.changed();
+        void this.collect(pending);
+    }
+
+    private persist(): void {
+        try {
+            localStorage.setItem(PENDING_KEY, JSON.stringify([...this.pending.values()].filter(item => !item.error
+                && (!item.request || item.request.status === 'running')).map(({ id, goal, sessionId }) => ({ id, goal, sessionId }))));
+        } catch {}
+    }
+
+    private async collect(pending: Pending): Promise<void> {
+        if (!this.binding || this.pending.get(pending.sessionId) !== pending) return;
+
+        try {
+            const result = await this.binding.CollectTeamPlan(pending.id);
+            if (this.pending.get(pending.sessionId) !== pending) return;
+
+            pending.request = result.request;
+            if (result.snapshot) {
+                this.accept(result.snapshot);
+                this.pending.delete(pending.sessionId);
+            }
+        } catch (error) {
+            pending.error = errorText(error);
+        } finally {
+            this.persist();
+            this.changed();
+            if (this.planning(pending.sessionId)) window.setTimeout(() => void this.collect(pending), POLL_MS);
+        }
+    }
+
+    private accept(snapshot: TeamSnapshot): void {
+        const prior = this.snapshots.get(snapshot.run.id);
+        if (prior && prior.lastSequence > snapshot.lastSequence) return;
+
+        this.snapshots.set(snapshot.run.id, snapshot);
+        this.runs = [...this.runs.filter(run => run.id !== snapshot.run.id), snapshot.run];
+    }
+
+    setVisible(sessionIds: string[]): void {
+        const next = new Set(sessionIds);
+        if (next.size === this.visible.size && [...next].every(id => this.visible.has(id))) return;
+
+        this.visible = next;
+        this.schedule();
+    }
+
+    private schedule(): void {
+        if (this.scheduled || !this.binding) return;
+
+        this.scheduled = true;
+        window.setTimeout(() => {
+            this.scheduled = false;
+            void this.refresh();
+        }, 100);
+    }
+
+    private async refresh(): Promise<void> {
+        if (!this.binding) return;
+        if (this.refreshing) {
+            this.schedule();
+            return;
+        }
+
+        this.refreshing = true;
+        try {
+            this.runs = await this.binding.ListTeamRuns('') as ProjectRun[] || [];
+            const visibleRuns = this.runs.filter(run => this.visible.has(run.sourceSessionId || ''));
+            const stale = visibleRuns.filter(run => this.snapshots.get(run.id)?.run.updatedAt !== run.updatedAt
+                || this.snapshots.get(run.id)?.run.revision !== run.revision);
+            await Promise.all(stale.map(async run => this.accept(await this.binding!.GetTeamRun(run.id))));
+            this.changed();
+        } catch (error) {
+            this.notify(errorText(error));
+        } finally {
+            this.refreshing = false;
+        }
+    }
+
+    private async command(id: string, execute: () => Promise<TeamSnapshot | void>): Promise<void> {
+        if (!this.binding || this.busy.has(id)) return;
+
+        this.busy.add(id);
+        this.notice.delete(id);
+        this.changed();
+        try {
+            const snapshot = await execute();
+            if (snapshot) this.accept(snapshot);
+            else this.accept(await this.binding.GetTeamRun(id));
+        } catch (error) {
+            this.notice.set(id, errorText(error));
+        } finally {
+            this.busy.delete(id);
+            this.changed();
+            this.schedule();
+        }
+    }
+
+    private async stop(pending: Pending): Promise<void> {
+        if (!this.binding) return;
+
+        try {
+            pending.request = await this.binding.CancelTeamPlan(pending.id);
+        } catch (error) {
+            this.notify(errorText(error));
+        } finally {
+            this.persist();
+            this.changed();
+            this.schedule();
+        }
+    }
+
+    isPlanTranscript(sessionId: string): boolean {
+        return !!sessionId && (this.runs.some(run => run.leadSessionId === sessionId)
+            || [...this.pending.values()].some(item => item.request?.sessionId === sessionId));
+    }
+
+    render(transcript: HTMLElement, sessionId: string, agents: AgentIdentity[]): void {
+        if (!this.binding || !sessionId) return;
+
+        const runs = this.runs.filter(run => run.sourceSessionId === sessionId)
+            .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        const pending = this.pending.get(sessionId);
+        if (!runs.length && !pending) return;
+
+        const inner = transcript.querySelector('.transcript-inner');
+        if (!inner) return;
+
+        const stick = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 80;
+        inner.querySelector('.runtime-welcome')?.remove();
+        for (const run of runs) {
+            const snapshot = this.snapshots.get(run.id);
+            if (snapshot) inner.append(this.goal(run.goal), this.card(snapshot, agents));
+        }
+        if (pending) {
+            const status = pending.request?.status || 'running';
+            const card = node('article', 'lead-plan-card');
+            const header = node('header', 'lead-plan-heading');
+            header.append(node('strong', '', t('Team plan', 'Kế hoạch nhóm')), statusBadge(pending.error ? 'failed' : status));
+            card.append(header, node('p', '', pending.error || pending.request?.error || t('The lead is planning. Workers have not started.', 'Trưởng nhóm đang lập kế hoạch. Các agent chưa bắt đầu.')));
+            if (this.planning(sessionId)) card.append(action(t('Stop planning', 'Dừng lập kế hoạch'), () => void this.stop(pending)));
+            inner.append(this.goal(pending.goal), card);
+        }
+        if (stick) transcript.scrollTop = transcript.scrollHeight;
+    }
+
+    private goal(goal: string): HTMLElement {
+        const item = node('article', 'runtime-message user-message');
+        item.append(node('div', 'runtime-content', goal));
+        return item;
+    }
+
+    private card(snapshot: TeamSnapshot, agents: AgentIdentity[]): HTMLElement {
+        const run = snapshot.run;
+        const card = node('article', 'lead-plan-card');
+        const header = node('header', 'lead-plan-heading');
+        header.append(node('strong', '', t('Team plan', 'Kế hoạch nhóm')), statusBadge(run.status));
+        card.append(header);
+        const attempts = new Map<string, NonNullable<TeamSnapshot['attempts']>[number]>();
+        for (const attempt of snapshot.attempts || []) {
+            if ((attempts.get(attempt.taskId)?.number || 0) <= attempt.number) attempts.set(attempt.taskId, attempt);
+        }
+        const names = new Map(agents.map(agent => [agent.id, agent]));
+        for (const task of (snapshot.tasks || []) as ProjectTask[]) {
+            const row = node('section', 'lead-plan-task');
+            const worker = names.get(task.workerAgentId);
+            const heading = node('div', 'lead-plan-heading');
+            heading.append(node('strong', '', worker?.name || task.workerAgentId), statusBadge(task.status));
+            row.append(heading, node('p', '', task.goal), node('small', '', task.deliverable));
+            const badges = [task.workerRole && roleLabel(task.workerRole), ...(task.requiredSkillIds || []).map(skill => skill.replace(/-/g, ' '))].filter(Boolean);
+            if (badges.length) row.append(node('div', 'lead-plan-skill', badges.join(' · ')));
+            if (task.assignmentReason) row.append(node('small', '', task.assignmentReason));
+            const attempt = attempts.get(task.id);
+            if (attempt?.sessionId) row.append(action(t('Conversation', 'Hội thoại'), () => this.open(attempt.sessionId)));
+            if (task.error) row.append(node('p', 'team-task-error', task.error));
+            card.append(row);
+        }
+        const controls = node('div', 'team-actions');
+        const busy = this.busy.has(run.id);
+        const decide = (approve: boolean) => void this.command(run.id, () =>
+            this.binding!.DecideTeamRun({ runId: run.id, revision: run.revision, approve, key: key() }));
+        if (run.status === 'proposed') {
+            controls.append(action(t('Approve plan', 'Duyệt kế hoạch'), () => decide(true), true, busy),
+                action(t('Reject', 'Từ chối'), () => decide(false), false, busy));
+        }
+        if (run.status === 'report-ready' && this.binding?.RequestTeamReport && !run.reportSessionId) {
+            controls.append(action(t('Request report', 'Yêu cầu báo cáo'), () => void this.command(run.id, () =>
+                this.binding!.RequestTeamReport!({ runId: run.id, key: key() })), true, busy));
+        }
+        if (run.reportSessionId) controls.append(action(t('Report conversation', 'Hội thoại báo cáo'), () => this.open(run.reportSessionId!)));
+        controls.append(action(t('Task details', 'Chi tiết tác vụ'), () => window.dispatchEvent(new Event('clawen:open-team-tasks'))));
+        if (this.notice.has(run.id)) card.append(node('p', 'team-task-error', this.notice.get(run.id)!));
+
+        card.append(controls);
+        return card;
+    }
+}
