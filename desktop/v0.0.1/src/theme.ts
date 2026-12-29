@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 
 export const THEMES = ['light', 'dark', 'dracula'] as const;
 export type Theme = typeof THEMES[number];
@@ -20,8 +20,8 @@ export function readTheme(): Theme {
 
 export function themeLabel(mode: Theme): string {
     switch (mode) {
-        case 'light': return t('Light', 'Sáng');
-        case 'dark': return t('Dark', 'Tối');
+        case 'light': return translate('theme_light');
+        case 'dark': return translate('theme_dark');
         case 'dracula': return 'Dracula';
     }
 }

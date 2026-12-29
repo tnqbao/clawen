@@ -3,7 +3,7 @@
   "version": "0.0.5",
   "private": true,
   "scripts": {
-    "build": "tsc -p tsconfig.json --moduleResolution bundler && node scripts/bundle-terminal.mjs && node scripts/bundle-highlight.mjs"
+    "build": "node scripts/generate-locales.mjs && tsc -p tsconfig.json --moduleResolution bundler && node scripts/bundle-terminal.mjs && node scripts/bundle-highlight.mjs"
   },
   "devDependencies": {
     "typescript": "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz"
