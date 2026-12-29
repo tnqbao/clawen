@@ -40,10 +40,13 @@ func teamList[T any](ctx context.Context, db teamReader, statement string, scan 
 	return values, rows.Err()
 }
 
-func scanTeamRun(row scanner) (teamdomain.Run, error) {
+func scanTeamRun(row scanner) (teamdomain.Run, error) { return scanTeamRunPrefixed(row) }
+
+func scanTeamRunPrefixed(row scanner, prefix ...any) (teamdomain.Run, error) {
 	var v teamdomain.Run
 	var created, updated int64
-	err := row.Scan(&v.ID, &v.LeadAgentID, &v.WorkspaceID, &v.LeadSessionID, &v.ReportSessionID, &v.ReportTurnID, &v.Goal, &v.Status, &v.Revision, &created, &updated, &v.ProjectRouted, &v.SourceSessionID)
+	fields := append(prefix, &v.ID, &v.LeadAgentID, &v.WorkspaceID, &v.LeadSessionID, &v.ReportSessionID, &v.ReportTurnID, &v.Goal, &v.Status, &v.Revision, &created, &updated, &v.ProjectRouted, &v.SourceSessionID)
+	err := row.Scan(fields...)
 	v.CreatedAt, v.UpdatedAt = timestamp(created), timestamp(updated)
 	return v, scanError(err)
 }
@@ -62,11 +65,15 @@ func scanTeamTask(row scanner) (teamdomain.Task, error) {
 }
 
 func scanPlanRevision(row scanner) (teamdomain.PlanRevision, error) {
+	return scanPlanRevisionPrefixed(row)
+}
+
+func scanPlanRevisionPrefixed(row scanner, prefix ...any) (teamdomain.PlanRevision, error) {
 	var value teamdomain.PlanRevision
 	var raw string
 	var created int64
 
-	err := row.Scan(&value.Revision, &value.Goal, &raw, &created)
+	err := row.Scan(append(prefix, &value.Revision, &value.Goal, &raw, &created)...)
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &value.Tasks)
 	}
