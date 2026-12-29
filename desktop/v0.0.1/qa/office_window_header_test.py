@@ -30,8 +30,8 @@ def verify(base):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, args=["--no-sandbox"])
         for locale, theme, label, context, status in [
-            ("en", "light", "Back to workspace", "Team workspace", "1 working"),
-            ("vi", "dracula", "Gắn lại vào không gian làm việc", "Không gian làm việc nhóm", "1 đang làm việc"),
+            ("en", "light", "Return Office to workspace", "Team workspace", "1 working"),
+            ("vi", "dracula", "Đưa văn phòng về không gian làm việc", "Không gian làm việc nhóm", "1 đang làm việc"),
         ]:
             page = browser.new_page(viewport={"width": 920, "height": 780})
             errors = []
@@ -49,7 +49,9 @@ def verify(base):
             expect(page.locator("#officeWindowContext")).to_have_text(context)
             expect(page.locator("#officeWindowStatus")).to_have_text(status)
             expect(page.locator("#dockOffice")).to_have_attribute("aria-label", label)
-            assert "Dock" not in page.locator("#dockOffice").inner_text()
+            expect(page.locator("#dockOffice")).to_have_attribute("title", label)
+            expect(page.locator("#dockOffice")).to_have_text("")
+            assert page.locator("#dockOffice svg").count() == 1
 
             page.screenshot(path=str(ROOT / "qa" / ("office-window-header-" + locale + ".png")), clip={"x": 0, "y": 0, "width": 920, "height": 85})
             updated = {**initial, "agents": [agent("idle", 1)], "theme": "dark"}
@@ -59,8 +61,8 @@ def verify(base):
             expect(page.locator("html")).to_have_attribute("data-theme", "dark")
 
             page.set_viewport_size({"width": 320, "height": 600})
-            expect(page.locator(".office-return-compact")).to_be_visible()
-            expect(page.locator(".office-return-full")).to_be_hidden()
+            expect(page.locator("#dockOffice")).to_be_visible()
+            expect(page.locator("#dockOffice")).to_have_text("")
             assert page.evaluate("document.body.scrollWidth <= innerWidth")
             box = page.locator("#dockOffice").bounding_box()
             assert box["x"] + box["width"] < 321 and box["height"] >= 30

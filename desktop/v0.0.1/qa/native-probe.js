@@ -236,7 +236,7 @@
             if (event.type === 'arrived') arrivals.push(event);
         });
         try {
-            document.dispatchEvent(new CustomEvent('clawen:detach-office'));
+            await click('#detachOffice');
             await until(() => document.documentElement.dataset.officeDetached === 'true', 'second native office window ready', 40000);
             assert(await officeWindow.Active(), 'office process not tracked');
             assert(qs('#panel-office').hidden, 'docked canvas remained visible beside detached office');

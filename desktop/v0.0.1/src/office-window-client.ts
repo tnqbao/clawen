@@ -60,11 +60,7 @@ export class OfficeWindowController {
         button.className = 'icon-btn';
         button.title = title;
         button.setAttribute('aria-label', title);
-        button.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5.5" width="9" height="11" rx="1.5"/><rect x="8.5" y="2.5" width="9" height="11" rx="1.5" fill="var(--chat)"/><path d="M9 6h8"/></svg>';
-        const label = document.createElement('span');
-        label.className = 'office-window-action-label';
-        label.textContent = t('New window', 'Cửa sổ riêng');
-        button.append(label);
+        button.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5M12 3h5v5M17 3 9 11"/></svg>';
         document.getElementById('maximizeOffice')?.before(button);
 
         button.addEventListener('click', () => void this.detach());

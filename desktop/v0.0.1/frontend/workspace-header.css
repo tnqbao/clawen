@@ -141,20 +141,4 @@
     }
 }
 
-.office-header { container-type: inline-size; }
-.office-header-actions #detachOffice .office-window-action-label { display: none; }
-@container (min-width: 440px) {
-    .office-header-actions #detachOffice {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-basis: auto;
-        width: auto;
-        padding-inline: 6px;
-        white-space: nowrap;
-        font-size: 12px;
-    }
-    .office-header-actions #detachOffice .office-window-action-label { display: inline; }
-}
-
 .native-window-chrome-compact .window-control { width: 25px; flex-basis: 25px; }

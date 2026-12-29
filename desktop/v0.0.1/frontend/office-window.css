@@ -60,22 +60,17 @@ body {
 .office-window-separator { flex: none; color: var(--muted); }
 
 #dockOffice {
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: grid;
+    place-items: center;
     flex: none;
-    gap: 8px;
-    min-height: 33px;
-    padding: 6px 10px;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--chat);
-    color: var(--text);
-    font-family: inherit;
-    font-size: 12px;
-    font-weight: 500;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
     cursor: pointer;
-    white-space: nowrap;
 }
 
 #dockOffice svg {
@@ -89,16 +84,12 @@ body {
     stroke-linejoin: round;
 }
 
-#dockOffice:not(:disabled):hover { background: var(--hover); }
+#dockOffice:not(:disabled):hover { background: var(--hover); color: var(--text); }
 #dockOffice:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 #dockOffice:disabled { opacity: .55; cursor: default; }
-.office-return-compact { display: none; }
 
 @media (max-width: 380px) {
     .office-window-header { padding-inline: 10px; gap: 7px; }
-    #dockOffice { padding-inline: 8px; gap: 6px; }
-    .office-return-full { display: none; }
-    .office-return-compact { display: inline; }
 }
 
 main { min-height: 0; display: grid; place-items: center; }
