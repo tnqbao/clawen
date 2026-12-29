@@ -33,7 +33,7 @@ MOCK = """
       calls.open.push({ cwd, cols, rows, id });
       emit({ id, kind: "output", data: btoa("before open response") });
       await new Promise(resolve => setTimeout(resolve, window.__terminalOpenDelay ?? 40));
-      return { id, cwd };
+      return { id, cwd, shell: "Windows PowerShell" };
     },
     async WriteTerminal(id, data) { calls.input.push({ id, data }); },
     async ResizeTerminal(id, cols, rows) { calls.resize.push({ id, cols, rows }); },
@@ -88,6 +88,15 @@ def run():
 
                 # The Go callback can emit output before the OpenTerminal RPC resolves.
                 expect(page.locator(".xterm-rows")).to_contain_text("before open response")
+                expect(page.locator("#terminalShellName")).to_have_text("Windows PowerShell")
+                page.evaluate(r"""terminalTestEmit({
+                    id: 'session-1', kind: 'output',
+                    data: btoa('\r\n\x1b[32mCOLOR_GREEN\x1b[0m')
+                })""")
+                green = page.locator(".xterm-rows span").filter(has_text="COLOR_GREEN")
+                expect(green).to_have_count(1)
+                expect(green).to_have_css("color", "rgb(53, 114, 68)")
+
                 assert page.evaluate("terminalTestCalls.open[0].cwd") == "/tmp/user-chosen-workspace"
 
                 page.locator(".xterm-helper-textarea").focus()

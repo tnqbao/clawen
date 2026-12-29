@@ -8,8 +8,8 @@ import (
 	pty "github.com/aymanbagabas/go-pty"
 )
 
-func defaultShell() (string, []string, error) {
-	return "", nil, pty.ErrUnsupported
+func defaultShell() (shellSpec, error) {
+	return shellSpec{}, pty.ErrUnsupported
 }
 
 func releaseSlave(_ pty.Pty) {}

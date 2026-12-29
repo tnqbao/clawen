@@ -10,16 +10,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func defaultShell() (string, []string, error) {
+func defaultShell() (shellSpec, error) {
 	if info, err := os.Stat("/bin/bash"); err == nil && info.Mode().IsRegular() {
-		return "/bin/bash", []string{"--noprofile", "--norc", "-i"}, nil
+		return shellSpec{path: "/bin/bash", args: []string{"--noprofile", "--norc", "-i"}, name: "Bash"}, nil
 	}
 
 	if info, err := os.Stat("/bin/sh"); err == nil && info.Mode().IsRegular() {
-		return "/bin/sh", []string{"-i"}, nil
+		return shellSpec{path: "/bin/sh", args: []string{"-i"}, name: "sh"}, nil
 	}
 
-	return "", nil, errors.New("local shell not found")
+	return shellSpec{}, errors.New("local shell not found")
 }
 
 func releaseSlave(device pty.Pty) {

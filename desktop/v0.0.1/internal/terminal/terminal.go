@@ -40,8 +40,15 @@ var (
 
 // Session identifies a terminal and its explicitly selected starting directory.
 type Session struct {
-	ID  string `json:"id"`
-	CWD string `json:"cwd"`
+	ID    string `json:"id"`
+	CWD   string `json:"cwd"`
+	Shell string `json:"shell"`
+}
+
+type shellSpec struct {
+	path string
+	args []string
+	name string
 }
 
 // Event contains transient raw output (base64), or a final exit notification.
@@ -126,7 +133,7 @@ func launch(cwd string, cols, rows int) (*runningSession, error) {
 		return nil, err
 	}
 
-	shell, args, err := defaultShell()
+	shell, err := defaultShell()
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +148,7 @@ func launch(cwd string, cols, rows int) (*runningSession, error) {
 		return nil, fmt.Errorf("set terminal size: %w", err)
 	}
 
-	cmd := device.Command(shell, args...)
+	cmd := device.Command(shell.path, shell.args...)
 	cmd.Dir = cwd
 	cmd.Env = terminalEnvironment()
 
@@ -153,7 +160,7 @@ func launch(cwd string, cols, rows int) (*runningSession, error) {
 	releaseSlave(device)
 
 	return &runningSession{
-		info:  Session{ID: hex.EncodeToString(id[:]), CWD: cwd},
+		info:  Session{ID: hex.EncodeToString(id[:]), CWD: cwd, Shell: shell.name},
 		pty:   device,
 		cmd:   cmd,
 		input: make(chan string, inputQueueSize),
