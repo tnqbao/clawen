@@ -492,9 +492,9 @@
 .provider-auth-label[data-auth="authenticated"] { color: var(--status); }
 .pane-footer-provider { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .pane-footer-provider .provider-mark, .pane-menu .provider-mark, .pane-option .provider-mark {
-    width: 16px; height: 16px; background: transparent;
+    display: grid; width: 18px; height: 18px; background: transparent;
 }
-.pane-footer-provider .provider-icon, .pane-menu .provider-icon, .pane-option .provider-icon { width: 14px; height: 14px; }
+.pane-footer-provider .provider-icon, .pane-menu .provider-icon, .pane-option .provider-icon { width: 16px; height: 16px; }
 @media (max-width: 740px) {
     .provider-card-actions { flex-direction: column; align-items: stretch; }
 }
