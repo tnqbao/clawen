@@ -48,11 +48,13 @@ type Store interface {
 	CreateTeamSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
 	CreatePersonalSession(context.Context, chatstore.SessionInput, string) (chatstore.Session, error)
 	GetSession(context.Context, string) (chatstore.Session, error)
+	ForkSession(context.Context, chatstore.ForkInput) (chatstore.Session, error)
 	ListSessions(context.Context, string) ([]chatstore.Session, error)
 	ListMessages(context.Context, string) ([]chatstore.Message, error)
 	StartTurn(context.Context, string, string) (chatstore.Turn, error)
 	AppendAssistant(context.Context, string, string) error
 	SaveProviderSession(context.Context, string, string) error
+	SaveForkProviderSession(context.Context, string, string) error
 	FinishTurn(context.Context, string, chatstore.Status, string) error
 	RecoverInterrupted(context.Context) (int64, error)
 	Close() error
@@ -415,7 +417,11 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 		return chatstore.Turn{}, ErrStorage
 	}
 
-	run, err := s.prepareRun(session, agent, prompt, workspace)
+	inherited, err := s.inheritedPrompt(session, prompt)
+	if err != nil {
+		return chatstore.Turn{}, err
+	}
+	run, err := s.prepareRun(session, agent, inherited, workspace)
 	if err != nil {
 		return chatstore.Turn{}, err
 	}

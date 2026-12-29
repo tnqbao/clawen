@@ -42,7 +42,7 @@ func (s *Store) SetSessionModelOptions(ctx context.Context, sessionID, model, ef
 	}
 	defer tx.Rollback()
 
-	session, err := scanSession(tx.QueryRowContext(ctx, "SELECT "+sessionColumns+sessionJoin+" WHERE sessions.id = ?", sessionID))
+	session, err := scanSession(tx.QueryRowContext(ctx, "SELECT "+forkReadColumns+forkReadJoin+" WHERE sessions.id = ?", sessionID), true)
 	if err != nil {
 		return Session{}, scanError(err)
 	}

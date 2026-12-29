@@ -151,9 +151,12 @@ func sessionWorkspace(ctx context.Context, tx *sql.Tx, input SessionInput) (Work
 	return workspace, nil
 }
 
+const forkReadColumns = sessionColumns + `,COALESCE(session_forks.source_session_id,''),COALESCE(session_forks.source_message_id,''),COALESCE(session_forks.mode,''),COALESCE(session_forks.context_truncated,0)`
+const forkReadJoin = sessionJoin + ` LEFT JOIN session_forks ON sessions.id=session_forks.session_id`
+
 func (s *Store) GetSession(ctx context.Context, id string) (Session, error) {
-	row := s.db.QueryRowContext(ctx, "SELECT "+sessionColumns+sessionJoin+" WHERE sessions.id = ?", id)
-	session, err := scanSession(row)
+	row := s.db.QueryRowContext(ctx, "SELECT "+forkReadColumns+forkReadJoin+" WHERE sessions.id = ?", id)
+	session, err := scanSession(row, true)
 	if err != nil {
 		return Session{}, fmt.Errorf("get session: %w", scanError(err))
 	}
@@ -165,7 +168,7 @@ func (s *Store) GetSession(ctx context.Context, id string) (Session, error) {
 // one agent. It does not fetch transcripts; the selected conversation loads its
 // messages in one separate query.
 func (s *Store) ListSessions(ctx context.Context, agentID string) ([]Session, error) {
-	query := "SELECT " + sessionColumns + sessionJoin
+	query := "SELECT " + forkReadColumns + forkReadJoin
 	var args []any
 	if agentID != "" {
 		query += " WHERE agent_id = ?"
@@ -181,7 +184,7 @@ func (s *Store) ListSessions(ctx context.Context, agentID string) ([]Session, er
 
 	sessions := make([]Session, 0)
 	for rows.Next() {
-		session, err := scanSession(rows)
+		session, err := scanSession(rows, true)
 		if err != nil {
 			return nil, fmt.Errorf("scan session: %w", err)
 		}
@@ -195,11 +198,19 @@ func (s *Store) ListSessions(ctx context.Context, agentID string) ([]Session, er
 	return sessions, nil
 }
 
-func scanSession(row scanner) (Session, error) {
+func scanSession(row scanner, includeFork ...bool) (Session, error) {
 	var session Session
 	var created, updated int64
-	err := row.Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir,
-		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal, &session.TeamManaged, &session.Model, &session.Effort)
+	fields := []any{&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir,
+		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal, &session.TeamManaged, &session.Model, &session.Effort}
+	if len(includeFork) > 0 && includeFork[0] {
+		fields = append(fields, &session.ForkSourceSessionID, &session.ForkSourceMessageID, &session.ForkMode, &session.ForkContextTruncated)
+	}
+	err := row.Scan(fields...)
+	if session.ForkMode != "" {
+		session.ForkContextMode = ForkContextMode
+	}
+
 	if err != nil {
 		return Session{}, err
 	}
