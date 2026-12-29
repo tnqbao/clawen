@@ -11,6 +11,13 @@ const maxClassifiedCommandBytes = 64 << 10
 
 var printRange = regexp.MustCompile(`^[0-9]+(?:,[0-9]+|,\$)?p$`)
 
+var sleepDuration = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)[smhd]?$`)
+var numericDuration = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)$`)
+
+// Codex on Windows may use the full executable path. Normalize only the
+// conventional known PowerShell wrappers; leave other programs untouched.
+var windowsShellPath = regexp.MustCompile(`(?i)^(?:"[a-z]:\\Windows\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe"|[a-z]:\\Windows\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe|"[a-z]:\\Program Files\\PowerShell\\[0-9]+\\pwsh\.exe")[ \t]+`)
+
 // commandWords parses a deliberately small subset of shell syntax. It never
 // executes input and never resolves variables, expands globs or reads files.
 // Compound commands are ambiguous, so report only the generic category.
@@ -81,10 +88,15 @@ func commandName(word string) string {
 	return word
 }
 
-func commandAction(command string) toolaction.Action {
+func classifiedCommandWords(command string) ([]string, bool) {
+	if len(command) > maxClassifiedCommandBytes {
+		return nil, false
+	}
+
+	command = windowsShellPath.ReplaceAllString(strings.TrimSpace(command), "powershell ")
 	words, ok := commandWords(command)
 	if !ok {
-		return toolaction.Generic
+		return nil, false
 	}
 
 	// Codex often emits /bin/bash -lc 'actual command'. Only one known,
@@ -94,9 +106,22 @@ func commandAction(command string) toolaction.Action {
 		case "bash", "sh", "zsh":
 			words, ok = commandWords(words[2])
 			if !ok {
-				return toolaction.Generic
+				return nil, false
 			}
 		}
+	}
+
+	return words, true
+}
+
+func commandAction(command string) toolaction.Action {
+	words, ok := classifiedCommandWords(command)
+	if !ok {
+		return toolaction.Generic
+	}
+
+	if isDelayCommand(words) {
+		return toolaction.Wait
 	}
 
 	name := commandName(words[0])
@@ -167,4 +192,54 @@ func buildOrTest(action string) toolaction.Action {
 		return toolaction.Build
 	}
 	return toolaction.Generic
+}
+
+// isDelayCommand recognizes a bounded grammar for explicit delays. No shell
+// evaluation, raw argument display, compound commands or script bodies.
+func isDelayCommand(words []string) bool {
+	name := commandName(words[0])
+	switch strings.ToLower(name) {
+	case "powershell", "powershell.exe", "pwsh", "pwsh.exe":
+		for i := 1; i < len(words); i++ {
+			switch strings.ToLower(words[i]) {
+			case "-noprofile", "-noninteractive", "-nologo":
+				continue
+			case "-command", "-c":
+				if i+2 != len(words) {
+					return false
+				}
+				inner, ok := commandWords(words[i+1])
+				return ok && isPowerShellDelay(inner)
+			default:
+				return false
+			}
+		}
+		return false
+	}
+
+	if isPowerShellDelay(words) {
+		return true
+	}
+	if name != "sleep" || len(words) < 2 {
+		return false
+	}
+
+	for _, word := range words[1:] {
+		if !sleepDuration.MatchString(word) {
+			return false
+		}
+	}
+	return true
+}
+
+func isPowerShellDelay(words []string) bool {
+	if len(words) < 2 || !strings.EqualFold(words[0], "Start-Sleep") {
+		return false
+	}
+	i := 1
+	if len(words) == 3 && (strings.EqualFold(words[1], "-Seconds") ||
+		strings.EqualFold(words[1], "-Milliseconds")) {
+		i++
+	}
+	return len(words) == i+1 && numericDuration.MatchString(words[i])
 }

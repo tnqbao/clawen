@@ -2,9 +2,11 @@ import { APP_VERSION } from './version.js';
 import { t, locale } from './i18n.js';
 import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
+import { copyText } from './runtime-code.js';
 import { projectSidebar } from './runtime-projects-view.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { toolActionLabel } from './tool-display.js';
+import { groupToolActivity } from './runtime-tools.js';
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
     document.getElementById(id) as T;
@@ -39,10 +41,34 @@ export function timeLabel(value: string): string {
 function elapsedTime(start: string, end?: string): string {
     const from = Date.parse(start);
     const until = end ? Date.parse(end) : Date.now();
-    if (!Number.isFinite(from) || !Number.isFinite(until)) return '';
+    if (!Number.isFinite(from) || !Number.isFinite(until) || until < from) return '';
 
-    const seconds = Math.max(0, Math.floor((until - from) / 1000));
+    const seconds = Math.floor((until - from) / 1000);
     return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + t('m ', 'p ') + (seconds % 60) + 's';
+}
+
+function progressLabel(message: ChatMessage, drafting = false): string {
+    const elapsed = elapsedTime(message.createdAt, message.status === 'running' ? undefined : message.updatedAt);
+    if (message.status === 'running') {
+        const working = elapsed ? t('Working for ' + elapsed, 'Đang làm việc ' + elapsed) : t('Working', 'Đang làm việc');
+        return drafting ? t('Drafting response', 'Đang soạn phản hồi') + ' · ' + working : working;
+    }
+    if (message.status === 'completed' && elapsed) return t('Worked for ' + elapsed, 'Đã làm việc ' + elapsed);
+    return statusLabel(message.status) + (elapsed ? ' · ' + elapsed : '');
+}
+
+function copyButton(label: string, text: string, className: string): HTMLButtonElement {
+    const button = create('button', className, label);
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+        button.disabled = true;
+        button.textContent = await copyText(text) ? t('Copied', 'Đã sao chép') : t('Copy failed', 'Không thể sao chép');
+        window.setTimeout(() => {
+            button.disabled = false;
+            button.textContent = label;
+        }, 1400);
+    });
+    return button;
 }
 
 export function create<K extends keyof HTMLElementTagNameMap>(
@@ -232,10 +258,19 @@ const toolStatusLabels: Record<ToolStatus, string> = {
     running: t('Running', 'Đang chạy'), completed: t('Done', 'Xong'), failed: t('Incomplete', 'Không hoàn tất'), cancelled: t('Stopped', 'Đã dừng'),
 };
 
+function toolStatusLabel(tool: ToolActivity): string {
+    return tool.status === 'failed' && (tool.details?.failure === 'exit' || tool.details?.failure === 'provider')
+        ? t('Failed', 'Có lỗi') : toolStatusLabels[tool.status];
+}
+
 function durationLabel(startedAt?: number, updatedAt?: number): string {
     if (!Number.isFinite(startedAt) || !Number.isFinite(updatedAt)) return '';
 
-    const seconds = Math.max(0, Math.floor((updatedAt! - startedAt!) / 1000));
+    return formatDuration(Math.max(0, updatedAt! - startedAt!));
+}
+
+function formatDuration(milliseconds: number): string {
+    const seconds = Math.floor(milliseconds / 1000);
     return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + t('m ', 'p ') + (seconds % 60) + 's';
 }
 
@@ -251,7 +286,87 @@ function runningToolLabel(tool: ToolActivity): string {
     return t('Running: ' + label, 'Đang ' + (label.startsWith('Công cụ') ? 'dùng ' : '') + label.charAt(0).toLocaleLowerCase('vi-VN') + label.slice(1));
 }
 
-function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean): HTMLElement {
+function renderToolDetail(tool: ToolActivity): HTMLElement {
+    const body = create('div', 'runtime-tool-detail-body');
+    const detail = tool.details;
+    if (!detail) {
+        body.append(create('p', 'runtime-tool-note', t('Details unavailable in previous record.', 'Bản ghi cũ không có chi tiết.')));
+        return body;
+    }
+
+    const fields = create('dl', 'runtime-tool-detail-fields');
+    const copyLines: string[] = [t('Status: ', 'Trạng thái: ') + toolStatusLabel(tool)];
+    const elapsed = durationLabel(tool.startedAt, tool.status === 'running' ? Date.now() : tool.updatedAt);
+    if (elapsed) copyLines.push((tool.status === 'running' ? t('Elapsed at snapshot: ', 'Thời gian lúc ghi nhận: ') : t('Elapsed: ', 'Thời gian: ')) + elapsed);
+    const field = (name: string, value: string, monospace = false) => {
+        fields.append(create('dt', '', name), create('dd', monospace ? 'runtime-tool-mono' : '', value));
+        copyLines.push(name + ': ' + value);
+    };
+    field(t('Tool', 'Công cụ'), detail.tool, true);
+    if (detail.command) field(t('Command preview', 'Lệnh (đã lọc)'), detail.command, true);
+    else if (detail.commandOmitted) field(t('Command', 'Lệnh'), t('Hidden or unsupported', 'Đã ẩn hoặc chưa hỗ trợ'));
+    if (detail.waitSeconds !== undefined) field(t('Requested wait', 'Thời gian chờ'), detail.waitSeconds + 's');
+    if (detail.exitCode !== undefined) field(t('Exit code', 'Mã thoát'), String(detail.exitCode), true);
+    if (detail.resultCount !== undefined) field(t('Items reported', 'Số mục trả về'), String(detail.resultCount));
+    if (detail.outputBytes !== undefined) {
+        const size = detail.outputBytes.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US') + ' B';
+        const lines = detail.outputLines === undefined ? size : detail.outputLines + t(' lines · ', ' dòng · ') + size;
+        field(t('Output size', 'Dung lượng đầu ra'), lines);
+    }
+    const reasons = {
+        exit: t('Command returned a non-zero exit code.', 'Lệnh trả về mã thoát khác 0.'),
+        provider: t('Provider reported failure.', 'Nhà cung cấp báo lỗi.'),
+        cancelled: t('Tool stopped.', 'Công cụ đã dừng.'),
+        'missing-result': t('No final tool result was received.', 'Chưa nhận được kết quả cuối của công cụ.'),
+    };
+    if (detail.failure) field(t('Result', 'Kết quả'), reasons[detail.failure]);
+    else if (tool.status === 'running') field(t('Result', 'Kết quả'), t('Waiting for tool result…', 'Đang chờ kết quả…'));
+    body.append(fields);
+    if (detail.outputPreview?.length) {
+        const caption = t('Output excerpt (redacted)', 'Trích đầu ra (đã lọc)');
+        const output = detail.outputPreview.join('\n');
+        body.append(create('div', 'runtime-tool-detail-caption', caption), create('pre', 'runtime-tool-output', output));
+        copyLines.push(caption + ':\n' + output);
+    } else if (detail.outputBytes === 0) {
+        const note = t('No output returned.', 'Không có đầu ra.');
+        body.append(create('p', 'runtime-tool-note', note));
+        copyLines.push(note);
+    }
+    if (detail.commandOmitted || detail.outputOmitted) {
+        const note = t('Sensitive or unsupported arguments/output omitted. This is a safe local summary, not the full raw log.',
+            'Đã ẩn tham số/đầu ra nhạy cảm hoặc chưa hỗ trợ. Đây là bản tóm tắt an toàn, không phải log thô đầy đủ.');
+        body.append(create('p', 'runtime-tool-note', note));
+        copyLines.push(note);
+    }
+    const header = create('div', 'runtime-tool-detail-header');
+    header.append(create('span', '', t('Tool details', 'Chi tiết công cụ')),
+        copyButton(t('Copy log', 'Sao chép log'), copyLines.join('\n'), 'runtime-tool-copy'));
+    body.prepend(header);
+    return body;
+}
+
+function renderToolRow(tool: ToolActivity, turnId: string, openDetails: ReadonlySet<string>, label?: string): HTMLElement {
+    const row = create('li', 'runtime-tool-item');
+    const details = create('details', 'runtime-tool-detail');
+    const detailKey = JSON.stringify([turnId, tool.id]);
+    details.dataset.toolDetail = detailKey;
+    details.dataset.toolOutcome = tool.status;
+    details.open = openDetails.has(detailKey);
+
+    const summary = create('summary', 'runtime-tool-row');
+    summary.dataset.toolStatus = tool.status;
+    const action = toolActionLabel(tool.action, tool.category);
+    const command = tool.details?.command;
+    const display = command ? (label ? label + ' · ' + command : command) : label ?? action;
+    summary.title = command ? action + ' · ' + command : action;
+    summary.append(statusDot(tool.status), create('span', 'runtime-tool-label' + (command ? ' runtime-tool-command' : ''), display),
+        create('span', 'runtime-tool-state', toolStatusLabel(tool)), toolDuration(tool));
+    details.append(summary, renderToolDetail(tool));
+    row.append(details);
+    return row;
+}
+
+function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>): HTMLElement {
     const details = create('details', 'runtime-tools');
     details.dataset.toolTurn = turnId;
     details.open = open;
@@ -272,11 +387,33 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     if (active.length) summary.append(toolDuration(active[0]));
     const rows = create('ul', 'runtime-tool-rows');
 
-    for (const tool of ordered) {
-        const row = create('li', 'runtime-tool-row');
-        row.dataset.toolStatus = tool.status;
-        row.append(statusDot(tool.status), create('span', 'runtime-tool-label', toolActionLabel(tool.action, tool.category)),
-            create('span', 'runtime-tool-state', toolStatusLabels[tool.status]), toolDuration(tool));
+    for (const group of groupToolActivity(ordered)) {
+        const first = group.tools[0];
+        if (group.tools.length === 1) {
+            rows.append(renderToolRow(first, turnId, openDetails));
+            continue;
+        }
+
+        const row = create('li', 'runtime-tool-group');
+        const repeated = create('details', 'runtime-repeated-tools');
+        const groupKey = JSON.stringify([turnId, first.id]);
+        repeated.dataset.toolGroup = groupKey;
+        repeated.open = openGroups.has(groupKey);
+        const groupSummary = create('summary', 'runtime-tool-group-summary');
+        groupSummary.title = toolActionLabel(first.action, first.category);
+        groupSummary.append(statusDot('completed'),
+            create('span', 'runtime-tool-label', toolActionLabel(first.action, first.category)),
+            create('span', 'runtime-tool-count', '×' + group.tools.length),
+            create('span', 'runtime-tool-state', toolStatusLabels.completed));
+        if (group.totalDurationMs !== undefined) {
+            const total = formatDuration(group.totalDurationMs);
+            groupSummary.append(create('span', 'runtime-tool-duration', t(total + ' total', 'Tổng ' + total)));
+        }
+
+        const children = create('ul', 'runtime-tool-group-rows');
+        group.tools.forEach((tool, index) => children.append(renderToolRow(tool, turnId, openDetails, t('Step ', 'Bước ') + (index + 1))));
+        repeated.append(groupSummary, children);
+        row.append(repeated);
         rows.append(row);
     }
 
@@ -284,7 +421,7 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     return details;
 }
 
-function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean): HTMLElement {
+function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>, drafting: boolean): HTMLElement {
     const user = message.role === 'user';
     const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
     bubble.dataset.messageId = message.id;
@@ -294,7 +431,11 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     const header = create('header', 'message-header');
     if (!user) header.append(avatar(agent));
 
-    header.append(create('strong', '', user ? t('You', 'Bạn') : agent.name), create('time', '', timeLabel(message.createdAt)));
+    const timestamp = create('time', '', timeLabel(message.createdAt));
+    timestamp.dateTime = message.createdAt;
+    const date = new Date(message.createdAt);
+    if (Number.isFinite(date.getTime())) timestamp.title = date.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US');
+    header.append(create('strong', '', user ? t('You', 'Bạn') : agent.name), timestamp);
     bubble.append(header);
 
     const content = create('div', 'runtime-content');
@@ -302,7 +443,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     else if (message.content) renderMarkdown(content, message.content);
     else if (message.status === 'running') content.append(create('p', 'message-wait', t('Waiting for response…', 'Đang chờ phản hồi…')));
 
-    if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded));
+    if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded, openGroups, openDetails));
     bubble.append(content);
 
     if (!user && message.error) {
@@ -314,8 +455,12 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
 
     if (!user && message.status !== 'idle') {
         const status = create('div', 'runtime-message-status');
-        const elapsed = elapsedTime(message.createdAt, message.status === 'running' ? undefined : message.updatedAt);
-        status.append(statusDot(message.status), create('span', '', statusLabel(message.status) + (elapsed ? ' · ' + elapsed : '')));
+        const progress = create('span', 'runtime-run-progress', progressLabel(message, drafting));
+        if (drafting && message.status === 'running') progress.dataset.drafting = 'true';
+        status.append(statusDot(message.status), progress);
+        if (message.status !== 'running' && message.content) {
+            status.append(copyButton(t('Copy response', 'Sao chép phản hồi'), message.content, 'runtime-response-copy'));
+        }
         bubble.append(status);
         if (message.status === 'failed' || message.status === 'interrupted') {
             const retry = actionButton('retry-turn', t('Retry', 'Thử lại'), 'runtime-retry');
@@ -336,6 +481,7 @@ export function renderMessages(
     newSession: boolean,
     tools: ReadonlyMap<string, ToolActivity[]> = new Map(),
     queuedPrompt?: string,
+    draftingTurn?: string,
 ): void {
     const scrollTop = transcript.scrollTop;
     const stickToBottom = transcript.scrollHeight - scrollTop - transcript.clientHeight < 80;
@@ -344,7 +490,12 @@ export function renderMessages(
     if (loading && !messages.length) container.append(create('p', 'runtime-empty', t('Loading conversation…', 'Đang tải hội thoại…')));
 
     const opened = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-turn][open]')].map(details => details.dataset.toolTurn));
-    for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [], opened.has(message.turnId)));
+    const openGroups = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-group][open]')]
+        .map(details => details.dataset.toolGroup!));
+    const openDetails = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-detail][open]')]
+        .map(details => details.dataset.toolDetail!));
+    for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [],
+        opened.has(message.turnId), openGroups, openDetails, draftingTurn === message.turnId));
 
     if (!loading && !messages.length && !error && !queuedPrompt) {
         const welcome = create('div', 'runtime-welcome');
@@ -385,7 +536,7 @@ export function renderMessages(
     transcript.scrollTop = stickToBottom ? transcript.scrollHeight : scrollTop;
 }
 
-export function updateVisibleMessage(transcript: HTMLElement, message: ChatMessage): boolean {
+export function updateVisibleMessage(transcript: HTMLElement, message: ChatMessage, drafting: boolean): boolean {
     const content = transcript.querySelector<HTMLElement>(
         '[data-message-id="' + CSS.escape(message.id) + '"] .runtime-content',
     );
@@ -394,6 +545,15 @@ export function updateVisibleMessage(transcript: HTMLElement, message: ChatMessa
 
     const stickToBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 80;
     renderMarkdown(content, message.content);
+    // This path runs only on an actual provider text delta, not an idle timer.
+    if (message.status === 'running') {
+        const progress = content.parentElement?.querySelector<HTMLElement>('.runtime-run-progress');
+        if (progress) {
+            if (drafting) progress.dataset.drafting = 'true';
+            else delete progress.dataset.drafting;
+            progress.textContent = progressLabel(message, drafting);
+        }
+    }
 
     if (stickToBottom) transcript.scrollTop = transcript.scrollHeight;
 
@@ -407,9 +567,9 @@ export function updateRunningDuration(transcript: HTMLElement, message: ChatMess
     if (!message || message.status !== 'running') return;
 
     const label = transcript.querySelector<HTMLElement>(
-        '[data-message-id="' + CSS.escape(message.id) + '"] .runtime-message-status span:last-child',
+        '[data-message-id="' + CSS.escape(message.id) + '"] .runtime-run-progress',
     );
-    if (label) label.textContent = statusLabel('running') + ' · ' + elapsedTime(message.createdAt);
+    if (label) label.textContent = progressLabel(message, (label as HTMLElement).dataset.drafting === 'true');
 }
 
 export function configureRuntimeChrome(): void {

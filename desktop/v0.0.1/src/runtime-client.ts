@@ -80,14 +80,29 @@ export interface Turn {
 export type ToolCategory = 'command' | 'file' | 'search' | 'web' | 'mcp' | 'tool';
 export type ToolStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 export type ToolAction = 'list-files' | 'read-file' | 'search-code' | 'git-status' | 'git-diff'
-    | 'git-log' | 'test' | 'build' | 'terminal' | 'edit-file' | 'search-web' | 'browser'
+    | 'git-log' | 'test' | 'build' | 'terminal' | 'wait' | 'edit-file' | 'search-web' | 'browser'
     | 'app' | 'mcp' | 'generic';
+
+export interface ToolDetails {
+    tool: string;
+    command?: string;
+    commandOmitted?: boolean;
+    waitSeconds?: number;
+    exitCode?: number;
+    outputBytes?: number;
+    outputLines?: number;
+    outputPreview?: string[];
+    outputOmitted?: boolean;
+    resultCount?: number;
+    failure?: 'exit' | 'provider' | 'cancelled' | 'missing-result';
+}
 
 export interface ToolActivity {
     id: string;
     category: ToolCategory;
     status: ToolStatus;
     action?: ToolAction;
+    details?: ToolDetails;
     startedAt?: number;
     updatedAt?: number;
 }
@@ -99,6 +114,7 @@ export interface ToolActivityRecord {
     toolCategory: ToolCategory;
     toolStatus: ToolStatus;
     toolAction?: ToolAction;
+    toolDetails?: ToolDetails;
     startedAt?: number;
     updatedAt?: number;
 }
@@ -112,6 +128,7 @@ export interface RunEvent {
     toolCategory?: ToolCategory;
     toolStatus?: ToolStatus;
     toolAction?: ToolAction;
+    toolDetails?: ToolDetails;
     startedAt?: number;
     updatedAt?: number;
     delta?: string;

@@ -283,6 +283,7 @@ def run():
             wait_presence(page,'black','leisure')
             send(page,0,'normal minh')
             send(page,1,'cancel me')
+            page.wait_for_function("() => {\n                const progress=document.querySelectorAll('.chat-pane')[0]?.querySelector('.runtime-run-progress[data-drafting=true]');\n                return progress?.textContent.includes('Đang soạn phản hồi') && progress.textContent.includes('Đang làm việc');\n            }", timeout=30000)
             wait_presence(page,'black','work')
             wait_presence(page,'orange','work')
             wait_pane(page,0,'Early ')

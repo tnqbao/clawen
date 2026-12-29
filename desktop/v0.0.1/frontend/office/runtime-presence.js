@@ -7,8 +7,8 @@ const WORK_SCREENS = new Set(['work-main', 'work-file', 'work-browser', 'work-ap
 const ACTIVITY_LABELS = new Set([
     'Liệt kê thư mục', 'Đọc tệp', 'Tìm mã nguồn', 'Kiểm tra Git',
     'Xem thay đổi', 'Xem lịch sử Git', 'Chạy kiểm thử', 'Build dự án',
-    'Chạy lệnh', 'Sửa tệp', 'Tìm trên web', 'Duyệt web', 'Dùng ứng dụng',
-    'Công cụ MCP', 'Làm việc với tệp', 'Tìm kiếm', 'Công cụ', 'Đang xử lý yêu cầu',
+    'Chạy lệnh', 'Chờ', 'Sửa tệp', 'Tìm trên web', 'Duyệt web', 'Dùng ứng dụng',
+    'Công cụ MCP', 'Làm việc với tệp', 'Tìm kiếm', 'Công cụ', 'Công cụ khác', 'Đang xử lý yêu cầu',
 ]);
 
 export function desiredPresence(agent, summoned = false) {

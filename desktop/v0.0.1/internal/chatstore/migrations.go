@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 5
+const schemaVersion = 7
 
 var migrationV1 = []string{
 	`CREATE TABLE sessions (
@@ -56,6 +56,31 @@ var migrationV4 = []string{
 	`ALTER TABLE tool_activity ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0`,
 }
 
+// SQLite cannot widen a column CHECK constraint in-place. Rebuild only the
+// redacted activity table within the enclosing migration transaction.
+var migrationV6 = []string{
+	`CREATE TABLE tool_activity_v6 (
+		assistant_message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+		tool_id TEXT NOT NULL,
+		category TEXT NOT NULL CHECK(category IN ('command','file','search','web','mcp','tool')),
+		status TEXT NOT NULL CHECK(status IN ('running','completed','failed','cancelled')),
+		created_at INTEGER NOT NULL,
+		action TEXT NOT NULL DEFAULT 'generic' CHECK (action IN ('generic','list-files','read-file','search-code','git-status','git-diff','git-log','test','build','terminal','wait','edit-file','search-web','browser','app','mcp')),
+		updated_at INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (assistant_message_id, tool_id)
+	)`,
+	`INSERT INTO tool_activity_v6 (assistant_message_id,tool_id,category,status,created_at,action,updated_at)
+		SELECT assistant_message_id,tool_id,category,status,created_at,action,updated_at FROM tool_activity`,
+	`DROP TABLE tool_activity`,
+	`ALTER TABLE tool_activity_v6 RENAME TO tool_activity`,
+}
+
+// Older step rows contain lifecycle metadata only. Empty details remain
+// explicitly unavailable; never infer or retrieve a historical raw log.
+var migrationV7 = []string{
+	`ALTER TABLE tool_activity ADD COLUMN details TEXT NOT NULL DEFAULT '' CHECK(length(details) <= 2048)`,
+}
+
 func (s *Store) migrate(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -72,7 +97,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		return fmt.Errorf("unsupported chat schema version %d (expected at most %d)", version, schemaVersion)
 	}
 
-	migrations := [][]string{migrationV1, migrationV2, migrationV3, migrationV4, migrationV5}
+	migrations := [][]string{migrationV1, migrationV2, migrationV3, migrationV4, migrationV5, migrationV6, migrationV7}
 	for next := version; next < schemaVersion; next++ {
 		if err := applyMigration(ctx, tx, next+1, migrations[next]); err != nil {
 			return err

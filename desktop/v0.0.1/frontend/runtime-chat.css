@@ -251,8 +251,7 @@
 .runtime-message .message-header { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; font-size: 12px; color: var(--muted); }
 .message-header img { width: 18px; height: 18px; border-radius: 5px; }
 .message-header strong { font-weight: 550; }
-.message-header time { font-size: 10px; margin-left: 2px; opacity: 0; }
-.runtime-message:hover .message-header time, .runtime-message:focus-within .message-header time { opacity: 1; }
+.message-header time { font-size: 10px; margin-left: 2px; color: var(--muted); }
 .runtime-message.user-message { width: fit-content; max-width: 88%; margin-left: auto; background: var(--card); border-radius: 12px 12px 4px 12px; padding: 9px 13px; }
 .user-message .message-header { display: none; }
 .runtime-content { font-size: 14px; line-height: 22px; }
@@ -337,6 +336,42 @@
 .runtime-tool-rows { margin: 2px 0 6px 8px; border-left: 1px solid var(--line); padding: 0 0 0 10px; list-style: none; }
 .runtime-tool-row { min-height: 24px; display: flex; align-items: center; gap: 7px; color: var(--text); }
 .runtime-tool-row[data-tool-status=running] { color: var(--text); }
+.runtime-tool-row { cursor: pointer; list-style: none; border-radius: 5px; }
+.runtime-tool-row::-webkit-details-marker { display: none; }
+.runtime-tool-row::before { content: '›'; width: 9px; flex: none; color: var(--muted); }
+.runtime-tool-detail[open] > .runtime-tool-row::before { transform: rotate(90deg); }
+.runtime-tool-row:hover { background: var(--hover); }
+.runtime-tool-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.runtime-tool-command, .runtime-tool-mono, .runtime-tool-output { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+.runtime-tool-detail-body { margin: 4px 0 7px 12px; padding: 7px 9px; min-width: 0; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: var(--card); overflow-wrap: anywhere; }
+.runtime-tool-detail-fields { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 4px 10px; margin: 0; font-size: 11px; }
+.runtime-tool-detail-fields dt { color: var(--muted); }
+.runtime-tool-detail-fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.runtime-tool-detail-caption { margin-top: 6px; color: var(--muted); font-size: 11px; }
+.runtime-tool-output { margin: 4px 0 0; max-height: 160px; overflow: auto; padding: 7px; border-radius: 4px; background: var(--chat); color: var(--text); font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.runtime-tool-note { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.runtime-tool-note:first-child { margin-top: 0; }
+.runtime-tool-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+.runtime-tool-copy, .runtime-response-copy { color: var(--muted); font-size: 11px; padding: 3px 6px; border-radius: 4px; flex: none; }
+.runtime-tool-copy:hover, .runtime-response-copy:hover { background: var(--hover); color: var(--text); }
+.runtime-response-copy { margin-left: auto; }
+.runtime-tool-detail[data-tool-outcome=failed] .runtime-tool-output { color: var(--danger); }
+
+
+.runtime-tool-group-summary { display: flex; align-items: center; min-height: 24px; gap: 6px; cursor: pointer; list-style: none; color: var(--text); border-radius: 5px; }
+.runtime-tool-group-summary::before { content: '›'; width: 9px; flex: none; color: var(--muted); }
+.runtime-repeated-tools[open] > .runtime-tool-group-summary::before { transform: rotate(90deg); }
+.runtime-tool-group-summary::-webkit-details-marker { display: none; }
+.runtime-tool-group-summary:hover { background: var(--hover); }
+.runtime-tool-group-summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.runtime-tool-group-summary .runtime-tool-count { flex: none; white-space: nowrap; }
+@media (max-width: 480px) {
+    /* Only completed rows are grouped. The green dot remains visible. */
+    .runtime-tool-group-summary .runtime-tool-state { display: none; }
+    .runtime-tool-group-summary .runtime-tool-duration { margin-left: auto; }
+}
+.runtime-tool-group-rows { margin: 2px 0 4px 9px; padding: 0 0 0 9px; border-left: 1px solid var(--line); list-style: none; }
+
 .runtime-retry { min-height: 27px; padding: 4px 8px; margin-top: 7px; border: 1px solid var(--line); border-radius: 5px; font-size: 12px; }
 
 .runtime-welcome { max-width: 360px; width: 100%; margin: auto; text-align: center; padding: 12px; flex-shrink: 0; overflow-wrap: anywhere; animation: welcome-in .2s ease-out; }
@@ -519,3 +554,8 @@
 
 .runtime-live .rail-brand { width: 20px; height: 20px; }
 .runtime-live.dark .rail-brand { filter: invert(1); }
+
+@media (max-width: 380px) {
+    .runtime-tool-detail-fields { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .runtime-tool-detail-fields dd:not(:last-child) { margin-bottom: 4px; }
+}

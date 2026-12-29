@@ -92,6 +92,7 @@ type Event struct {
 	ToolCategory agentcli.ToolCategory `json:"toolCategory,omitempty"`
 	ToolStatus   agentcli.ToolStatus   `json:"toolStatus,omitempty"`
 	ToolAction   toolaction.Action     `json:"toolAction,omitempty"`
+	ToolDetails  *toolaction.Details   `json:"toolDetails,omitempty"`
 	StartedAt    int64                 `json:"startedAt,omitempty"`
 	UpdatedAt    int64                 `json:"updatedAt,omitempty"`
 }
