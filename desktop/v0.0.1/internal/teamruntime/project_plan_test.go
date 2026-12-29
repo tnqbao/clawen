@@ -59,6 +59,9 @@ func TestProjectPlanAutomaticMixedProviders(t *testing.T) {
 			t.Fatalf("missing roster data %q", value)
 		}
 	}
+	if !strings.Contains(planner.Prompt, "one coherent assignment per teammate") || !strings.Contains(planner.Prompt, "dependencies only when") {
+		t.Fatal("planner efficiency guidance missing")
+	}
 	if strings.Contains(planner.Prompt, outsider.ID) {
 		t.Fatal("out-of-project agent leaked")
 	}
@@ -90,8 +93,7 @@ func TestProjectPlanAutomaticMixedProviders(t *testing.T) {
 	if first.Provider == second.Provider {
 		t.Fatal("mixed providers lost")
 	}
-	if !strings.Contains(first.Prompt, "requiredSkillIds") || !strings.Contains(second.Prompt, "assignmentReason") ||
-		!strings.Contains(second.Prompt, "one coherent assignment per teammate") || !strings.Contains(second.Prompt, "dependencies only when") {
+	if !strings.Contains(first.Prompt, "requiredSkillIds") || !strings.Contains(second.Prompt, "assignmentReason") {
 		t.Fatal("assignment metadata missing")
 	}
 	f.registry.controls["codex"] <- struct{}{}
