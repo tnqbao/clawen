@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 
 export type LayoutPanel = 'conversations' | 'office' | 'chat';
@@ -17,19 +17,19 @@ export interface LayoutSettingsController {
 
 export function mountLayoutSettings(host: HTMLElement, controller: LayoutSettingsController): void {
     const labels = {
-        title: t('Workspace layout', 'Bố cục không gian làm việc'),
-        visibility: t('Show', 'Hiện'),
-        left: t('Move left', 'Sang trái'),
-        right: t('Move right', 'Sang phải'),
-        description: t('Reorder or hide panels as you prefer. Narrow windows collapse the layout automatically.', 'Sắp xếp hoặc ẩn các khung theo ý muốn. Cửa sổ hẹp tự thu gọn bố cục.'),
-        resetTitle: t('Default layout', 'Bố cục mặc định'),
-        resetHint: t('Restore panel positions and sizes without deleting conversations.', 'Khôi phục vị trí và kích thước các khung, không xóa hội thoại.'),
-        reset: t('Reset', 'Đặt lại'),
+        title: translate('layout_settings_workspace_layout'),
+        visibility: translate('layout_settings_show'),
+        left: translate('layout_settings_move_left'),
+        right: translate('layout_settings_move_right'),
+        description: translate('layout_settings_reorder_or_hide_panels_as_you_prefer'),
+        resetTitle: translate('layout_settings_default_layout'),
+        resetHint: translate('layout_settings_restore_panel_positions_and_sizes_without_deleting'),
+        reset: translate('layout_settings_reset'),
     };
     const panelNames: Record<LayoutPanel, string> = {
-        conversations: t('Conversations', 'Hội thoại'),
-        chat: t('AI Chat', 'Chat AI'),
-        office: t('Office', 'Văn phòng'),
+        conversations: translate('layout_settings_conversations'),
+        chat: translate('layout_settings_ai_chat'),
+        office: translate('layout_settings_office'),
     };
 
     const group = node('section', 'settings-group settings-layout');

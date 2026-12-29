@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import type { ProviderSettings } from './provider-settings.js';
 import type { AgentIdentity } from './runtime-client.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
@@ -68,7 +68,7 @@ class Onboarding {
         const loading = node('div', 'setup-loading');
         loading.setAttribute('role', 'status');
         loading.setAttribute('aria-live', 'polite');
-        loading.append(mascot('black'), node('strong', '', t('Loading workspace…', 'Đang tải workspace…')));
+        loading.append(mascot('black'), node('strong', '', translate('onboarding_loading_workspace')));
         document.body.append(loading);
         this.loading = loading;
     }
@@ -103,12 +103,12 @@ class Onboarding {
         logo.height = 32;
         branding.append(logo, node('span', '', 'Clawen'));
 
-        const heading = node('h1', 'setup-heading', t('Welcome to Clawen', 'Chào mừng đến Clawen'));
+        const heading = node('h1', 'setup-heading', translate('onboarding_welcome_to_clawen'));
         heading.id = 'onboardingTitle';
-        const intro = node('p', 'setup-subtitle', t('Your AI team, in a workspace of its own.', 'Đội ngũ AI của bạn, trong một không gian làm việc riêng.'));
+        const intro = node('p', 'setup-subtitle', translate('onboarding_your_ai_team_in_a_workspace_of'));
 
         const team = node('div', 'onboarding-team');
-        team.setAttribute('aria-label', t('Agent team', 'Đội agent'));
+        team.setAttribute('aria-label', translate('onboarding_agent_team'));
 
         for (const agent of this.agents) {
             const card = node('div', 'onboarding-mascot');
@@ -120,11 +120,11 @@ class Onboarding {
             team.append(card);
         }
 
-        const note = node('p', 'onboarding-note', t('Clawen uses providers and sign-ins already available on your device. You can also set them up later.', 'Clawen sử dụng provider và đăng nhập hiện có trên máy. Bạn cũng có thể thiết lập sau.'));
+        const note = node('p', 'onboarding-note', translate('onboarding_clawen_uses_providers_and_sign_ins_already'));
         const footer = node('footer', 'onboarding-actions');
-        const skip = button(t('Skip', 'Bỏ qua'));
+        const skip = button(translate('onboarding_skip'));
         skip.id = 'onboardingSkip';
-        const configure = button(t('Set up providers', 'Thiết lập provider'), 'setup-primary');
+        const configure = button(translate('onboarding_set_up_providers'), 'setup-primary');
         configure.id = 'onboardingConfigure';
 
         skip.addEventListener('click', () => dialog.close());

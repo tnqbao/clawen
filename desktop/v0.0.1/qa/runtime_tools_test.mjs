@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-const i18nSource = await readFile(new URL('../frontend/i18n.js', import.meta.url));
+const i18nSource = Buffer.from((await readFile(new URL('../frontend/i18n.js', import.meta.url), 'utf8'))
+    .replace('./translations.js', new URL('../frontend/translations.js', import.meta.url).href));
 const i18nURL = 'data:text/javascript;base64,' + i18nSource.toString('base64');
 const displaySource = (await readFile(new URL('../frontend/tool-display.js', import.meta.url), 'utf8'))
     .replace('./i18n.js', i18nURL);
