@@ -109,6 +109,7 @@ type Service struct {
 	registry       Registry
 	publish        func(Event)
 	personalFolder func(agentID string) (string, error)
+	remoteTarget   RemoteTargetResolver
 
 	// The lifecycle lock prevents the store from closing during an RPC.
 	lifecycle sync.RWMutex
@@ -302,6 +303,10 @@ func (s *Service) personalWorkspace(agentID string) (string, error) {
 }
 
 func (s *Service) executionWorkspace(session chatstore.Session) (string, error) {
+	if session.HostID != "" {
+		return session.WorkingDir, nil
+	}
+
 	if session.Personal {
 		folder, err := s.personalWorkspace(session.AgentID)
 		if err != nil || folder != session.WorkingDir {
@@ -450,6 +455,10 @@ func (s *Service) prepareRun(session chatstore.Session, agent chatstore.Agent, p
 		SessionID: session.ProviderSessionID, Model: session.Model, Effort: session.Effort,
 	}
 
+	if session.HostID != "" {
+		return s.prepareRemoteRun(session, request)
+	}
+
 	run, err := s.registry.Prepare(request)
 	if err != nil {
 		return nil, providerPreparationError(err)
@@ -462,6 +471,9 @@ func (s *Service) prepareRun(session chatstore.Session, agent chatstore.Agent, p
 // any provider process can begin; an unsuccessful callback never launches it.
 func (s *Service) startPreparedTurn(ctx context.Context, session chatstore.Session, prompt string, run agentcli.RunFunc, beforeLaunch func(chatstore.Session, chatstore.Turn) error) (chatstore.Turn, error) {
 	turn, err := s.store.StartTurnWithModelOptions(ctx, session.ID, prompt, session.Model, session.Effort)
+	if errors.Is(err, chatstore.ErrRemoteResumeBlocked) {
+		return chatstore.Turn{}, err
+	}
 	if errors.Is(err, chatstore.ErrConflict) {
 		return chatstore.Turn{}, ErrBusy
 	}

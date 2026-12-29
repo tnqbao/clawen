@@ -12,7 +12,7 @@ import (
 // RemoteRequest carries the durable scope recorded for the provider session.
 // Local requests must use Prepare instead. The caller supplies a target loaded
 // from the saved host store for an explicitly selected workspace.
-var ErrRemoteStopUnconfirmed = errors.New("remote connection interrupted; wait for the remote timeout before resuming")
+var ErrRemoteStopUnconfirmed = errors.New("remote stop could not be confirmed; start a new conversation")
 
 type RemoteRequest struct {
 	Request
@@ -99,20 +99,22 @@ func (r *Registry) prepareRemote(target workspacehost.Target, req RemoteRequest,
 		return nil, err
 	}
 
+	return preparedProviderRun(command.Executable, command.Args, "", req.Request, a, true), nil
+}
+
+func preparedProviderRun(executable string, args []string, workingDirectory string, req Request, a adapter, remote bool) RunFunc {
 	return func(ctx context.Context, emit func(Event)) error {
 		state := &streamState{emit: emit, expectedSessionID: req.SessionID}
-		err := runProcessIn(ctx, command.Executable, command.Args, "", req.Prompt, a.parser(), state)
-		if ctx.Err() != nil {
+		err := runProcessIn(ctx, executable, args, workingDirectory, req.Prompt, a.parser(), state)
+		if remote && ctx.Err() != nil {
 			err = ErrRemoteStopUnconfirmed
 		}
 		state.finishTools(err)
-
 		if err != nil {
 			state.send(Event{Kind: Failed, Text: err.Error(), SessionID: state.sessionID})
 			return err
 		}
-
-		state.send(Event{Kind: Completed, SessionID: state.sessionID})
+		state.send(state.completedEvent())
 		return nil
-	}, nil
+	}
 }

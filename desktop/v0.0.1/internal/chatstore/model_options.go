@@ -32,7 +32,7 @@ func (s *Store) SetSessionModelOptions(ctx context.Context, sessionID, model, ef
 		return Session{}, scanError(err)
 	}
 
-	if session.TeamManaged || session.Status == StatusRunning {
+	if session.HostID != "" || session.TeamManaged || session.Status == StatusRunning {
 		return Session{}, ErrConflict
 	}
 

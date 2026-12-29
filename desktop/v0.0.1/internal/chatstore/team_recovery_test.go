@@ -244,7 +244,12 @@ func createV4Fixture(t *testing.T, path string) (Session, []Message) {
 	}
 	must(t, s.AppendAssistant(ctx, turn.ID, "old result"))
 	must(t, s.SaveProviderSession(ctx, turn.ID, "historical-provider-id"))
-	must(t, s.FinishTurn(ctx, turn.ID, StatusCompleted, ""))
+	// Finish through the authentic v4 schema, not current remote-binding logic.
+	completedAt := time.Now().UTC().UnixNano()
+	_, err = db.ExecContext(ctx, "UPDATE messages SET status=?,updated_at=? WHERE turn_id=? AND role=?", StatusCompleted, completedAt, turn.ID, RoleAssistant)
+	must(t, err)
+	_, err = db.ExecContext(ctx, "UPDATE sessions SET status=?,updated_at=? WHERE id=?", StatusCompleted, completedAt, id)
+	must(t, err)
 	// Read the authentic v4 columns before the additive migration.
 	var created, updated int64
 	err = db.QueryRowContext(ctx, "SELECT "+strings.TrimSuffix(sessionColumns, ", sessions.team_managed, sessions.model, sessions.effort")+sessionJoin+" WHERE sessions.id=?", id).Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir, &session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal)

@@ -114,7 +114,7 @@ func (s *Store) ForkSession(ctx context.Context, input ForkInput) (Session, erro
 }
 
 func validateForkSource(ctx context.Context, tx *sql.Tx, source Session) error {
-	if source.TeamManaged || source.Status != StatusCompleted || !validModelOptions(source.Model, source.Effort) {
+	if source.HostID != "" || source.TeamManaged || source.Status != StatusCompleted || !validModelOptions(source.Model, source.Effort) {
 		return ErrForkUnavailable
 	}
 

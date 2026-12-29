@@ -46,6 +46,10 @@ type Session struct {
 	ForkContextMode      string   `json:"forkContextMode,omitempty"`
 	ForkContextTruncated bool     `json:"forkContextTruncated"`
 
+	HostID              string `json:"hostId,omitempty"`
+	HostScope           string `json:"-"`
+	RemoteResumeBlocked bool   `json:"remoteResumeBlocked,omitempty"`
+
 	ID                string    `json:"id"`
 	AgentID           string    `json:"agentId"`
 	WorkspaceID       string    `json:"workspaceId"`

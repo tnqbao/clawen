@@ -60,6 +60,9 @@ func (s *Service) SetSessionModelOptions(sessionID, model, effort string) (chats
 	if err != nil {
 		return chatstore.Session{}, ErrStorage
 	}
+	if session.HostID != "" {
+		return chatstore.Session{}, ErrModelOptions
+	}
 	if session.TeamManaged {
 		return chatstore.Session{}, ErrTeamSession
 	}

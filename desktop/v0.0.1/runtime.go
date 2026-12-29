@@ -73,6 +73,8 @@ func (r *Runtime) startup(ctx context.Context) {
 		return
 	}
 
+	service.ConfigureRemote(r.resolveRemoteWorkspaceTarget)
+
 	team, err := teamruntime.New(store, service, func(event teamdomain.Event) {
 		wailsruntime.EventsEmit(ctx, teamEventTopic, event)
 	})
