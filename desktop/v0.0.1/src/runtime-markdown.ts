@@ -1,3 +1,5 @@
+import { codeBlock } from './runtime-code.js';
+
 // Render a deliberately small Markdown subset. Raw HTML stays plain text;
 // provider output is never inserted into innerHTML or interpreted as scripts.
 function inline(text: string): DocumentFragment {
@@ -28,23 +30,13 @@ function paragraph(lines: string[]): HTMLElement {
     return node;
 }
 
-function codeBlock(language: string, lines: string[]): HTMLElement {
-    const container = document.createElement('div');
-    container.className = 'runtime-code-block';
+function openingFence(line: string): RegExpMatchArray | null {
+    return line.match(/^\s*(`{3,}|~{3,})[ \t]*([\w+#.-]*)[ \t]*(?:[^`~]*)$/);
+}
 
-    if (language) {
-        const label = document.createElement('div');
-        label.className = 'runtime-code-language';
-        label.textContent = language;
-        container.append(label);
-    }
-
-    const pre = document.createElement('pre');
-    const code = document.createElement('code');
-    code.textContent = lines.join('\n');
-    pre.append(code);
-    container.append(pre);
-    return container;
+function closingFence(line: string, marker: string): boolean {
+    const candidate = line.trim();
+    return candidate.length >= marker.length && [...candidate].every(char => char === marker[0]);
 }
 
 export function renderMarkdown(target: HTMLElement, text: string): void {
@@ -60,15 +52,15 @@ export function renderMarkdown(target: HTMLElement, text: string): void {
             continue;
         }
 
-        const fence = line.match(/^\s*```([\w+-]*)\s*$/);
+        const fence = openingFence(line);
         if (fence) {
             const code: string[] = [];
             index++;
 
-            while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) code.push(lines[index++]);
+            while (index < lines.length && !closingFence(lines[index], fence[1])) code.push(lines[index++]);
 
             if (index < lines.length) index++;
-            blocks.push(codeBlock(fence[1], code));
+            blocks.push(codeBlock(fence[2], code));
             continue;
         }
 
@@ -104,7 +96,7 @@ export function renderMarkdown(target: HTMLElement, text: string): void {
         const prose = [line];
         index++;
         while (index < lines.length && lines[index].trim()
-            && !/^\s*(```|#{1,4}\s|[-+*]\s|\d+\.\s)/.test(lines[index])) {
+            && !openingFence(lines[index]) && !/^\s*(#{1,4}\s|[-+*]\s|\d+\.\s)/.test(lines[index])) {
             prose.push(lines[index++]);
         }
 

@@ -257,11 +257,65 @@
 .agent-message .runtime-content h3, .agent-message .runtime-content h4, .agent-message .runtime-content h5, .agent-message .runtime-content h6 { font-size: 14px; margin: 16px 0 7px; font-weight: 650; line-height: 1.5; }
 .agent-message .runtime-content ul, .agent-message .runtime-content ol { padding-left: 21px; margin: 6px 0 12px; }
 .agent-message .runtime-content li { margin: 4px 0; }
-.runtime-content code { color: var(--code-text); font: 12px/1.65 ui-monospace, Consolas, monospace; }
-.runtime-content :not(pre) > code { background: var(--code-bg); border-radius: 4px; padding: 2px 4px; }
-.runtime-code-block { margin: 11px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); overflow: hidden; }
-.runtime-code-language { padding: 6px 10px; color: var(--muted); border-bottom: 1px solid var(--line); font-size: 11px; }
-.runtime-code-block pre { overflow-x: auto; padding: 10px 12px; margin: 0; white-space: pre; font: 12px/1.6 ui-monospace, Consolas, monospace; }
+/* Semantic code tokens, local to chat and following the selected app theme. */
+.runtime-content {
+    --syntax-keyword: #7040a7;
+    --syntax-string: #166536;
+    --syntax-number: #98520e;
+    --syntax-name: #0c58a7;
+    --syntax-type: #076e76;
+    --syntax-comment: #616b75;
+    --syntax-added: #166536;
+    --syntax-removed: #ac3344;
+}
+
+[data-theme="dark"] .runtime-content {
+    --syntax-keyword: #c6a4f3;
+    --syntax-string: #a5d6a7;
+    --syntax-number: #efbc85;
+    --syntax-name: #8cbcf7;
+    --syntax-type: #86d5d1;
+    --syntax-comment: #a0a5ae;
+    --syntax-added: #91d5a6;
+    --syntax-removed: #f5a2ae;
+}
+
+[data-theme="dracula"] .runtime-content {
+    --syntax-keyword: #ff79c6;
+    --syntax-string: #f1fa8c;
+    --syntax-number: #bd93f9;
+    --syntax-name: #50fa7b;
+    --syntax-type: #8be9fd;
+    --syntax-comment: #a0a8d8;
+    --syntax-added: #50fa7b;
+    --syntax-removed: #ff8a97;
+}
+
+.runtime-content code { color: var(--code-text); font: 12.5px/1.65 ui-monospace, Consolas, monospace; font-variant-ligatures: none; }
+.runtime-content :not(pre) > code { background: var(--code-bg); color: var(--syntax-type); border-radius: 4px; padding: 2px 4px; overflow-wrap: anywhere; }
+.runtime-code-block { min-width: 0; max-width: 100%; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); overflow: hidden; }
+.runtime-code-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--line); color: var(--muted); background: color-mix(in srgb, var(--code-bg) 65%, var(--chat)); }
+.runtime-code-language { font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runtime-code-copy { flex: none; border: 0; border-radius: 4px; padding: 3px 7px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 11px; }
+.runtime-code-copy:hover { background: var(--hover); color: var(--text); }
+.runtime-code-copy:disabled { cursor: default; }
+.runtime-code-copy-source { position: fixed; top: 0; left: -9999px; opacity: 0; pointer-events: none; }
+.runtime-code-block pre { overflow-x: auto; padding: 12px; margin: 0; white-space: pre; font: 12.5px/1.65 ui-monospace, Consolas, monospace; }
+.syntax-code .hljs-keyword, .syntax-code .hljs-selector-tag, .syntax-code .hljs-meta .hljs-keyword,
+.syntax-code .hljs-selector-pseudo { color: var(--syntax-keyword); }
+.syntax-code .hljs-string, .syntax-code .hljs-regexp, .syntax-code .hljs-meta .hljs-string,
+.syntax-code .hljs-selector-attr { color: var(--syntax-string); }
+.syntax-code .hljs-number, .syntax-code .hljs-literal, .syntax-code .hljs-symbol,
+.syntax-code .hljs-bullet { color: var(--syntax-number); }
+.syntax-code .hljs-title, .syntax-code .hljs-attr, .syntax-code .hljs-attribute,
+.syntax-code .hljs-property, .syntax-code .hljs-selector-id, .syntax-code .hljs-selector-class { color: var(--syntax-name); }
+.syntax-code .hljs-type, .syntax-code .hljs-built_in, .syntax-code .hljs-name,
+.syntax-code .hljs-tag, .syntax-code .hljs-meta { color: var(--syntax-type); }
+.syntax-code .hljs-comment, .syntax-code .hljs-quote { color: var(--syntax-comment); font-style: italic; }
+.syntax-code .hljs-addition { color: var(--syntax-added); }
+.syntax-code .hljs-deletion { color: var(--syntax-removed); }
+.syntax-code .hljs-emphasis { font-style: italic; }
+.syntax-code .hljs-strong { font-weight: 700; }
 .runtime-message-status { color: var(--muted); display: flex; align-items: center; gap: 5px; font-size: 11px; margin-top: 6px; }
 .runtime-run-details { font-size: 12px; margin: 7px 0; }
 .runtime-run-details summary { cursor: pointer; color: var(--muted); }
