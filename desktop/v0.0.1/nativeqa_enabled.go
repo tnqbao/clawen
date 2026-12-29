@@ -19,6 +19,9 @@ import (
 //go:embed qa/native-probe.js
 var nativeProbe string
 
+//go:embed qa/native-shortcut-probe.js
+var nativeShortcutProbe string
+
 func configureNativeQA(app *options.App, native *Runtime) {
 	root := os.Getenv("CLAWEN_NATIVE_QA_ROOT")
 	if !filepath.IsAbs(root) || filepath.Dir(root) != "/tmp" ||
@@ -32,7 +35,7 @@ func configureNativeQA(app *options.App, native *Runtime) {
 	}
 
 	phase := os.Getenv("CLAWEN_NATIVE_QA_PHASE")
-	if phase != "first" && phase != "restart" && phase != "terminal-input" && phase != "team-first" && phase != "team-restart" {
+	if phase != "first" && phase != "restart" && phase != "terminal-input" && phase != "team-first" && phase != "team-restart" && phase != "shortcut" {
 		log.Fatal("native QA requires a known test phase")
 	}
 
@@ -73,6 +76,10 @@ func configureNativeQA(app *options.App, native *Runtime) {
 			prior(ctx)
 		}
 
-		runtime.WindowExecJS(ctx, "window.__clawenNativeQA = "+string(fixture)+";\n"+nativeProbe)
+		probe := nativeProbe
+		if phase == "shortcut" {
+			probe = nativeShortcutProbe
+		}
+		runtime.WindowExecJS(ctx, "window.__clawenNativeQA = "+string(fixture)+";\n"+probe)
 	}
 }
