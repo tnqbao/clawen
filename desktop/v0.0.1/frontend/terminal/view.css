@@ -82,6 +82,21 @@ button:disabled { opacity: .5; cursor: default; }
 button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 button svg { width: 16px; height: 16px; }
 
+.terminal-host-select {
+    flex: 0 1 122px;
+    min-width: 58px;
+    max-width: 28%;
+    min-height: 27px;
+    padding: 2px 4px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--rail);
+    color: var(--text);
+    font: inherit;
+}
+.terminal-host-select:disabled { opacity: .75; }
+.terminal-host-select:focus-visible { outline: 2px solid var(--focus); }
+
 .workspace-control {
     display: inline-flex;
     flex: 0 1 auto;

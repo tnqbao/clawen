@@ -8,6 +8,16 @@ interface TerminalSession {
   id: string;
   cwd: string;
   shell?: string;
+  remote?: boolean;
+}
+
+interface RemoteTerminalTarget {
+  id: string;
+  name: string;
+  kind: "ssh" | "wsl";
+  directory: string;
+  scope: string;
+  available: boolean;
 }
 
 interface TerminalEvent {
@@ -19,6 +29,8 @@ interface TerminalEvent {
 
 interface NativeTerminalBridge {
   PickWorkspace(): Promise<string>;
+  ListRemoteTerminalTargets?(): Promise<RemoteTerminalTarget[]>;
+  OpenRemoteTerminal?(hostID: string, scope: string, cols: number, rows: number): Promise<TerminalSession>;
   TerminalStartDirectory?(workspaceID: string): Promise<string>;
   OpenContextTerminal?(workspaceID: string, cols: number, rows: number): Promise<TerminalSession>;
   OpenTerminal(cwd: string, cols: number, rows: number): Promise<TerminalSession>;
@@ -103,6 +115,7 @@ function decodeOutput(base64: string): Uint8Array {
 }
 
 class TerminalView {
+  private readonly hostSelect = element<HTMLSelectElement>("terminalHostSelect");
   private readonly chooseButton = element<HTMLButtonElement>("chooseWorkspace");
   private readonly openButton = element<HTMLButtonElement>("openTerminal");
   private readonly closeButton = element<HTMLButtonElement>("closeTerminal");
@@ -124,6 +137,10 @@ class TerminalView {
   private readonly host = resolveHost();
   private unsubscribe: (() => void) | null = null;
   private directory = "";
+  private remoteTargets = new Map<string, RemoteTerminalTarget>();
+  private remoteTarget: RemoteTerminalTarget | null = null;
+  private targetRequest = 0;
+  private activeRemote = false;
   private workspaceID = this.parent?.document.getElementById("terminalDock")?.dataset.workspaceId || "";
   private directoryWorkspaceID = "";
   private directoryRequest = 0;
@@ -174,6 +191,7 @@ class TerminalView {
     this.observer.observe(this.container);
     this.fitVisible();
 
+    this.hostSelect.addEventListener("change", () => this.selectRemoteTarget());
     this.chooseButton.addEventListener("click", () => void this.choose());
     this.openButton.addEventListener("click", () => void this.open());
     this.closeButton.addEventListener("click", () => void this.close());
@@ -186,7 +204,9 @@ class TerminalView {
       this.applyDockState(parseTheme(event.data.theme), event.data.expanded === true);
       const workspaceID = event.data.workspaceID;
       if (typeof workspaceID === "string" && workspaceID.length <= 128) this.setWorkspace(workspaceID);
+      const wasVisible = this.dockVisible;
       this.dockVisible = event.data.visible === true;
+      if (this.dockVisible && !wasVisible) void this.refreshRemoteTargets();
       if (event.data.startRequested === true) {
         this.initialStartRequested = true;
         if (event.data.startWorkspaceID !== this.workspaceID || this.directoryFailed) this.initialStartHandled = true;
@@ -216,6 +236,7 @@ class TerminalView {
     if (this.host) {
       this.unsubscribe = this.host.events.EventsOn(EVENT_TOPIC, event => this.receive(event));
       void this.refreshDirectory();
+      void this.refreshRemoteTargets();
     } else {
       this.emptyTitle.textContent = t("Local terminal", "Terminal cục bộ");
       this.emptyText.textContent = t("Open Clawen desktop to use the terminal.", "Mở Clawen desktop để sử dụng terminal.");
@@ -258,9 +279,14 @@ class TerminalView {
   private updateButtons(): void {
     const busy = this.choosing || this.opening || this.closing;
     const active = this.sessionID !== null;
-    this.chooseButton.disabled = !this.host || busy || active;
+    this.hostSelect.disabled = busy || active;
+    this.chooseButton.disabled = !this.host || busy || active || !!this.remoteTarget;
     this.openButton.disabled = !this.host || !this.directoryReady() || busy || active || this.pendingOutput > 0;
     this.closeButton.disabled = busy || !active;
+    const closeLabel = this.activeRemote ? t("Disconnect remote terminal", "Ngắt kết nối terminal từ xa")
+      : t("Stop terminal session (ends the shell)", "Dừng phiên terminal (kết thúc shell)");
+    this.closeButton.title = closeLabel;
+    this.closeButton.setAttribute("aria-label", closeLabel);
     const canResolve = !!this.host?.bridge.TerminalStartDirectory && !!this.host.bridge.OpenContextTerminal;
     const awaitingInitialStart = canResolve && this.initialStartRequested && !this.initialStartHandled;
     this.openButton.hidden = active || this.opening || awaitingInitialStart || !this.host;
@@ -292,7 +318,7 @@ class TerminalView {
   // Only the first explicit dock-open gesture can start a new shell automatically.
   // Never react to app startup, workspace switches or hidden layout changes alone.
   private maybeStart(): void {
-    if (!this.initialStartRequested || this.initialStartHandled || !this.dockVisible ||
+    if (this.remoteTarget || !this.initialStartRequested || this.initialStartHandled || !this.dockVisible ||
         !this.host?.bridge.TerminalStartDirectory || !this.host.bridge.OpenContextTerminal ||
         !this.directoryReady() || this.opening || this.choosing || this.closing || this.sessionID || this.disposed ||
         !this.container.clientWidth || !this.container.clientHeight) return;
@@ -302,6 +328,9 @@ class TerminalView {
   }
 
   private directoryReady(): boolean {
+    if (this.remoteTarget) {
+      return this.remoteTarget.available && !!this.remoteTarget.scope && this.directory === this.remoteTarget.directory;
+    }
     return !!this.directory && this.directoryWorkspaceID === this.workspaceID;
   }
 
@@ -309,6 +338,7 @@ class TerminalView {
     if (this.workspaceID === workspaceID) return;
 
     this.workspaceID = workspaceID;
+    if (this.remoteTarget) return;
     this.directoryRequest++;
     this.manualDirectory = false;
     // The running/starting shell keeps its actual CWD until it closes.
@@ -330,9 +360,79 @@ class TerminalView {
     this.chooseButton.title = path || t("Choose working directory", "Chọn thư mục làm việc");
   }
 
+  private async refreshRemoteTargets(): Promise<void> {
+    const bridge = this.host?.bridge;
+    if (!bridge?.ListRemoteTerminalTargets || !bridge.OpenRemoteTerminal || this.sessionID || this.opening || this.disposed) return;
+
+    const revision = ++this.targetRequest;
+    try {
+      const targets = await bridge.ListRemoteTerminalTargets();
+      if (revision !== this.targetRequest || this.disposed || this.sessionID || this.opening) return;
+
+      const previous = this.remoteTarget;
+      this.remoteTargets = new Map(targets.map(target => [target.id, target]));
+      this.hostSelect.replaceChildren(new Option(t("Local", "Cục bộ"), ""));
+
+      for (const target of targets) {
+        const label = target.kind.toUpperCase() + " · " + target.name;
+        this.hostSelect.add(new Option(target.available ? label : label + t(" (Unavailable)", " (Không khả dụng)"), target.id));
+      }
+
+      if (previous && !this.remoteTargets.has(previous.id)) {
+        const missing = {...previous, available: false, scope: ""};
+        this.remoteTargets.set(missing.id, missing);
+        this.hostSelect.add(new Option(previous.name + t(" (Unavailable)", " (Không khả dụng)"), missing.id));
+      }
+
+      this.hostSelect.hidden = this.remoteTargets.size === 0;
+      this.hostSelect.value = previous?.id || "";
+      if (previous) {
+        const current = this.remoteTargets.get(previous.id);
+        if (current && (current.scope !== previous.scope || current.available !== previous.available || current.name !== previous.name)) {
+          this.selectRemoteTarget();
+        }
+      }
+    } catch {
+      if (revision !== this.targetRequest || !this.remoteTarget) return;
+      this.remoteTarget = {...this.remoteTarget, available: false, scope: ""};
+      this.status(t("Could not refresh remote terminal hosts. Select Local or reopen the panel.",
+        "Không thể cập nhật máy chủ terminal. Chọn Cục bộ hoặc mở lại khung."));
+      this.updateButtons();
+    }
+  }
+
+  private selectRemoteTarget(): void {
+    if (this.sessionID || this.opening || this.choosing || this.closing || this.disposed) return;
+
+    this.initialStartHandled = true;
+    this.directoryRequest++;
+    this.manualDirectory = false;
+    this.remoteTarget = this.remoteTargets.get(this.hostSelect.value) || null;
+    this.setDirectory("");
+
+    if (!this.remoteTarget) {
+      this.shellLabel.textContent = "Shell";
+      this.shellLabel.title = "";
+      this.status(t("Select a local directory and Start.", "Chọn thư mục cục bộ và nhấn Mở."));
+      void this.refreshDirectory();
+      return;
+    }
+
+    const target = this.remoteTarget;
+    const label = target.kind.toUpperCase() + " · " + target.name;
+    this.shellLabel.textContent = target.kind.toUpperCase();
+    this.shellLabel.title = label;
+    this.setDirectory(target.directory, "", true);
+    this.emptyText.textContent = target.available
+      ? t("Select Start to connect to this saved host.", "Nhấn Mở để kết nối máy chủ đã lưu.")
+      : t("Host unavailable. Check its profile and installed helper in Settings.", "Máy chủ không khả dụng. Kiểm tra cấu hình và công cụ trong Cài đặt.");
+    this.status(this.emptyText.textContent || "");
+    this.updateButtons();
+  }
+
   private async refreshDirectory(): Promise<void> {
     const bridge = this.host?.bridge;
-    if (!bridge?.TerminalStartDirectory || !bridge.OpenContextTerminal || this.manualDirectory ||
+    if (this.remoteTarget || !bridge?.TerminalStartDirectory || !bridge.OpenContextTerminal || this.manualDirectory ||
         this.sessionID || this.choosing || this.opening || this.closing || this.disposed) return;
 
     const revision = ++this.directoryRequest;
@@ -362,7 +462,7 @@ class TerminalView {
   }
 
   private async choose(): Promise<void> {
-    if (!this.host || this.sessionID || this.choosing || this.opening) return;
+    if (!this.host || this.remoteTarget || this.sessionID || this.choosing || this.opening) return;
 
     this.initialStartHandled = true;
     this.choosing = true;
@@ -393,6 +493,7 @@ class TerminalView {
     const workspaceID = this.workspaceID;
     const directory = this.directory;
     const manual = this.manualDirectory;
+    const remote = this.remoteTarget;
     this.initialStartHandled = true;
     this.startAttempted = true;
     this.opening = true;
@@ -403,15 +504,23 @@ class TerminalView {
     this.updateButtons();
     this.terminal.reset();
     this.fitVisible();
-    this.status(t("Opening local terminal…", "Đang mở terminal cục bộ…"));
+    this.status(remote
+      ? t("Connecting to remote host…", "Đang kết nối máy chủ…")
+      : t("Opening local terminal…", "Đang mở terminal cục bộ…"));
 
     try {
       const bridge = this.host.bridge;
       const cols = dimension(this.terminal.cols);
       const rows = dimension(this.terminal.rows);
-      const session = !manual && bridge.OpenContextTerminal
-        ? await bridge.OpenContextTerminal(workspaceID, cols, rows)
-        : await bridge.OpenTerminal(directory, cols, rows);
+      let session: TerminalSession;
+      if (remote) {
+        if (!bridge.OpenRemoteTerminal) throw new Error(t("Remote terminal is unavailable.", "Terminal từ xa không khả dụng."));
+        session = await bridge.OpenRemoteTerminal(remote.id, remote.scope, cols, rows);
+      } else {
+        session = !manual && bridge.OpenContextTerminal
+          ? await bridge.OpenContextTerminal(workspaceID, cols, rows)
+          : await bridge.OpenTerminal(directory, cols, rows);
+      }
 
       if (this.disposed || this.earlyOverflow) {
         await this.host.bridge.CloseTerminal(session.id);
@@ -420,12 +529,15 @@ class TerminalView {
       }
 
       this.sessionID = session.id;
+      this.activeRemote = session.remote === true;
       this.hasOpened = true;
       const shell = session.shell || "Shell";
       this.shellLabel.textContent = shell;
-      this.shellLabel.title = shell;
-      this.status(t("Local terminal running.", "Terminal cục bộ đang chạy."), true);
-      this.setDirectory(session.cwd, workspaceID, manual);
+      this.shellLabel.title = remote ? remote.kind.toUpperCase() + " · " + remote.name : shell;
+      this.status(this.activeRemote
+        ? t("Remote transport started. Check its output for connection status.", "Đã khởi động kết nối từ xa. Xem đầu ra để biết trạng thái kết nối.")
+        : t("Local terminal running.", "Terminal cục bộ đang chạy."), true);
+      this.setDirectory(session.cwd, workspaceID, !!remote || manual);
 
       for (const event of this.earlyEvents) {
         this.receiveActive(event);
@@ -441,6 +553,7 @@ class TerminalView {
       this.updateButtons();
       this.scheduleResize();
       if (!this.sessionID && !this.manualDirectory) void this.refreshDirectory();
+      if (!this.sessionID) void this.refreshRemoteTargets();
     }
   }
 
@@ -469,9 +582,16 @@ class TerminalView {
 
     if (event.kind === "exit") {
       this.sessionID = null;
-      this.status(t(`Terminal ended (exit code ${event.exitCode ?? "?"}).`, `Terminal đã kết thúc (mã ${event.exitCode ?? "?"}).`));
+      const exit = event.exitCode ?? "?";
+      this.status(this.activeRemote
+        ? t(`Remote transport ended (${exit}). Detached remote jobs may continue.`, `Kết nối từ xa đã kết thúc (${exit}). Tiến trình tách rời có thể vẫn chạy.`)
+        : t(`Terminal ended (exit code ${exit}).`, `Terminal đã kết thúc (mã ${exit}).`));
+      this.activeRemote = false;
       this.updateButtons();
-      if (!this.opening) void this.refreshDirectory();
+      if (!this.opening) {
+        void this.refreshDirectory();
+        void this.refreshRemoteTargets();
+      }
       return;
     }
 
@@ -550,19 +670,24 @@ class TerminalView {
     const id = this.sessionID;
     if (!this.host || !id || this.closing) return;
 
+    const wasRemote = this.activeRemote;
     this.closing = true;
     this.updateButtons();
 
     try {
       await this.host.bridge.CloseTerminal(id);
       this.sessionID = null;
-      this.status(message);
+      this.status(wasRemote
+        ? message + t(" Remote transport closed; detached jobs may continue.", " Đã ngắt kết nối từ xa; tiến trình tách rời có thể vẫn chạy.")
+        : message);
+      this.activeRemote = false;
     } catch (error) {
       this.status(errorText(error));
     } finally {
       this.closing = false;
       this.updateButtons();
       void this.refreshDirectory();
+      void this.refreshRemoteTargets();
     }
   }
 

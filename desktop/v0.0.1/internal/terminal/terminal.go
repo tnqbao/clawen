@@ -1,4 +1,4 @@
-// Package terminal owns user-initiated local interactive shell sessions.
+// Package terminal owns user-initiated interactive shell sessions.
 // It neither starts agents nor persists terminal IO.
 package terminal
 
@@ -15,6 +15,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"gauas.local/clawen/internal/workspacehost"
 
 	pty "github.com/aymanbagabas/go-pty"
 )
@@ -40,9 +42,10 @@ var (
 
 // Session identifies a terminal and its explicitly selected starting directory.
 type Session struct {
-	ID    string `json:"id"`
-	CWD   string `json:"cwd"`
-	Shell string `json:"shell"`
+	ID     string `json:"id"`
+	CWD    string `json:"cwd"`
+	Shell  string `json:"shell"`
+	Remote bool   `json:"remote,omitempty"`
 }
 
 type shellSpec struct {
@@ -104,6 +107,43 @@ func (m *Manager) OpenTerminal(cwd string, cols, rows int) (Session, error) {
 		return Session{}, err
 	}
 
+	shell, err := defaultShell()
+	if err != nil {
+		return Session{}, err
+	}
+
+	return m.open(directory, directory, shell, false, cols, rows)
+}
+
+// OpenRemoteTerminal starts only the validated target's fixed interactive
+// transport. The local process starts in a local home directory, never in
+// an unverified remote path. Closing the transport cannot prove that all
+// detached jobs on the remote machine have stopped.
+func (m *Manager) OpenRemoteTerminal(target workspacehost.Target, cols, rows int) (Session, error) {
+	if err := validateSize(cols, rows); err != nil {
+		return Session{}, err
+	}
+
+	invocation, err := target.TerminalCommand()
+	if err != nil {
+		return Session{}, err
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return Session{}, err
+	}
+
+	localHome, err := validateDirectory(home)
+	if err != nil {
+		return Session{}, err
+	}
+
+	shell := shellSpec{path: invocation.Executable, args: invocation.Args, name: invocation.Name}
+	return m.open(localHome, invocation.Directory, shell, true, cols, rows)
+}
+
+func (m *Manager) open(localDirectory, displayDirectory string, shell shellSpec, remote bool, cols, rows int) (Session, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -115,7 +155,7 @@ func (m *Manager) OpenTerminal(cwd string, cols, rows int) (Session, error) {
 		return Session{}, ErrTooManySessions
 	}
 
-	session, err := launch(directory, cols, rows)
+	session, err := launch(localDirectory, displayDirectory, shell, remote, cols, rows)
 	if err != nil {
 		return Session{}, err
 	}
@@ -127,14 +167,9 @@ func (m *Manager) OpenTerminal(cwd string, cols, rows int) (Session, error) {
 	return session.info, nil
 }
 
-func launch(cwd string, cols, rows int) (*runningSession, error) {
+func launch(localDirectory, displayDirectory string, shell shellSpec, remote bool, cols, rows int) (*runningSession, error) {
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
-		return nil, err
-	}
-
-	shell, err := defaultShell()
-	if err != nil {
 		return nil, err
 	}
 
@@ -149,18 +184,18 @@ func launch(cwd string, cols, rows int) (*runningSession, error) {
 	}
 
 	cmd := device.Command(shell.path, shell.args...)
-	cmd.Dir = cwd
+	cmd.Dir = localDirectory
 	cmd.Env = terminalEnvironment()
 
 	if err := cmd.Start(); err != nil {
 		_ = device.Close()
-		return nil, fmt.Errorf("start local shell: %w", err)
+		return nil, fmt.Errorf("start terminal transport: %w", err)
 	}
 
 	releaseSlave(device)
 
 	return &runningSession{
-		info:  Session{ID: hex.EncodeToString(id[:]), CWD: cwd, Shell: shell.name},
+		info:  Session{ID: hex.EncodeToString(id[:]), CWD: displayDirectory, Shell: shell.name, Remote: remote},
 		pty:   device,
 		cmd:   cmd,
 		input: make(chan string, inputQueueSize),
