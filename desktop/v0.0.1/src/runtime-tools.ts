@@ -1,4 +1,4 @@
-import { normalizeToolAction } from './tool-display.js';
+import { normalizeToolAction, normalizeToolDetails, mergeToolDetails } from './tool-display.js';
 import type { RunEvent, ToolActivity, ToolActivityRecord, ToolCategory, ToolStatus, RunStatus } from './runtime-client.js';
 
 const categories = new Set<ToolCategory>(['command', 'file', 'search', 'web', 'mcp', 'tool']);
@@ -19,7 +19,7 @@ export class ToolActivityIndex {
         for (const record of records) this.merge(record, true);
     }
 
-    private merge(event: Pick<RunEvent, 'sessionId' | 'turnId' | 'toolId' | 'toolCategory' | 'toolStatus' | 'toolAction' | 'startedAt' | 'updatedAt'>, snapshot: boolean): boolean {
+    private merge(event: Pick<RunEvent, 'sessionId' | 'turnId' | 'toolId' | 'toolCategory' | 'toolStatus' | 'toolAction' | 'toolDetails' | 'startedAt' | 'updatedAt'>, snapshot: boolean): boolean {
         const { sessionId, turnId, toolId, toolCategory, toolStatus } = event;
         if (!toolId || !toolCategory || !toolStatus
             || !categories.has(toolCategory) || !statuses.has(toolStatus)) return false;
@@ -35,6 +35,8 @@ export class ToolActivityIndex {
         const previous = tools.get(toolId);
         const incomingAction = normalizeToolAction(event.toolAction);
         const action = incomingAction && incomingAction !== 'generic' ? incomingAction : previous?.action || incomingAction;
+        const details = mergeToolDetails(previous?.details, normalizeToolDetails(event.toolDetails));
+        const detailChanged = JSON.stringify(previous?.details) !== JSON.stringify(details);
         const startedAt = previous?.startedAt || validTimestamp(event.startedAt);
         const incomingUpdatedAt = validTimestamp(event.updatedAt);
         const updatedAt = previous?.updatedAt === undefined ? incomingUpdatedAt
@@ -43,8 +45,8 @@ export class ToolActivityIndex {
             // A later authoritative snapshot may enrich a legacy terminal row's
             // fixed action metadata, but never change its terminal status.
             if (snapshot && previous.status === finalStatus && previous.category === toolCategory
-                && (previous.action !== action || previous.startedAt !== startedAt || previous.updatedAt !== updatedAt)) {
-                Object.assign(previous, { action, startedAt, updatedAt });
+                && (previous.action !== action || previous.startedAt !== startedAt || previous.updatedAt !== updatedAt || detailChanged)) {
+                Object.assign(previous, { action, startedAt, updatedAt, details });
                 return true;
             }
 
@@ -52,9 +54,9 @@ export class ToolActivityIndex {
         }
         if (previous && this.provisional.has(itemKey) && toolStatus === 'running') return false;
         if (previous?.category === toolCategory && previous.status === finalStatus
-            && previous.action === action && previous.startedAt === startedAt && previous.updatedAt === updatedAt) return false;
+            && previous.action === action && previous.startedAt === startedAt && previous.updatedAt === updatedAt && !detailChanged) return false;
 
-        tools.set(toolId, { id: toolId, category: toolCategory, status: finalStatus, action, startedAt, updatedAt });
+        tools.set(toolId, { id: toolId, category: toolCategory, status: finalStatus, action, startedAt, updatedAt, details });
         if (terminal && toolStatus === 'running') this.provisional.add(itemKey);
         else this.provisional.delete(itemKey);
         turns.set(turnId, tools);

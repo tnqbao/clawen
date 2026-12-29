@@ -37,9 +37,10 @@ type toolRecord struct {
 	status    ToolStatus
 	action    toolaction.Action
 	startedAt int64
+	details   *toolaction.Details
 }
 
-func (s *streamState) tool(key string, category ToolCategory, status ToolStatus, action toolaction.Action) {
+func (s *streamState) tool(key string, category ToolCategory, status ToolStatus, action toolaction.Action, details ...*toolaction.Details) {
 	// Provider item identifiers and tool names are never exposed directly.
 	// A turn-scoped opaque ID prevents unexpected private strings from
 	// appearing in the browser and deduplicates lifecycle updates.
@@ -68,7 +69,16 @@ func (s *streamState) tool(key string, category ToolCategory, status ToolStatus,
 		s.toolOrder = append(s.toolOrder, record)
 	}
 
-	if record.status == status || (record.status != "" && record.status != ToolRunning) {
+	if record.status != "" && record.status != ToolRunning {
+		return
+	}
+	if record.action == toolaction.Generic && action != toolaction.Generic && toolaction.Valid(action) {
+		record.action = action
+	}
+	if len(details) == 1 {
+		record.details = toolaction.MergeDetails(record.details, details[0])
+	}
+	if record.status == status {
 		return
 	}
 
@@ -81,7 +91,7 @@ func (s *streamState) updateTool(record *toolRecord, status ToolStatus) {
 	s.send(Event{
 		Kind: ToolActivity, SessionID: s.sessionID,
 		ToolID: record.id, ToolCategory: record.category, ToolStatus: status,
-		ToolAction: record.action, StartedAt: record.startedAt, UpdatedAt: time.Now().UnixMilli(),
+		ToolAction: record.action, ToolDetails: record.details, StartedAt: record.startedAt, UpdatedAt: time.Now().UnixMilli(),
 	})
 }
 
@@ -95,6 +105,14 @@ func (s *streamState) finishTools(err error) {
 	// infer successful tool completion from a successful text response.
 	for _, record := range s.toolOrder {
 		if record.status == ToolRunning {
+			if record.details != nil {
+				detail := *record.details
+				detail.Failure = "missing-result"
+				if status == ToolCancelled {
+					detail.Failure = "cancelled"
+				}
+				record.details = &detail
+			}
 			s.updateTool(record, status)
 		}
 	}
@@ -179,7 +197,10 @@ func codexToolAction(itemType, command string, names ...json.RawMessage) toolact
 	case "app_tool_call":
 		return toolaction.App
 	case "tool_call":
-		if commandAction(command) == toolaction.Wait || explicitWaitTool(names) {
+		if action := commandAction(command); action != toolaction.Generic {
+			return action
+		}
+		if explicitWaitTool(names) {
 			return toolaction.Wait
 		}
 	}
@@ -190,23 +211,11 @@ func codexToolAction(itemType, command string, names ...json.RawMessage) toolact
 // prompt, arbitrary suffix or a conflicting/unknown name is not evidence.
 // Raw provider names never leave the parser.
 func explicitWaitTool(names []json.RawMessage) bool {
-	found := false
-	for _, raw := range names {
-		if len(raw) == 0 || string(raw) == "null" {
-			continue
-		}
-		var name string
-		if err := json.Unmarshal(raw, &name); err != nil {
-			return false
-		}
-		switch name {
-		case "sleep", "wait", "clock.wait", "functions.wait":
-			found = true
-		default:
-			return false
-		}
+	switch recognizedToolName(names...) {
+	case "sleep", "wait", "clock.wait", "functions.wait":
+		return true
 	}
-	return found
+	return false
 }
 
 func claudeToolAction(name string) toolaction.Action {

@@ -3,6 +3,8 @@ package agentcli
 import (
 	"encoding/json"
 	"strings"
+
+	"gauas.local/clawen/internal/toolaction"
 )
 
 type codexAdapter struct{}
@@ -62,15 +64,18 @@ type codexEvent struct {
 	} `json:"error"`
 	Message string `json:"message"`
 	Item    struct {
-		ID       string          `json:"id"`
-		Type     string          `json:"type"`
-		Text     string          `json:"text"`
-		Status   string          `json:"status"`
-		ExitCode *int            `json:"exit_code"`
-		Command  string          `json:"command"`
-		Name     json.RawMessage `json:"name"`
-		Tool     json.RawMessage `json:"tool"`
-		ToolName json.RawMessage `json:"tool_name"`
+		ID        string          `json:"id"`
+		Type      string          `json:"type"`
+		Text      string          `json:"text"`
+		Status    string          `json:"status"`
+		ExitCode  *int            `json:"exit_code"`
+		Command   string          `json:"command"`
+		Name      json.RawMessage `json:"name"`
+		Tool      json.RawMessage `json:"tool"`
+		ToolName  json.RawMessage `json:"tool_name"`
+		Arguments json.RawMessage `json:"arguments"`
+		Output    json.RawMessage `json:"aggregated_output"`
+		Changes   json.RawMessage `json:"changes"`
 	} `json:"item"`
 }
 
@@ -106,7 +111,23 @@ func (p *codexParser) item(event codexEvent, s *streamState) error {
 	item := event.Item
 	if item.Type != "agent_message" {
 		if category := codexToolCategory(item.Type); category != "" {
-			s.tool(item.ID, category, codexToolStatus(event.Type, item.Status, item.ExitCode), codexToolAction(item.Type, item.Command, item.Name, item.Tool, item.ToolName))
+			name := recognizedToolName(item.Name, item.Tool, item.ToolName)
+			previous := s.tools[item.ID]
+			if name == "" && previous != nil && previous.details != nil && item.Type == "tool_call" {
+				name = previous.details.Tool
+			}
+			command := codexCommand(item.Type, name, item.Command, item.Arguments)
+			action := codexToolAction(item.Type, command, item.Name, item.Tool, item.ToolName)
+			if previous != nil && previous.action != toolaction.Generic {
+				action = previous.action
+			}
+			status := codexToolStatus(event.Type, item.Status, item.ExitCode)
+			var oldDetails *toolaction.Details
+			if previous != nil {
+				oldDetails = previous.details
+			}
+			detail := codexToolDetails(item.Type, name, command, action, status, item.ExitCode, item.Arguments, item.Output, item.Changes, oldDetails)
+			s.tool(item.ID, category, status, action, detail)
 		}
 
 		return nil

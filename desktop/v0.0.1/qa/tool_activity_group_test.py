@@ -4,15 +4,15 @@ import http.server
 from pathlib import Path
 import threading
 from playwright.sync_api import sync_playwright, expect
-from runtime_chat_test import FIXTURE, Handler
+from runtime_chat_test import FIXTURE, Handler, click_layout
 from workspace_ux_test import POPULATED, SECOND, LIFECYCLE
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_TOOLS = r"""
 if (window === window.top) {
-    const step = (i, action, category='tool', status='completed', time=5000) => ({
+    const step = (i, action, category='tool', status='completed', time=5000, toolDetails) => ({
         sessionId:'qa-review', turnId:'qa-turn', toolId:'tool-'+i, toolCategory:category,
-        toolAction:action, toolStatus:status, startedAt:10000+i*6000, updatedAt:10000+i*6000+time
+        toolAction:action, toolStatus:status, toolDetails, startedAt:10000+i*6000, updatedAt:10000+i*6000+time
     });
     const previous = window.runtime.EventsOn;
     window.runtime.EventsOn = (name, listener) => {
@@ -23,12 +23,14 @@ if (window === window.top) {
         window.__toolListener({...step(i,action,category,status),kind:'tool',agentId:'cat4'});
     window.go.main.Runtime.ListToolActivity = async id => id==='qa-review' ? [
         ...Array.from({length:9}, (_,i) => step(i+1,'generic')),
-        step(10,'generic','tool','failed'),
-        step(11,'wait','command'), step(12,'wait','command'),
+        step(10,'test','command','failed',5000,{tool:'command_execution',command:'go test ./...',exitCode:1,
+            outputBytes:98,outputLines:3,outputPreview:['FAIL [package omitted] 0.1s','FAIL','private-secret'],outputOmitted:true,failure:'exit'}),
+        step(11,'wait','command','completed',5000,{tool:'command_execution',command:'sleep 5',exitCode:0,outputBytes:0,outputLines:0}),
+        step(12,'wait','command','completed',5000,{tool:'command_execution',command:'Start-Sleep -Seconds 5',exitCode:0,outputBytes:0,outputLines:0}),
         step(13,'wait','command','cancelled'),
-        step(14,'wait','tool','running'),
+        step(14,'wait','tool','running',5000,{tool:'clock.wait',waitSeconds:5,outputOmitted:true}),
         // Raw unrecognized names remain sanitized and never appear.
-        step(15,'private-secret','tool')
+        step(15,'private-secret','tool','completed',5000,{tool:'tool_call',command:'cat private-secret/.env',outputPreview:['password=sk-protected']})
     ] : [];
 }
 """
@@ -44,29 +46,50 @@ def verify(page, vi=False):
     groups = tools.locator('.runtime-repeated-tools')
     expect(groups).to_have_count(2)
     first, second = groups.nth(0), groups.nth(1)
-    expect(first.locator('summary .runtime-tool-label')).to_have_text('Công cụ khác' if vi else 'Other tool')
-    expect(first.locator('summary .runtime-tool-count')).to_have_text('×9')
-    expect(first.locator('summary .runtime-tool-duration')).to_have_text('Tổng 45s' if vi else '45s total')
-    expect(second.locator('summary .runtime-tool-label')).to_have_text('Chờ' if vi else 'Wait')
-    expect(second.locator('summary .runtime-tool-count')).to_have_text('×2')
-    expect(second.locator('summary .runtime-tool-duration')).to_have_text('Tổng 10s' if vi else '10s total')
+    expect(first.locator(':scope > summary .runtime-tool-label')).to_have_text('Công cụ khác' if vi else 'Other tool')
+    expect(first.locator(':scope > summary .runtime-tool-count')).to_have_text('×9')
+    expect(first.locator(':scope > summary .runtime-tool-duration')).to_have_text('Tổng 45s' if vi else '45s total')
+    expect(second.locator(':scope > summary .runtime-tool-label')).to_have_text('Chờ' if vi else 'Wait')
+    expect(second.locator(':scope > summary .runtime-tool-count')).to_have_text('×2')
+    expect(second.locator(':scope > summary .runtime-tool-duration')).to_have_text('Tổng 10s' if vi else '10s total')
     expect(tools.locator('.runtime-tool-row:visible')).to_have_count(4)
     for status in ['failed','cancelled','running']:
         expect(tools.locator('.runtime-tool-row[data-tool-status='+status+']:visible')).to_have_count(1)
     assert 'private-secret' not in tools.inner_text()
     assert 'private-secret' not in tools.evaluate("node => node.outerHTML")
 
-    first.locator('summary').focus()
+    first.locator(':scope > summary').focus()
     page.keyboard.press('Enter')
     expect(first).to_have_attribute('open','')
     expect(first.locator('.runtime-tool-row:visible')).to_have_count(9)
     assert first.locator('.runtime-tool-row .runtime-tool-duration').all_inner_texts() == ['5s']*9
-    # A real run event triggers a transcript re-render; open subgroup survives.
+    legacy = first.locator('.runtime-tool-detail').first
+    legacy.locator(':scope > summary').focus()
+    page.keyboard.press('Enter')
+    expect(legacy).to_have_attribute('open','')
+    expect(legacy.locator('.runtime-tool-detail-body')).to_contain_text('Bản ghi cũ không có chi tiết.' if vi else 'Details unavailable in previous record.')
+    second.locator(':scope > summary').click()
+    wait = second.locator('.runtime-tool-detail').first
+    wait.locator(':scope > summary').click()
+    expect(wait.locator('.runtime-tool-detail-body')).to_contain_text('sleep 5')
+    expect(wait.locator('.runtime-tool-detail-body')).to_contain_text('No output returned.' if not vi else 'Không có đầu ra.')
+    failed = tools.locator('.runtime-tool-detail').filter(has=page.locator('.runtime-tool-row[data-tool-status=failed]'))
+    failed.locator(':scope > summary').click()
+    expect(failed.locator('.runtime-tool-output')).to_have_text("FAIL [package omitted] 0.1s\nFAIL")
+    expect(failed.locator('.runtime-tool-detail-body')).to_contain_text('go test ./...')
+    expect(failed.locator('.runtime-tool-detail-body')).to_contain_text('Mã thoát' if vi else 'Exit code')
+    # A real run event triggers a transcript re-render; open subgroup and detail survive.
     page.evaluate("__emitTool(14,'wait','tool','completed')")
     expect(first).to_have_attribute('open','')
+    expect(legacy).to_have_attribute('open','')
+    expect(wait).to_have_attribute('open','')
+    expect(failed).to_have_attribute('open','')
     expect(tools.locator('.runtime-tool-row[data-tool-status=running]:visible')).to_have_count(0)
-    first.locator('summary').click()
+    first.locator(':scope > summary').click()
     expect(first).not_to_have_attribute('open','')
+    second.locator(':scope > summary').click()
+    assert 'private-secret' not in tools.evaluate("node => node.outerHTML")
+    assert 'sk-protected' not in tools.evaluate("node => node.outerHTML")
 
 
 def run():
@@ -97,16 +120,21 @@ def run():
                             getComputedStyle(badge).whiteSpace==='nowrap' &&
                             (!Number.isFinite(badgeLineHeight) || badge.getBoundingClientRect().height<=badgeLineHeight+2);
                     }"""), f'activity overflow at {theme}/{width}'
-                    screenshot=Path('/tmp')/f'clawen-tool-groups-{lang}-{theme}-{width}.png'
+                    screenshot=Path('/tmp')/f'clawen-tool-details-{lang}-{theme}-{width}.png'
                     page.screenshot(path=str(screenshot))
                     print(screenshot)
                     if theme!='dracula':
                         page.locator('#themeButton').click()
+                page.set_viewport_size({'width':1440,'height':850})
+                click_layout(page,'split-horizontal')
+                page.locator('[data-agent="orange"]').click()
+                expect(page.locator('.chat-pane')).to_have_count(2)
+                expect(page.locator('.runtime-tool-output')).to_have_text("FAIL [package omitted] 0.1s\nFAIL")
                 assert not errors,errors
                 assert page.evaluate('__testCounters.sends')==0
                 page.close()
             browser.close()
-        print('PASS grouped history, durations, keyboard details, live rerender, errors, privacy, EN/VI, all themes and compact width')
+        print('PASS grouped and individual details, legacy omission, safe output, keyboard, live rerender, errors, privacy, EN/VI, themes, split and compact width')
     finally:
         server.shutdown()
         server.server_close()
