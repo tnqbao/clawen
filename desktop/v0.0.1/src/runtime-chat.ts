@@ -926,8 +926,8 @@ export class RuntimeChat {
         const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
         const teamPrompt = mode.visible && mode.mode !== 'direct';
         view.modelPicker.update(this.modelPickerState(tab, teamPrompt));
-        view.draft.placeholder = teamPrompt ? t('Describe the work you want the team to do…', 'Mô tả công việc bạn muốn nhóm thực hiện…')
-            : t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…');
+        view.draft.placeholder = teamPrompt ? t('Describe a team task…', 'Mô tả tác vụ nhóm…')
+            : t('Ask anything…', 'Hỏi bất cứ điều gì…');
         const sendLabel = mode.mode === 'auto' ? t('Delegate read-only', 'Tự giao việc chỉ đọc')
             : teamPrompt ? t('Request team plan', 'Yêu cầu kế hoạch nhóm') : t('Send request', 'Gửi yêu cầu');
         view.send.title = sendLabel + ' (' + shortcutLabel('sendMessage') + ')';
