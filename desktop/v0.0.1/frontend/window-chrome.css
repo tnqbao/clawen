@@ -40,7 +40,8 @@
     display: grid;
     place-items: center;
     align-self: stretch;
-    flex: 0 0 28px;
+    flex: none;
+    width: 28px;
     min-height: 28px;
     border-radius: 5px;
     cursor: move;
@@ -77,4 +78,4 @@
     white-space: nowrap;
 }
 
-.native-window-chrome-compact .window-drag-grip { flex-basis: 18px; }
+.native-window-chrome-compact .window-drag-grip { width: 18px; }

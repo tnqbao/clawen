@@ -112,6 +112,7 @@ fi
 run_phase first
 run_phase restart
 
+test "$(wc -l < "$fixture/workspace/fixture-context.log")" = "$(wc -l < "$fixture/workspace/fixture-events.log")"
 grep -Fx 'new fixture-success' "$fixture/workspace/fixture-events.log"
 grep -Fx 'resume fixture-resume' "$fixture/workspace/fixture-events.log"
 test "$(grep -c 'fixture-retry' "$fixture/workspace/fixture-events.log")" = 2

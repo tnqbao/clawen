@@ -10,13 +10,18 @@ fixture_log="$fixture_root/workspace"
 [[ "$*" == *"--json"* ]] || exit 92
 session=550e8400-e29b-41d4-a716-446655440000
 prompt="$(/bin/cat)"
-# The real roster wraps user-authored purpose/persona as explicit prompt
-# context. Recognize only this fixture's exact configured agent header.
-context=$'User-authored agent configuration:\n\nPurpose: Planner\n\nUser request:\n'
-if [[ "$prompt" == "$context"* ]]; then
-    prompt="${prompt#"$context"}"
-    printf '%s\n' 'Planner purpose forwarded' >> "$fixture_log/fixture-context.log"
-fi
+# Assert the fixture's role, skills, permission disclaimer and purpose without
+# coupling the protocol fixture to skill description wording. Exact prompt
+# composition is covered by the configured-prompt unit tests.
+context_prefix=$'User-authored agent configuration:\n\nRole: General\n\n'
+context_suffix=$'\n\nRole and skills are guidance only; they do not grant additional tools or permissions.\n\nPurpose: Planner\n\nUser request:\n'
+skills_pattern=$'^Skill — Research: [^\n]+\n\nSkill — Analysis: [^\n]+\n\nSkill — Documentation: [^\n]+$'
+[[ "$prompt" == "$context_prefix"*"$context_suffix"* ]] || exit 96
+context="${prompt#"$context_prefix"}"
+skills="${context%%"$context_suffix"*}"
+[[ "$skills" =~ $skills_pattern ]] || exit 96
+prompt="${context#*"$context_suffix"}"
+printf '%s\n' 'Planner purpose forwarded' >> "$fixture_log/fixture-context.log"
 if [[ "$*" == *"exec --color never resume"* ]]; then
     mode=resume
     [[ "$*" == *"$session"* ]] || exit 93
