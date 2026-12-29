@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -36,6 +37,8 @@ func (p *Preview) Raster(cssW, cssH, width, height, dpr float64) {
 	}
 }
 
+const appVersion = "0.0.3"
+
 func main() {
 	assets, err := fs.Sub(frontend, "frontend")
 	if err != nil {
@@ -48,6 +51,15 @@ func main() {
 		return
 	}
 
+	// Review builds can use a separate profile without migrating existing user history.
+	if len(os.Args) == 3 && os.Args[1] == "--review-profile" {
+		if !filepath.IsAbs(os.Args[2]) {
+			log.Fatal("review profile path must be absolute")
+		}
+		if err := os.Setenv("CLAWEN_DATA_HOME", os.Args[2]); err != nil {
+			log.Fatal("could not set review profile")
+		}
+	}
 	preview := &Preview{}
 	runtime := &Runtime{}
 	office := &OfficeWindow{}
@@ -65,7 +77,7 @@ func main() {
 			office.shutdown()
 			runtime.shutdown(ctx)
 		},
-		OnDomReady: func(_ context.Context) { log.Print("Clawen 0.0.2 desktop UI loaded") },
+		OnDomReady: func(_ context.Context) { log.Printf("Clawen %s desktop UI loaded", appVersion) },
 		Bind:       []interface{}{preview, runtime, office},
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId:               "com.gauas.clawen",

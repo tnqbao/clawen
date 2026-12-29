@@ -1,3 +1,4 @@
+import { APP_VERSION } from './version.js';
 import { t, locale } from './i18n.js';
 import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
@@ -412,8 +413,8 @@ export function updateRunningDuration(transcript: HTMLElement, message: ChatMess
 }
 
 export function configureRuntimeChrome(): void {
-    document.title = 'Clawen · v0.0.2';
-    document.querySelector<HTMLElement>('.top-title span')!.textContent = 'v0.0.2';
+    document.title = `Clawen · v${APP_VERSION}`;
+    document.querySelector<HTMLElement>('.top-title span')!.textContent = `v${APP_VERSION}`;
     document.body.classList.add('runtime-live');
     element('workspaceRail').hidden = false;
     element('previewNavigation').hidden = true;

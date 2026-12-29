@@ -66,3 +66,5 @@ frontend/composer-keyboard.js
 /frontend/team-*.js
 !qa/team-task-fixture.js
 !qa/team_office_projection_test.mjs
+
+/frontend/version.js
