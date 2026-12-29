@@ -48,8 +48,12 @@ func (s *Store) createSession(ctx context.Context, input SessionInput, personalF
 	}
 	defer tx.Rollback()
 
-	if _, err := getAgent(ctx, tx, input.AgentID); err != nil {
+	agent, err := getAgent(ctx, tx, input.AgentID)
+	if err != nil {
 		return Session{}, err
+	}
+	if teamManaged && (agent.Provider != input.Provider || (input.Provider != "codex" && input.Provider != "claude")) {
+		return Session{}, fmt.Errorf("%w: configured team provider required", ErrInvalid)
 	}
 
 	workspace, err := conversationWorkspace(ctx, tx, input, personalFolder)

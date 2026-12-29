@@ -50,3 +50,33 @@ Tests exercise first-open migration, file permissions, unsupported schema,
 persistence after restart, interrupted/cancelled/failed turns, stale events,
 concurrent writes from two connections, context cancellation, and indexed read
 plans. The benchmark lists 200 sessions with a single query.
+
+## Team state (schema v5)
+
+Team runs are proposed in a registered project, then admitted only by an
+explicit decision. Task dependencies are remapped from proposal keys into
+durable task IDs and must form an acyclic graph. State and sanitized events
+commit together; snapshots use set-based queries and a monotonic event cursor.
+External command keys must be stable per invocation. A completed managed lead
+session can collect its exact proposal once; changed input conflicts.
+
+Team-managed sessions are separate, tagged durable transcripts. The runtime
+must deny ordinary chat Send/Retry/Resume for these sessions. Every worker
+attempt gets a fresh managed session/turn and may complete successfully only
+after the matching assistant turn really completed. A preflight failure can
+be recorded without fabricating a provider attempt. Recovery marks active
+attempts interrupted and keeps queued work inert until explicit runtime
+activation.
+
+Reviewed edits are separate from provider permissions. A proposal is linked
+to a current completed or waiting-approval attempt in the exact registered
+workspace. Store decisions require exact approval scope, hash and expiry.
+Consume locks cancellation while the native edit engine applies the approved
+change; finalize records applied, failed, or recovery-required. A crash while
+consumed must be inspected, not replayed. Unconsumed grants are revoked on
+recovery. Original agent permissions remain read-only.
+
+Approval review JSON is private native snapshot data only. Team events contain
+IDs, status and timestamps, never file paths, result text or review content.
+The reviewed-edit engine must validate preimages, filesystem containment and
+hash itself; storage authorization does not grant unrestricted CLI writes.
