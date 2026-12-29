@@ -26,6 +26,8 @@ func (claudeAdapter) args(req Request) []string {
 		"--no-chrome",
 	}
 
+	args = appendModelArgs(args, req)
+
 	if req.SessionID != "" {
 		args = append(args, "--resume", req.SessionID)
 	}

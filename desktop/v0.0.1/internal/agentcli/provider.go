@@ -37,6 +37,8 @@ type Request struct {
 	Prompt           string     `json:"prompt"`
 	WorkingDirectory string     `json:"workingDirectory"`
 	SessionID        string     `json:"sessionId"`
+	Model            string     `json:"model"`
+	Effort           string     `json:"effort"`
 }
 
 type EventKind string
@@ -191,6 +193,10 @@ func (r *Registry) Prepare(req Request) (RunFunc, error) {
 
 	if err != nil {
 		return nil, err
+	}
+
+	if (req.Model != "" || req.Effort != "") && !r.ModelCapabilities(req.Provider).Allows(req.Model, req.Effort) {
+		return nil, ErrModelOptions
 	}
 
 	args := append(launcher.prefix, a.args(req)...)
