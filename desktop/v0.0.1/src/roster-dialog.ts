@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { MASCOTS, permissionDescription, permissionLimit, type AgentInput, type Mascot, type ProjectInput, type RosterBinding,
-    type StoredAgent, type StoredProject, type StoredWorkspace, type WorkspaceInput,
+    type AgentRoleCatalog, type StoredAgent, type StoredProject, type StoredWorkspace, type WorkspaceInput,
 } from './roster-client.js';
 
 type Mode = 'agents' | 'projects' | 'choose';
@@ -28,6 +28,7 @@ const ICONS = {
     edit: 'M4 20l4-.8L19 8l-3-3L5 16zM14 7l3 3',
     delete: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7',
     open: 'M5 12h13m-6-6 6 6-6 6',
+    team: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M18 8a3 3 0 0 1 0 6M22 21v-2a4 4 0 0 0-3-4M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
     lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5z',
 } as const;
 
@@ -115,6 +116,87 @@ function mascotLabel(mascot: Mascot): string {
     return labels[mascot];
 }
 
+const ROLE_LABELS: Record<string, [string, string]> = {
+    general: ['General', 'Đa năng'], lead: ['Lead', 'Trưởng nhóm'],
+    design: ['Design', 'Thiết kế'], code: ['Code', 'Lập trình'],
+    research: ['Research', 'Nghiên cứu'], qa: ['QA', 'Kiểm thử'], media: ['Media', 'Truyền thông'],
+};
+
+function roleLabel(id = 'general', fallback?: string): string {
+    const labels = ROLE_LABELS[id];
+    return labels ? t(...labels) : fallback || id;
+}
+
+function roleBadge(id?: string): HTMLElement {
+    return element('span', 'roster-role-badge', roleLabel(id));
+}
+
+const VI_SKILLS: Record<string, string> = {
+    research: 'Nghiên cứu', analysis: 'Phân tích', documentation: 'Tài liệu',
+    planning: 'Lập kế hoạch', delegation: 'Phân công', synthesis: 'Tổng hợp',
+    'ui-design': 'Thiết kế UI', 'visual-design': 'Thiết kế hình ảnh', prototyping: 'Prototype',
+    coding: 'Lập trình', debugging: 'Gỡ lỗi', testing: 'Kiểm thử', architecture: 'Kiến trúc',
+    'quality-assurance': 'Đảm bảo chất lượng', 'code-review': 'Review code',
+    'video-editing': 'Biên tập video', 'creative-direction': 'Định hướng sáng tạo', copywriting: 'Viết nội dung',
+};
+
+function roleSkillsEditor(catalog: AgentRoleCatalog, agent?: StoredAgent) {
+    const roles = catalog.roles;
+    const initial = roles.find(item => item.id === agent?.role) || roles.find(item => item.id === 'general') || roles[0];
+    const role = select(roles.map(item => ({ value: item.id, label: roleLabel(item.id, item.label) })), initial.id);
+    let active = new Set(agent?.skillIds ?? initial.defaultSkillIds);
+
+    const node = element('section', 'roster-role-skills');
+    const group = element('div', 'roster-skills');
+    const summary = element('strong');
+    const reset = button(t('Reset defaults', 'Khôi phục mặc định'), resetDefaults);
+    reset.classList.add('roster-reset');
+    const toolbar = element('div', 'roster-skills-heading');
+    toolbar.append(summary, reset);
+
+    function resetDefaults(): void {
+        active = new Set(roles.find(item => item.id === role.value)?.defaultSkillIds || []);
+        render();
+    }
+
+    function render(): void {
+        const defaultIds = new Set(roles.find(item => item.id === role.value)?.defaultSkillIds || []);
+        const update = () => summary.textContent = t(`Skills · ${active.size} enabled`, `Kỹ năng · ${active.size} đã bật`);
+        const defaults = element('div', 'roster-skill-grid');
+        const others = element('div', 'roster-skill-grid');
+        for (const skill of catalog.skills) {
+            const label = element('label', 'roster-skill roster-check');
+            const checkbox = element('input');
+            checkbox.type = 'checkbox';
+            checkbox.checked = active.has(skill.id);
+            const title = t(skill.label, VI_SKILLS[skill.id] || skill.label);
+            checkbox.setAttribute('aria-label', title);
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked) active.add(skill.id);
+                else active.delete(skill.id);
+                update();
+            });
+            label.title = skill.description;
+            label.append(checkbox, element('span', '', title));
+            (defaultIds.has(skill.id) ? defaults : others).append(label);
+        }
+
+        const additional = element('details', 'roster-skill-extra');
+        additional.append(element('summary', '', t('Other skills', 'Kỹ năng khác')), others);
+        additional.open = [...active].some(id => !defaultIds.has(id));
+        group.replaceChildren(defaults, additional);
+        update();
+    }
+
+    role.addEventListener('change', resetDefaults);
+    render();
+    node.append(labeled(t('Role', 'Vai trò'), role), element('p', 'roster-muted',
+        t('Changing role applies its default skills.', 'Đổi vai trò sẽ áp dụng bộ kỹ năng mặc định.')), toolbar, group,
+        element('p', 'roster-muted', t('Skills help the lead route tasks; they do not grant tool access.',
+            'Kỹ năng giúp trưởng nhóm phân công việc, không cấp quyền truy cập công cụ.')));
+    return { node, value: () => ({ role: role.value, skillIds: [...active] }) };
+}
+
 function message(error: unknown): string {
     const detail = error instanceof Error ? error.message : error;
     if (typeof detail !== 'string') return t('Unable to save changes.', 'Không thể lưu thay đổi.');
@@ -150,6 +232,7 @@ class RosterDialog {
     private mode: Mode = 'agents';
     private revision = 0;
     private busy = false;
+    private catalog?: AgentRoleCatalog;
 
     constructor(private readonly binding: RosterBinding, host?: HTMLElement, private readonly leave?: () => void) {
         this.modal = host ? undefined : element('dialog', 'roster-dialog');
@@ -196,8 +279,11 @@ class RosterDialog {
 
         try {
             if (this.mode === 'agents') {
-                const agents = await this.binding.ListAgents();
+                const [agents, catalog] = await Promise.all([
+                    this.binding.ListAgents(), this.binding.ListAgentRoleCatalog?.(),
+                ]);
                 if (revision !== this.revision) return;
+                this.catalog = catalog;
                 const agent = agents?.find(item => item.id === agentId);
                 if (agent) this.agentForm(agent);
                 else this.renderAgents(agents || []);
@@ -271,7 +357,9 @@ class RosterDialog {
             image.src = 'avatars/' + (MASCOTS.includes(agent.avatar) ? agent.avatar : 'black') + '.png';
             image.alt = '';
             const description = element('div', 'roster-row-text');
-            description.append(element('strong', '', agent.name),
+            const heading = element('div', 'roster-name');
+            heading.append(element('strong', '', agent.name), roleBadge(agent.role));
+            description.append(heading,
                 element('small', '', (agent.purpose || t('No purpose set', 'Chưa đặt mục đích')) + ' · ' + (agent.provider || t('No provider selected', 'Chưa chọn provider'))));
             if (agent.legacy) description.append(element('small', 'roster-muted', t('Imported from previous conversations', 'Nhập từ hội thoại cũ')));
             const actions = element('div', 'roster-actions');
@@ -321,12 +409,14 @@ class RosterDialog {
             tiles.append(tile);
         }
 
+        const skills = this.catalog?.roles.length ? roleSkillsEditor(this.catalog, agent) : undefined;
         const title = agent ? t('Edit AI agent', 'Sửa AI agent') : t('Create AI agent', 'Tạo AI agent');
         const submitLabel = agent ? t('Save changes', 'Lưu thay đổi') : t('Create agent', 'Tạo agent');
         const save = async () => {
             const input: AgentInput = {
                 name: name.value, avatar, purpose: purpose.value, persona: persona.value,
                 provider: provider.value, permissionMode: 'read-only',
+                ...skills?.value(),
             };
             return agent ? this.binding.UpdateAgent(agent.id, input) : this.binding.CreateAgent(input);
         };
@@ -367,6 +457,7 @@ class RosterDialog {
             labeled(t('Persona / working style', 'Persona / phong cách làm việc'), persona),
             providerField,
         );
+        if (skills) fields.insertBefore(skills.node, fields.children[2]);
         form.prepend(fields);
 
         this.dialog.classList.add('roster-agent-editor');
@@ -438,6 +529,9 @@ class RosterDialog {
             description.append(element('strong', '', project.name), element('small', '', project.rootDir));
             if (project.description) description.append(element('small', '', project.description));
             const actions = element('div', 'roster-actions');
+            if (this.binding.ListProjectAgents && this.binding.SetProjectAgents) {
+                actions.append(iconButton(t('Team', 'Đội ngũ'), 'team', () => void this.projectTeam(project)));
+            }
             actions.append(iconButton(t('Add workspace', 'Thêm workspace'), 'plus', () => this.workspaceForm(projects, undefined, project.id), true),
                 iconButton(t('Edit', 'Sửa'), 'edit', () => this.projectForm(project), true),
                 iconButton(t('Delete', 'Xóa'), 'delete', () => this.confirmDelete(project.name, () => this.binding.DeleteProject(project.id)), true));
@@ -456,6 +550,69 @@ class RosterDialog {
 
         this.body.replaceChildren(list);
         list.querySelector<HTMLButtonElement>('.roster-command')?.focus();
+    }
+
+    private async projectTeam(project: StoredProject): Promise<void> {
+        const listProjectAgents = this.binding.ListProjectAgents;
+        const setProjectAgents = this.binding.SetProjectAgents;
+        if (!listProjectAgents || !setProjectAgents) return;
+
+        const revision = ++this.revision;
+        this.error.textContent = '';
+        this.body.replaceChildren(element('p', 'roster-message', t('Loading…', 'Đang tải…')));
+
+        try {
+            const [agents, members] = await Promise.all([
+                this.binding.ListAgents(), listProjectAgents.call(this.binding, project.id),
+            ]);
+            if (revision !== this.revision) return;
+
+            const selected = new Set((members || []).map(agent => agent.id));
+            const form = this.form(t('Project team', 'Đội ngũ dự án'), () => setProjectAgents.call(this.binding, project.id, [...selected]));
+            const fields = element('div', 'roster-team');
+            const summary = element('p', 'roster-muted');
+            const update = () => {
+                summary.textContent = t(`${selected.size} selected`, `Đã chọn ${selected.size}`);
+            };
+            update();
+            fields.append(element('h4', '', project.name), element('p', 'roster-muted',
+                t('Choose the agents that can collaborate in this project. Add a lead to coordinate the team.',
+                    'Chọn các agent được cộng tác trong dự án này. Thêm trưởng nhóm để điều phối đội.')), summary);
+
+            if (!agents?.length) {
+                fields.append(element('p', 'roster-message', t('No agents yet. Create agents in AI settings, then return here.',
+                    'Chưa có agent. Tạo agent trong cài đặt AI, sau đó quay lại đây.')));
+            }
+
+            for (const agent of agents || []) {
+                const item = element('label', 'roster-member roster-check');
+                const checkbox = element('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = selected.has(agent.id);
+                checkbox.setAttribute('aria-label', agent.name);
+                checkbox.addEventListener('change', () => {
+                    if (checkbox.checked) selected.add(agent.id);
+                    else selected.delete(agent.id);
+                    update();
+                });
+                const image = element('img', 'roster-avatar');
+                image.src = 'avatars/' + (MASCOTS.includes(agent.avatar) ? agent.avatar : 'black') + '.png';
+                image.alt = '';
+                const content = element('div', 'roster-row-text');
+                const heading = element('div', 'roster-name');
+                heading.append(element('strong', '', agent.name), roleBadge(agent.role));
+                content.append(heading, element('small', '', agent.provider || t('No provider selected', 'Chưa chọn provider')));
+                item.append(checkbox, image, content);
+                fields.append(item);
+            }
+
+            form.prepend(fields);
+            this.body.replaceChildren(form);
+        } catch (error) {
+            if (revision !== this.revision) return;
+            this.body.replaceChildren(button(t('Back', 'Quay lại'), () => void this.refresh()));
+            this.error.textContent = message(error);
+        }
     }
 
     private workspaceRow(projects: StoredProject[], workspace: StoredWorkspace): HTMLElement {
