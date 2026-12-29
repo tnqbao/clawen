@@ -145,7 +145,12 @@
             sessionsBefore.filter(item => item.teamManaged).length === 1, 'unexpected provider conversation before approval');
         assert(proposal.run.sourceSessionId && proposal.run.projectRouted, 'project routing source association missing');
         assert(proposal.tasks.some(task=>task.requiredSkillIds.includes('coding') && task.assignmentReason === 'Native code fit'), 'skill metadata missing');
-        await until(() => qs('.pane-transcript')?.innerText.includes('Native worker one') && qs('.pane-transcript')?.innerText.includes('Native code fit'), 'native inline proposal rendered');
+        await until(() => qs('.pane-transcript')?.innerText.includes('Native worker one') && qs('.pane-transcript .lead-plan-detail'), 'native inline proposal rendered');
+        const details = [...document.querySelectorAll('.pane-transcript .lead-plan-detail')].find(item => item.textContent.includes('Native code fit'));
+        assert(details && !details.open, 'assignment metadata should be collapsed');
+        details.querySelector('summary').click();
+        await until(() => qs('.pane-transcript')?.innerText.includes('Native code fit'), 'assignment details accessible');
+        details.querySelector('summary').click();
         report('SCREEN team-preview');
         await pause(1200);
         assert((await getSessions()).length === 2, 'worker provider invoked while waiting for approval');
