@@ -1,0 +1,96 @@
+"""Chat-first Team planning test with explicit local-only runtime fixture."""
+import functools
+import http.server
+import threading
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+from runtime_chat_test import ROOT, FIXTURE, Handler
+
+TEAM_FIXTURE = (ROOT / "qa" / "team-task-fixture.js").read_text()
+PROJECT_FIXTURE = r"""
+(() => {
+    if (window !== window.top) return;
+    const api = window.go.main.Runtime;
+    const list = api.ListAgents;
+    api.ListAgents = async () => (await list()).map(agent=>({...agent, role: agent.id==='black'?'lead':'code',
+        skillIds:agent.id==='black'?['planning','delegation']:['coding']}));
+    api.ListProjectAgents = async id => id==='fixture-project'?(await api.ListAgents()).filter(agent=>['black','orange','cat4'].includes(agent.id)):[];
+    const request = api.RequestTeamPlan;
+    const collect = api.CollectTeamPlan;
+    const runs = api.ListTeamRuns;
+    const get = api.GetTeamRun;
+    const origins = JSON.parse(localStorage.getItem('lead-fixture-origins')||'{}');
+    const save = () => localStorage.setItem('lead-fixture-origins', JSON.stringify(origins));
+    api.RequestProjectPlan = async input => {
+        if ('workerAgentIds' in input) throw Error('Manual worker selection sent from chat');
+        if (!input.sourceSessionId) throw Error('Missing source session');
+        const result = await request({...input,workerAgentIds:['orange','cat4']});
+        origins[result.id] = input.sourceSessionId;
+        save();
+        return result;
+    };
+    const enrich = snapshot => ({...snapshot,run:{...snapshot.run,sourceSessionId:origins[snapshot.run.id]},
+        tasks:snapshot.tasks.map(task=>({...task,workerRole:'code',requiredSkillIds:['coding'],assignmentReason:'Matches coding skill'}))});
+    api.CollectTeamPlan = async id => {
+        const result = await collect(id);
+        if (!result.snapshot) return result;
+        origins[result.snapshot.run.id] = origins[id]; save();
+        return {...result,snapshot:enrich(result.snapshot)};
+    };
+    api.ListTeamRuns = async id => (await runs(id)).map(run=>({...run,sourceSessionId:origins[run.id]}));
+    api.GetTeamRun = async id => enrich(await get(id));
+    const decide = api.DecideTeamRun;
+    api.DecideTeamRun = async input => enrich(await decide(input));
+})();
+"""
+
+def run():
+    server = http.server.HTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=ROOT / "frontend"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True,args=["--no-sandbox","--disable-gpu","--renderer-process-limit=1"])
+            page = browser.new_page(viewport={"width":1440,"height":860})
+            errors = []
+            page.on("pageerror",lambda error: errors.append(str(error)))
+            page.add_init_script("localStorage.setItem('clawen.ui.language.v1','en');window.addEventListener('clawen:runtime-ready', e=>window.__ready=e.detail);" + FIXTURE + TEAM_FIXTURE + PROJECT_FIXTURE)
+            page.goto(f"http://127.0.0.1:{server.server_port}/",wait_until="domcontentloaded")
+            page.wait_for_function("window.__ready?.ready")
+            if page.locator("#onboardingDialog[open]").is_visible():
+                page.locator("#onboardingSkip").click()
+            page.evaluate("""()=>{
+                window.dispatchEvent(new CustomEvent('clawen:agent-open',{detail:{id:'black'}}));
+                window.dispatchEvent(new CustomEvent('clawen:workspace-open',{detail:{id:'fixture-workspace',path:'/fixture/workspace'}}));
+            }""")
+            mode = page.locator(".lead-mode:visible")
+            expect(mode.get_by_role("button",name="Team",exact=True)).to_have_attribute("aria-pressed","true")
+            page.locator("[data-part=draft]:visible").fill("Prepare the implementation plan")
+            page.locator("[data-action=send]:visible").click()
+            expect(page.locator(".lead-plan-card")).to_contain_text("Workers have not started",timeout=30000)
+            assert page.evaluate("window.__teamFixture.calls.worker") == 0
+            assert page.evaluate("window.__testCounters.sends") == 0
+            page.evaluate("window.__teamFixture.finishPlan()")
+            expect(page.get_by_role("button",name="Approve plan")).to_be_visible(timeout=15000)
+            assert page.evaluate("window.__teamFixture.calls.worker") == 0
+            expect(page.locator(".lead-plan-card")).to_contain_text("Matches coding skill")
+            assert page.locator("#injected-team").count()==0
+            page.screenshot(path="/tmp/clawen-lead-chat-approval.png")
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function("window.__ready?.ready")
+            expect(page.get_by_role("button",name="Approve plan")).to_be_visible(timeout=15000)
+            assert page.evaluate("window.__teamFixture.calls.worker") == 0
+            page.get_by_role("button", name="Approve plan").click()
+            expect(page.locator(".lead-plan-task").first).to_contain_text("Running")
+            assert page.evaluate("window.__teamFixture.calls.worker")==1
+            page.set_viewport_size({"width":570,"height":850})
+            page.screenshot(path="/tmp/clawen-lead-chat-narrow.png")
+            assert page.evaluate("window.__testCounters.sends")==0
+            assert not errors, errors
+            print("PASS: chat-first plan, explicit roster, persisted source association, safe text, approval gates worker, narrow view.")
+            browser.close()
+    finally:
+        server.shutdown()
+
+if __name__ == "__main__":
+    run()
