@@ -48,7 +48,11 @@ func canonicalFolder(path string) (string, error) {
 	return resolved, nil
 }
 
-func queryList[T any](ctx context.Context, db *sql.DB, statement string, scan func(scanner) (T, error), args ...any) ([]T, error) {
+type rowsQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func queryList[T any](ctx context.Context, db rowsQueryer, statement string, scan func(scanner) (T, error), args ...any) ([]T, error) {
 	rows, err := db.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, err

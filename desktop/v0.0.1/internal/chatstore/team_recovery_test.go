@@ -218,7 +218,9 @@ func createV4Fixture(t *testing.T, path string) (Session, []Message) {
 	}
 	must(t, tx.Commit())
 	s := &Store{db: db}
-	agent, err := s.CreateAgent(ctx, AgentInput{Name: "Historical", Avatar: "black", Provider: "codex"})
+	agent := Agent{ID: "historical-agent", AgentInput: AgentInput{Name: "Historical", Avatar: "black", Provider: "codex"}}
+	stamp := time.Now().UTC().UnixNano()
+	_, err = db.ExecContext(ctx, `INSERT INTO agents(id,name,avatar,purpose,persona,provider,permission_mode,created_at,updated_at) VALUES(?,?,?,'','',?,'read-only',?,?)`, agent.ID, agent.Name, agent.Avatar, agent.Provider, stamp, stamp)
 	must(t, err)
 	workspace, err := s.CreateWorkspace(ctx, WorkspaceInput{Name: "Old Workspace", Path: t.TempDir()})
 	must(t, err)

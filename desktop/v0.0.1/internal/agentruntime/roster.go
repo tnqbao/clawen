@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	ErrRosterInput      = errors.New("invalid roster data: use a supported provider, mascot and read-only permissions")
+	ErrRosterInput      = errors.New("invalid roster data: check provider, mascot, role, skills, project membership and read-only permissions")
 	ErrRosterNotFound   = errors.New("roster item not found")
 	ErrRosterAssociated = errors.New("this item still has associated conversations or workspaces")
 	ErrRosterConflict   = errors.New("this folder is already registered")
@@ -17,6 +17,8 @@ var (
 
 type rosterStore interface {
 	ListAgents(context.Context) ([]chatstore.Agent, error)
+	ListProjectAgents(context.Context, string) ([]chatstore.Agent, error)
+	SetProjectAgents(context.Context, string, []string) ([]chatstore.Agent, error)
 	GetAgent(context.Context, string) (chatstore.Agent, error)
 	CreateAgent(context.Context, chatstore.AgentInput) (chatstore.Agent, error)
 	UpdateAgent(context.Context, string, chatstore.AgentInput) (chatstore.Agent, error)
@@ -174,12 +176,35 @@ func (s *Service) sessionDirectory(ctx context.Context, input chatstore.SessionI
 // Configuration is reversible, user-authored prompt context; it never
 // influences CLI permission flags. Existing stored messages remain original.
 func configuredPrompt(agent chatstore.Agent, prompt string) string {
-	if agent.Purpose == "" && agent.Persona == "" {
+	if agent.Purpose == "" && agent.Persona == "" && agent.Role == "" {
 		return prompt
 	}
 
 	var parts []string
 	parts = append(parts, "User-authored agent configuration:")
+	catalog := chatstore.AgentRoleCatalog()
+	for _, role := range catalog.Roles {
+		if role.ID == agent.Role {
+			parts = append(parts, "Role: "+role.Label)
+			break
+		}
+	}
+
+	enabled := make(map[string]bool, len(agent.SkillIDs))
+	for _, id := range agent.SkillIDs {
+		enabled[id] = true
+	}
+
+	for _, skill := range catalog.Skills {
+		if enabled[skill.ID] {
+			parts = append(parts, "Skill — "+skill.Label+": "+skill.Description)
+		}
+	}
+
+	if agent.Role != "" {
+		parts = append(parts, "Role and skills are guidance only; they do not grant additional tools or permissions.")
+	}
+
 	if agent.Purpose != "" {
 		parts = append(parts, "Purpose: "+agent.Purpose)
 	}
@@ -191,4 +216,16 @@ func configuredPrompt(agent chatstore.Agent, prompt string) string {
 	parts = append(parts, "User request:\n"+prompt)
 
 	return strings.Join(parts, "\n\n")
+}
+
+func (s *Service) ListProjectAgents(projectID string) ([]chatstore.Agent, error) {
+	return rosterCall(s, func(ctx context.Context) ([]chatstore.Agent, error) {
+		return s.store.ListProjectAgents(ctx, projectID)
+	})
+}
+
+func (s *Service) SetProjectAgents(projectID string, agentIDs []string) ([]chatstore.Agent, error) {
+	return rosterCall(s, func(ctx context.Context) ([]chatstore.Agent, error) {
+		return s.store.SetProjectAgents(ctx, projectID, agentIDs)
+	})
 }

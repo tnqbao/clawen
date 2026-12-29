@@ -10,12 +10,14 @@ const PermissionReadOnly = "read-only"
 var ErrAssociated = errors.New("chatstore: record has associated conversations or workspaces")
 
 type AgentInput struct {
-	Name           string `json:"name"`
-	Avatar         string `json:"avatar"`
-	Purpose        string `json:"purpose"`
-	Persona        string `json:"persona"`
-	Provider       string `json:"provider"`
-	PermissionMode string `json:"permissionMode"`
+	Name           string   `json:"name"`
+	Avatar         string   `json:"avatar"`
+	Purpose        string   `json:"purpose"`
+	Persona        string   `json:"persona"`
+	Provider       string   `json:"provider"`
+	PermissionMode string   `json:"permissionMode"`
+	Role           string   `json:"role"`
+	SkillIDs       []string `json:"skillIds"`
 }
 
 type Agent struct {
