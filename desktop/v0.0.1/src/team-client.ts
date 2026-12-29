@@ -60,7 +60,7 @@ export interface TeamApproval {
     mode: string;
     changeHash: string;
     canonicalRoot: string;
-    status: 'proposed' | 'approved' | 'rejected' | 'revoked' | 'consumed';
+    status: 'proposed' | 'approved' | 'rejected' | 'revoked' | 'consumed' | 'applied' | 'apply-failed' | 'recovery-required';
     expiresAt: string;
 }
 
@@ -101,6 +101,32 @@ export interface ProposalResult {
     snapshot?: TeamSnapshot | null;
 }
 
+export interface EditIdentity {
+    runId: string;
+    approvalId: string;
+}
+export interface EditReview {
+    approvalId: string;
+    changeHash: string;
+    files: { path: string; before: string; after: string }[];
+    status: TeamApproval['status'];
+    expiresAt: string;
+}
+export interface EditProposal {
+    runId: string;
+    taskId: string;
+    attemptId: string;
+    path: string;
+    replacement: string;
+    key: string;
+}
+export interface EditDecision extends EditIdentity {
+    changeHash: string;
+    approve: boolean;
+    key: string;
+}
+export interface EditApply extends EditIdentity { changeHash: string }
+
 interface RunCommand { runId: string; key: string }
 interface TaskCommand { taskId: string; key: string }
 interface RunDecision extends RunCommand { revision: number; approve: boolean }
@@ -117,6 +143,12 @@ export interface TeamBinding extends RuntimeBinding {
     RetryTeamTask(input: TaskCommand): Promise<TeamSnapshot | void>;
     ResumeTeamRun?(runId: string): Promise<TeamSnapshot | void>;
     RequestTeamReport?(input: RunCommand): Promise<TeamSnapshot | void>;
+    CancelTeamReport?(runId: string): Promise<TeamSnapshot | void>;
+    TeamEditCapability?(): Promise<boolean>;
+    RequestTeamEdit?(input: EditProposal): Promise<unknown>;
+    GetTeamEdit?(input: EditIdentity): Promise<EditReview>;
+    DecideTeamEdit?(input: EditDecision): Promise<unknown>;
+    ApplyTeamEdit?(input: EditApply): Promise<unknown>;
 }
 
 const required: readonly (keyof TeamBinding)[] = [
