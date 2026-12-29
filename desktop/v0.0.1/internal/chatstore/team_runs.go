@@ -1,0 +1,283 @@
+package chatstore
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+
+	"gauas.local/clawen/internal/teamdomain"
+)
+
+func validNonempty(value string, limit int) bool {
+	return strings.TrimSpace(value) != "" && validText(value, limit)
+}
+
+func validateTeamPlan(input teamdomain.CreateRun) error {
+	if !validNonempty(input.Goal, teamdomain.MaxGoalBytes) || !validName(input.LeadAgentID) || !validName(input.WorkspaceID) ||
+		len(input.Tasks) == 0 || len(input.Tasks) > teamdomain.MaxTasks {
+		return ErrInvalid
+	}
+	tasks := make(map[string]teamdomain.TaskSpec, len(input.Tasks))
+	for _, task := range input.Tasks {
+		if !validName(task.ID) || !validName(task.WorkerAgentID) || task.WorkerAgentID == input.LeadAgentID ||
+			!validNonempty(task.Goal, teamdomain.MaxGoalBytes) || !validNonempty(task.Deliverable, teamdomain.MaxDeliverableBytes) {
+			return ErrInvalid
+		}
+		if _, exists := tasks[task.ID]; exists {
+			return ErrInvalid
+		}
+		tasks[task.ID] = task
+	}
+	visiting, visited := map[string]bool{}, map[string]bool{}
+	var visit func(string) bool
+	visit = func(id string) bool {
+		if visiting[id] {
+			return false
+		}
+		if visited[id] {
+			return true
+		}
+		task, exists := tasks[id]
+		if !exists {
+			return false
+		}
+		visiting[id] = true
+		seen := map[string]bool{}
+		for _, dep := range task.Dependencies {
+			if seen[dep] || !visit(dep) {
+				return false
+			}
+			seen[dep] = true
+		}
+		delete(visiting, id)
+		visited[id] = true
+		return true
+	}
+	for id := range tasks {
+		if !visit(id) {
+			return fmt.Errorf("%w: invalid task dependency graph", ErrInvalid)
+		}
+	}
+	return nil
+}
+
+func validateTeamIdentities(ctx context.Context, tx *sql.Tx, input teamdomain.CreateRun) error {
+	workspace, err := getWorkspace(ctx, tx, input.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	if workspace.ProjectID == "" || workspace.Legacy {
+		return fmt.Errorf("%w: select a registered project workspace", ErrInvalid)
+	}
+	agents := map[string]bool{input.LeadAgentID: true}
+	for _, task := range input.Tasks {
+		agents[task.WorkerAgentID] = true
+	}
+	args := make([]any, 0, len(agents))
+	for id := range agents {
+		args = append(args, id)
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM agents WHERE provider IN ('codex','claude') AND id IN ("+placeholders+")", args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		count++
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if count != len(agents) {
+		return fmt.Errorf("%w: team requires configured agents", ErrInvalid)
+	}
+	if input.LeadSessionID == "" {
+		return nil
+	}
+	var exists bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE id=? AND agent_id=? AND workspace_id=? AND personal=0)`, input.LeadSessionID, input.LeadAgentID, input.WorkspaceID).Scan(&exists)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("%w: unrelated lead session", ErrInvalid)
+	}
+	return nil
+}
+
+func (s *Store) CreateTeamRun(ctx context.Context, input teamdomain.CreateRun) (teamdomain.Snapshot, error) {
+	var empty teamdomain.Snapshot
+	if err := validateTeamPlan(input); err != nil {
+		return empty, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return empty, err
+	}
+	defer tx.Rollback()
+
+	if err := validateTeamIdentities(ctx, tx, input); err != nil {
+		return empty, err
+	}
+	runID, err := newID()
+	if err != nil {
+		return empty, err
+	}
+	now := teamNow()
+	_, err = tx.ExecContext(ctx, `INSERT INTO team_runs(id,lead_agent_id,workspace_id,lead_session_id,goal,status,revision,created_at,updated_at)
+		VALUES(?,?,?,?,?,'proposed',1,?,?)`, runID, input.LeadAgentID, input.WorkspaceID, nullableProject(input.LeadSessionID), input.Goal, now, now)
+	if err != nil {
+		return empty, err
+	}
+
+	ids := make(map[string]string, len(input.Tasks))
+	for i, task := range input.Tasks {
+		id, err := newID()
+		if err != nil {
+			return empty, err
+		}
+		ids[task.ID] = id
+		_, err = tx.ExecContext(ctx, `INSERT INTO team_tasks(id,run_id,worker_agent_id,goal,deliverable,position,status,created_at,updated_at)
+			VALUES(?,?,?,?,?,?,'proposed',?,?)`, id, runID, task.WorkerAgentID, task.Goal, task.Deliverable, i, now, now)
+		if err != nil {
+			return empty, err
+		}
+	}
+	for _, task := range input.Tasks {
+		for _, dep := range task.Dependencies {
+			_, err := tx.ExecContext(ctx, "INSERT INTO team_task_dependencies(run_id,task_id,depends_on_id) VALUES(?,?,?)", runID, ids[task.ID], ids[dep])
+			if err != nil {
+				return empty, err
+			}
+		}
+	}
+	if err := recordTeamEvent(ctx, tx, runID, "", "", "team-proposed", "", teamdomain.Proposed, now); err != nil {
+		return empty, err
+	}
+	return commitTeamSnapshot(ctx, tx, runID)
+}
+
+func (s *Store) DecideTeamRun(ctx context.Context, input teamdomain.RunDecision) (teamdomain.Snapshot, error) {
+	var empty teamdomain.Snapshot
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return empty, err
+	}
+	defer tx.Rollback()
+	kind, status := "team-rejected", teamdomain.Rejected
+	if input.Approve {
+		kind, status = "team-approved", teamdomain.Queued
+	}
+	_, replayed, err := teamReplay(ctx, tx, input.Key, kind, input.RunID, "", "")
+	if err != nil {
+		return empty, err
+	}
+	run, err := getTeamRun(ctx, tx, input.RunID)
+	if err != nil {
+		return empty, err
+	}
+	if run.Revision != input.Revision {
+		return empty, ErrConflict
+	}
+	if replayed {
+		return commitTeamSnapshot(ctx, tx, run.ID)
+	}
+	if run.Status != teamdomain.Proposed {
+		return empty, ErrConflict
+	}
+
+	now := teamNow()
+	if _, err = tx.ExecContext(ctx, "UPDATE team_runs SET status=?,updated_at=? WHERE id=?", status, now, run.ID); err != nil {
+		return empty, err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE team_tasks SET status=?,updated_at=? WHERE run_id=?", status, now, run.ID); err != nil {
+		return empty, err
+	}
+	if err := recordTeamEvent(ctx, tx, run.ID, "", "", kind, input.Key, status, now); err != nil {
+		return empty, err
+	}
+
+	if input.Approve {
+		tasks, err := teamList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
+		if err != nil {
+			return empty, err
+		}
+		for _, task := range tasks {
+			if err := recordTeamEvent(ctx, tx, run.ID, task.ID, "", "task-queued", "", status, now); err != nil {
+				return empty, err
+			}
+		}
+	}
+	return commitTeamSnapshot(ctx, tx, run.ID)
+}
+
+func validateTeamSession(ctx context.Context, tx *sql.Tx, workspaceID, agentID, provider, sessionID, turnID string) error {
+	if !validName(sessionID) || !validName(turnID) {
+		return ErrInvalid
+	}
+	var exists bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM sessions s JOIN messages m ON m.session_id=s.id
+		WHERE s.id=? AND s.workspace_id=? AND s.agent_id=? AND s.personal=0 AND m.turn_id=? AND m.role='assistant'
+		AND m.status='running' AND (?='' OR s.provider=?)
+		AND (SELECT COUNT(*) FROM messages WHERE session_id=s.id)=2
+		AND NOT EXISTS(SELECT 1 FROM task_attempts WHERE session_id=s.id)
+		AND NOT EXISTS(SELECT 1 FROM team_runs WHERE lead_session_id=s.id OR report_session_id=s.id)
+	)`, sessionID, workspaceID, agentID, turnID, provider, provider).Scan(&exists)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("%w: session must contain a fresh matching team turn", ErrInvalid)
+	}
+	return nil
+}
+
+func (s *Store) BindTeamReport(ctx context.Context, input teamdomain.BindReport) (teamdomain.Snapshot, error) {
+	var empty teamdomain.Snapshot
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return empty, err
+	}
+	defer tx.Rollback()
+	_, replayed, err := teamReplay(ctx, tx, input.Key, "team-report-bound", input.RunID, "", "")
+	if err != nil {
+		return empty, err
+	}
+	run, err := getTeamRun(ctx, tx, input.RunID)
+	if err != nil {
+		return empty, err
+	}
+	if replayed {
+		if run.ReportSessionID != input.SessionID || run.ReportTurnID != input.TurnID {
+			return empty, ErrConflict
+		}
+		return commitTeamSnapshot(ctx, tx, run.ID)
+	}
+	if run.Status != teamdomain.Completed && run.Status != teamdomain.Failed && run.Status != teamdomain.Interrupted {
+		return empty, ErrConflict
+	}
+	if run.ReportSessionID != "" {
+		return empty, ErrConflict
+	}
+	if err := validateTeamSession(ctx, tx, run.WorkspaceID, run.LeadAgentID, "", input.SessionID, input.TurnID); err != nil {
+		return empty, err
+	}
+
+	now := teamNow()
+	_, err = tx.ExecContext(ctx, "UPDATE team_runs SET report_session_id=?,report_turn_id=?,updated_at=? WHERE id=?", input.SessionID, input.TurnID, now, run.ID)
+	if err != nil {
+		return empty, err
+	}
+	if err := recordTeamEvent(ctx, tx, run.ID, "", "", "team-report-bound", input.Key, run.Status, now); err != nil {
+		return empty, err
+	}
+	return commitTeamSnapshot(ctx, tx, run.ID)
+}
