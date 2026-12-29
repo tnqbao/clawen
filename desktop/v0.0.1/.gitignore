@@ -50,3 +50,6 @@ frontend/composer-keyboard.js
 /frontend/layout-settings.js
 
 /frontend/i18n.js
+
+/frontend/theme.js
+/frontend/terminal-theme.js
