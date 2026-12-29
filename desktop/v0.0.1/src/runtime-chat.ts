@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import type { ModelCapabilities } from './runtime-model-picker.js';
 import { handleComposerKey } from './composer-keyboard.js';
 import {
     errorText, isTerminal, providerAvailable, subscribeToRuns,
@@ -52,6 +53,9 @@ export class RuntimeChat {
     private readonly scrollPositions = new Map<string, number>();
     private sessions = new Map<string, ChatSession>();
     private providers: Provider[] = [];
+    private modelCatalogs = new Map<string, ModelCapabilities>();
+    private catalogFailures = new Set<string>();
+    private modelSelectionPending = new Set<string>();
     private projects: StoredProject[] = [];
     private workspaces: StoredWorkspace[] = [];
     private folderPicking = false;
@@ -96,7 +100,7 @@ export class RuntimeChat {
     canChangeLanguage(): boolean {
         return this.initialized && !this.folderPicking && !this.checkingProviders
             && !this.queuedPrompts.size && !this.pendingSends.size && !this.creating.size
-            && !this.picking.size && !this.cancelPending.size && !this.loading.size
+            && !this.picking.size && !this.cancelPending.size && !this.loading.size && !this.modelSelectionPending.size
             && !this.localTurns.size && !this.historyTimers.size
             && !this.allSessions().some(session => session.status === 'running');
     }
@@ -267,6 +271,10 @@ export class RuntimeChat {
                     this.activatePane(this.workspace.panes[(index + 1) % this.workspace.panes.length]);
                     break;
                 }
+                case 'new-model-chat':
+                    this.closeMenus();
+                    this.openNewSession(tab.agentId, pane);
+                    break;
                 case 'new-tab':
                     this.openNewSession(tab.agentId, pane);
                     break;
@@ -299,11 +307,20 @@ export class RuntimeChat {
                     break;
                 case 'pick-provider':
                     if (this.queuedPrompts.has(tab.id)) break;
+                    if (tab.sessionID || tab.provider === button.dataset.value) { this.closeMenus(); break; }
                     tab.provider = button.dataset.value || '';
+                    tab.model = '';
+                    tab.effort = '';
                     this.workspace.save();
                     this.renderContext(pane);
                     this.closeMenus();
                     this.renderComposer(pane);
+                    break;
+                case 'select-model':
+                    void this.selectModelOptions(pane, button.dataset.value || '', '');
+                    break;
+                case 'select-effort':
+                    void this.selectModelOptions(pane, this.session(tab)?.model || tab.model || '', button.dataset.value || '');
                     break;
                 case 'pick-workspace':
                     if (this.queuedPrompts.has(tab.id)) break;
@@ -515,6 +532,8 @@ export class RuntimeChat {
 
         tab.agentId = id;
         tab.provider = '';
+        tab.model = '';
+        tab.effort = '';
         this.workspace.markOpen(tab);
         this.workspace.save();
         this.hooks.focusAgent(id);
@@ -646,7 +665,7 @@ export class RuntimeChat {
         this.defaultProvider(tab);
         renderPaneContext(view, {
             tab, session: this.session(tab), agent: this.agent(tab),
-            agents: this.agents, providers: this.providers,
+            agents: this.agents, providers: this.providers, modelPickerSupported: !!this.binding.ListProviderModelCapabilities,
         });
     }
 
@@ -712,7 +731,7 @@ export class RuntimeChat {
         const session = this.session(tab);
         const id = session?.id || '';
         const queued = this.queuedPrompts.get(tab.id);
-        const pending = !!queued || this.creating.has(tab.id) || this.pendingSends.has(id);
+        const pending = !!queued || this.creating.has(tab.id) || this.pendingSends.has(id) || this.modelSelectionPending.has(tab.id);
         const picking = this.picking.has(tab.id);
         const working = session?.status === 'running';
         const provider = this.provider(tab);
@@ -720,6 +739,16 @@ export class RuntimeChat {
         const desk = this.desk.state(this.agent(tab).id);
         const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
         const teamPrompt = mode.visible && mode.mode === 'team';
+        view.modelPicker.update({
+            tabId: tab.id, provider, capabilities: this.modelCatalogs.get(tab.provider),
+            model: session ? session.model : tab.model, effort: session ? session.effort : tab.effort,
+            loading: !this.initialized || this.checkingProviders,
+            unavailable: this.catalogFailures.has(tab.provider),
+            locked: !!session?.providerSessionId || (!!session && !this.binding.SetSessionModelOptions),
+            busy: pending || picking || !!working || this.lead.planning(id),
+            teamManaged: !!session?.teamManaged || teamPrompt,
+            supported: !!this.binding.ListProviderModelCapabilities,
+        });
         view.draft.placeholder = teamPrompt ? t('Describe the work you want the team to do…', 'Mô tả công việc bạn muốn nhóm thực hiện…')
             : t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…');
         const sendLabel = teamPrompt ? t('Ask lead for a plan', 'Yêu cầu trưởng nhóm lập kế hoạch') : t('Send request', 'Gửi yêu cầu');
@@ -804,7 +833,11 @@ export class RuntimeChat {
         }
 
         if (!active.sessionID && !this.workspace.draft(active) && !active.workingDir) {
-            if (active.agentId !== agentId) active.provider = '';
+            if (active.agentId !== agentId) {
+                active.provider = '';
+                active.model = '';
+                active.effort = '';
+            }
             active.agentId = agentId;
             this.workspace.markOpen(active);
             this.workspace.save();
@@ -962,7 +995,7 @@ export class RuntimeChat {
         const tab = this.workspace.active(pane);
         const prompt = (retryPrompt ?? this.workspace.draft(tab)).trim();
         if (!this.initialized || !this.eventsConnected || !this.agent(tab).id || !prompt || !providerAvailable(this.provider(tab))) return;
-        if (this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id)) return;
+        if (this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id) || this.modelSelectionPending.has(tab.id)) return;
 
         const session = this.session(tab);
         if (session && (session.teamManaged || session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id))) return;
@@ -1057,6 +1090,7 @@ export class RuntimeChat {
             const title = prompt.replace(/\s+/g, ' ').slice(0, 96);
             const session = await this.binding.CreateSession({
                 agentId: tab.agentId, provider: tab.provider, workingDir: tab.workingDir, workspaceId: tab.workspaceId, title,
+                model: tab.model || '', effort: tab.effort || '',
             });
 
             this.sessionRequest++;
@@ -1100,8 +1134,62 @@ export class RuntimeChat {
         }
     }
 
+    private async selectModelOptions(pane: ChatPane, model: string, effort: string): Promise<void> {
+        const tab = this.workspace.active(pane);
+        const session = this.session(tab);
+        if (!providerAvailable(this.provider(tab)) || this.checkingProviders || this.modelSelectionPending.has(tab.id)
+            || this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id)
+            || session?.teamManaged || session?.providerSessionId || session?.status === 'running'
+            || (!!session && (this.pendingSends.has(session.id) || this.loading.has(session.id) || this.lead.planning(session.id)))) return;
+
+        const selected = this.modelCatalogs.get(tab.provider)?.models.find(item => item.id === model);
+        if ((model && !selected) || (effort && !selected?.efforts.includes(effort))) return;
+        if (model === (session ? session.model || '' : tab.model || '') && effort === (session ? session.effort || '' : tab.effort || '')) return;
+
+        if (!session) {
+            tab.model = model;
+            tab.effort = effort;
+            this.workspace.save();
+            this.renderComposer(pane);
+            return;
+        }
+
+        if (!this.binding.SetSessionModelOptions) return;
+        this.modelSelectionPending.add(tab.id);
+        this.renderComposer(pane);
+
+        try {
+            const updated = await this.binding.SetSessionModelOptions(session.id, model, effort);
+            this.sessionRequest++;
+            this.sessions.set(session.id, updated);
+            tab.model = updated.model;
+            tab.effort = updated.effort;
+            this.workspace.save();
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        } finally {
+            this.modelSelectionPending.delete(tab.id);
+            this.renderComposer(pane);
+        }
+    }
+
     private async refreshProviders(): Promise<void> {
         this.providers = await this.binding.ListProviders() || [];
+        const catalogs = new Map<string, ModelCapabilities>();
+        const failures = new Set<string>();
+        if (this.binding.ListProviderModelCapabilities) {
+            await Promise.all(this.providers.filter(providerAvailable).map(async provider => {
+                try {
+                    const catalog = await this.binding.ListProviderModelCapabilities!(provider.id);
+                    if (catalog.provider !== provider.id || !Array.isArray(catalog.models)) throw new Error('Invalid model catalog');
+                    catalogs.set(provider.id, catalog);
+                } catch {
+                    failures.add(provider.id);
+                }
+            }));
+        }
+        this.modelCatalogs = catalogs;
+        this.catalogFailures = failures;
 
         for (const pane of this.workspace.panes) {
             this.renderContext(pane);
