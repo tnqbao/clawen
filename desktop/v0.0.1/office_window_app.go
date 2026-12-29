@@ -26,7 +26,8 @@ func (s officeAssets) Open(name string) (fs.File, error) {
 	case name == "index.html":
 		name = "office-window.html"
 	case name == "office-window.js", name == "office-window.css", name == "i18n.js", name == "theme.css",
-		name == "team-office-state.js", name == "office-header.js":
+		name == "team-office-state.js", name == "office-header.js",
+		name == "translations.js", name == "locales/generated.js":
 	case strings.HasPrefix(name, "office/"):
 	default:
 		return nil, fs.ErrNotExist

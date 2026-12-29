@@ -17,6 +17,9 @@ func TestOfficeAssetsExposeOnlyPresentationAndTheme(t *testing.T) {
 		"theme.css":            {Data: []byte("theme")},
 		"team-office-state.js": {Data: []byte("visual projection")},
 		"office-header.js":     {Data: []byte("office header projection")},
+		"translations.js":      {Data: []byte("locale entry")},
+		"locales/generated.js": {Data: []byte("compiled locale messages")},
+		"locales/private.js":   {Data: []byte("unrelated module")},
 		"runtime-chat.js":      {Data: []byte("private chat")},
 		"shell.js":             {Data: []byte("private shell")},
 	}}
@@ -24,6 +27,7 @@ func TestOfficeAssetsExposeOnlyPresentationAndTheme(t *testing.T) {
 	for path, want := range map[string]string{
 		"index.html": "office", "theme.css": "theme",
 		"team-office-state.js": "visual projection", "office-header.js": "office header projection",
+		"translations.js": "locale entry", "locales/generated.js": "compiled locale messages",
 	} {
 		got, err := fs.ReadFile(assets, path)
 		if err != nil || string(got) != want {
@@ -31,7 +35,7 @@ func TestOfficeAssetsExposeOnlyPresentationAndTheme(t *testing.T) {
 		}
 	}
 
-	for _, path := range []string{"shell.js", "runtime-chat.js"} {
+	for _, path := range []string{"shell.js", "runtime-chat.js", "locales/private.js"} {
 		if _, err := assets.Open(path); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("unrelated asset %s exposed to Office: %v", path, err)
 		}
@@ -74,13 +78,13 @@ func TestOfficeEmbeddedModuleImportsResolve(t *testing.T) {
 
 	visit("office-window.js")
 
-	for _, expected := range []string{"office-header.js", "team-office-state.js", "i18n.js"} {
+	for _, expected := range []string{"office-header.js", "team-office-state.js", "i18n.js", "translations.js", "locales/generated.js"} {
 		if !visited[expected] {
 			t.Errorf("detached import scan missed %s", expected)
 		}
 	}
 
-	for _, denied := range []string{"runtime-chat.js", "shell.js", "runtime-roster.js", "office-window-client.js"} {
+	for _, denied := range []string{"runtime-chat.js", "shell.js", "runtime-roster.js", "office-window-client.js", "locales/en.json", "locales/vi.json", "locales/private.js"} {
 		if _, err := assets.Open(denied); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("unrelated embedded module %s exposed: %v", denied, err)
 		}
