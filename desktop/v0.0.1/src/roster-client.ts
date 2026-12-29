@@ -87,3 +87,17 @@ export function permissionDescription(providerId: string): string {
 export function permissionLimit(): string {
     return t('Writing to projects is not available yet.', 'Chưa hỗ trợ ghi tệp trong dự án.');
 }
+
+// Native picker and backend revalidate the resolved folder. This lexical check
+// keeps hidden and credential paths out of the project controls.
+export function safeProjectFolder(path: string): boolean {
+    if (!/^(?:[a-z]:[\\/]|[\\/])/i.test(path)) return false;
+
+    const protectedFolders = ['credentials', 'secrets', 'keyrings', 'appdata'];
+    return !path.split(/[\\/]/).some(part => part.startsWith('.') || protectedFolders.includes(part.toLowerCase()));
+}
+
+export function projectFolderHint(): string {
+    return t('Choose a normal project folder, not hidden settings or credentials (such as .aws).',
+        'Chọn thư mục dự án thường, không chọn thư mục cấu hình ẩn hoặc chứa thông tin xác thực (như .aws).');
+}

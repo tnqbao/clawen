@@ -43,6 +43,10 @@ func (s *Store) CreateProject(ctx context.Context, input ProjectInput) (Project,
 		return Project{}, err
 	}
 
+	if !safeProjectPath(input.RootDir) {
+		return Project{}, fmt.Errorf("%w: choose a normal project folder, not hidden or credential directories", ErrInvalid)
+	}
+
 	id, err := newID()
 	if err != nil {
 		return Project{}, err
@@ -93,6 +97,10 @@ func (s *Store) UpdateProject(ctx context.Context, id string, input ProjectInput
 		input.RootDir, err = canonicalFolder(input.RootDir)
 		if err != nil {
 			return Project{}, err
+		}
+
+		if !safeProjectPath(input.RootDir) {
+			return Project{}, fmt.Errorf("%w: choose a normal project folder, not hidden or credential directories", ErrInvalid)
 		}
 
 		if _, err := ensureWorkspace(ctx, tx, WorkspaceInput{
