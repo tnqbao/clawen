@@ -172,6 +172,13 @@ export class LeadChat {
         return !!pending && !pending.error && (!pending.request || pending.request.status === 'running');
     }
 
+    hasUnfinishedRun(sessionId: string): boolean {
+        if (!sessionId) return false;
+
+        return this.runs.some(run => run.sourceSessionId === sessionId
+            && ['proposed', 'queued', 'running', 'waiting-approval', 'interrupted'].includes(run.status));
+    }
+
     async request(context: Context, goal: string): Promise<void> {
         if (!this.binding || !context.workspace || !context.sessionId || !this.mode(context).eligible) {
             throw new Error(t('Choose a project lead and available teammates first.', 'Chọn trưởng nhóm và agent khả dụng trong dự án trước.'));
