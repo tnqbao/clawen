@@ -58,6 +58,21 @@
         element.dispatchEvent(new Event('change', {bubbles: true}));
         element.dispatchEvent(new Event('input', {bubbles: true}));
     }
+    async function completeOnboarding({ screenshot = false } = {}) {
+        const completed = () => localStorage.getItem('clawen.setup.completed.v1') === 'true';
+        // Provider discovery may finish before the runtime-ready event.
+        await until(() => qs('#onboardingDialog')?.open || completed(), 'onboarding available or complete');
+        if (!qs('#onboardingDialog')?.open) return;
+
+        if (screenshot) {
+            report('SCREEN onboarding');
+            await pause(1400);
+        }
+
+        await click('#onboardingSkip');
+        await until(completed, 'onboarding complete');
+    }
+
     const teamRuns = async () => await api().ListTeamRuns('') || [];
     const teamSnapshot = async id => await api().GetTeamRun(id);
     async function nativeTeam() {
@@ -68,7 +83,7 @@
             assert(provider.executablePath === fixture.root + '/bin/' + provider.id,
                 'Non-fixture CLI resolved: ' + provider.id);
         }
-        if (qs('#onboardingDialog')?.open) await click('#onboardingSkip');
+        await completeOnboarding();
         await until(() => qs('#railTasks'), 'native team rail');
         if (fixture.phase === 'team-restart') {
             const runs = await teamRuns();
@@ -188,8 +203,7 @@
         if (fixture.phase.startsWith("team-")) return nativeTeam();
         if (fixture.phase === 'terminal-input') {
             await until(() => typeof api()?.OpenTerminal === 'function' && qs('#railTerminal'), 'native terminal binding');
-            const onboarding = qs('#onboardingDialog');
-            if (onboarding?.open) await click('#onboardingSkip');
+            await completeOnboarding();
             return terminalInput();
         }
         await until(() => document.body.classList.contains('runtime-live'), 'runtime shell');
@@ -201,17 +215,7 @@
                 'Non-fixture CLI resolved: ' + provider.id);
         }
 
-        // The runtime shell/provider list is ready before the asynchronous
-        // onboarding event. Wait for either the real welcome dialog or the
-        // persisted completion flag instead of sampling the DOM once.
-        await until(() => qs('#onboardingDialog')?.open ||
-            localStorage.getItem('clawen.setup.completed.v1') === 'true', 'onboarding available or complete');
-        const onboarding = qs('#onboardingDialog');
-        if (onboarding?.open) {
-            report('SCREEN onboarding');
-            await pause(1400);
-            await click('#onboardingSkip');
-        }
+        await completeOnboarding({ screenshot: true });
 
         // Verify the actual GTK/WebKit document reload, not only Chromium.
         if (fixture.phase === 'first') {

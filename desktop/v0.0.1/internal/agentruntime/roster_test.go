@@ -92,3 +92,35 @@ func TestConfiguredRoleSkillsGuidance(t *testing.T) {
 		t.Fatal("disabled skills should not be applied or change permissions")
 	}
 }
+
+func TestDefaultRolePromptComposition(t *testing.T) {
+	store := openStore(t, filepath.Join(t.TempDir(), "sessions.sqlite3"))
+	service := newService(t, store, fakeRegistry{}, nil)
+
+	agent, err := service.CreateAgent(chatstore.AgentInput{
+		Name: "Fixture planner", Avatar: "black", Provider: "codex",
+		Purpose: "Planner", PermissionMode: chatstore.PermissionReadOnly,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := strings.Join([]string{
+		"User-authored agent configuration:",
+		"Role: General",
+		"Skill — Research: Find and assess relevant evidence.",
+		"Skill — Analysis: Evaluate findings and tradeoffs.",
+		"Skill — Documentation: Explain decisions and procedures clearly.",
+		"Role and skills are guidance only; they do not grant additional tools or permissions.",
+		"Purpose: Planner",
+		"User request:\nfixture request",
+	}, "\n\n")
+
+	if got := configuredPrompt(agent, "fixture request"); got != want {
+		t.Fatalf("default role prompt mismatch: %q", got)
+	}
+
+	if agent.PermissionMode != chatstore.PermissionReadOnly {
+		t.Fatal("role guidance changed the configured permission")
+	}
+}
