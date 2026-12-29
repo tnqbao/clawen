@@ -72,3 +72,6 @@ frontend/composer-keyboard.js
 frontend/lead-chat.js
 
 /frontend/host-settings.js
+
+/frontend/host-settings-view.js
+/frontend/host-strings.js

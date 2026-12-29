@@ -207,3 +207,51 @@ func TestProbeFailuresAndDeadline(t *testing.T) {
 		t.Fatal("cancelled probe called reachable")
 	}
 }
+
+func TestListChecksEachHelperOnce(t *testing.T) {
+	store := &Store{profiles: map[string]Profile{
+		"first":  {ID: "first", Kind: SSH, Name: "Alpha"},
+		"second": {ID: "second", Kind: SSH, Name: "Beta"},
+		"third":  {ID: "third", Kind: WSL, Name: "Gamma"},
+		"fourth": {ID: "fourth", Kind: WSL, Name: "Omega"},
+	}}
+
+	checks := map[Kind]int{}
+	hosts := store.list(func(kind Kind) bool {
+		checks[kind]++
+		return kind == SSH
+	})
+
+	if len(hosts) != 5 || checks[SSH] != 1 || checks[WSL] != 1 || checks[Local] != 0 {
+		t.Fatal("expected one helper check per remote kind")
+	}
+	if !hosts[0].CanExecute || !hosts[1].CanTest || !hosts[2].CanTest || hosts[3].CanTest || hosts[4].CanTest {
+		t.Fatal("incorrect cached host capabilities")
+	}
+}
+
+func TestDistributionEncodingBoundaries(t *testing.T) {
+	tests := []struct {
+		name  string
+		input []byte
+		want  []string
+	}{
+		{"UTF8", []byte("\ufeffUbuntu\r\nDebian\r\nUbuntu\n"), []string{"Debian", "Ubuntu"}},
+		{"UTF16 no BOM", []byte{'U', 0, 'b', 0}, []string{"Ub"}},
+		{"empty", nil, []string{}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := parseDistributions(test.input)
+			if err != nil || !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("got %v, err %v; want %v", got, err, test.want)
+			}
+		})
+	}
+
+	for _, invalid := range [][]byte{{0xff}, {0xff, 0xfe, 'U'}, []byte("--exec\n"), make([]byte, maxProbeOutput+1)} {
+		if _, err := parseDistributions(invalid); err == nil {
+			t.Fatal("accepted invalid distribution output")
+		}
+	}
+}

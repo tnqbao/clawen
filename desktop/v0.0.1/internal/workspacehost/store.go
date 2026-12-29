@@ -71,9 +71,21 @@ func Open(path string) (*Store, error) {
 }
 
 func (s *Store) List() []Host {
+	return s.list(executableAvailable)
+}
+
+func (s *Store) list(isAvailable func(Kind) bool) []Host {
 	hosts := []Host{builtIn()}
-	for _, p := range s.sorted() {
-		hosts = append(hosts, Host{Profile: p, CanTest: executableAvailable(p.Kind)})
+	available := make(map[Kind]bool)
+
+	for _, profile := range s.sorted() {
+		canTest, checked := available[profile.Kind]
+		if !checked {
+			canTest = isAvailable(profile.Kind)
+			available[profile.Kind] = canTest
+		}
+
+		hosts = append(hosts, Host{Profile: profile, CanTest: canTest})
 	}
 	return hosts
 }
