@@ -23,7 +23,15 @@ var frontend embed.FS
 var appIcon []byte
 
 // Preview exposes local UI readiness and raster diagnostics.
-type Preview struct{}
+type Preview struct {
+	systemWindowChrome bool
+}
+
+// SystemWindowChrome keeps the WebView controls in sync with the actual
+// native frame, including compositors which require native decorations.
+func (p *Preview) SystemWindowChrome() bool {
+	return p.systemWindowChrome
+}
 
 func (p *Preview) Ready(part string) {
 	switch part {
@@ -61,14 +69,15 @@ func main() {
 			log.Fatal("could not set review profile")
 		}
 	}
-	preview := &Preview{}
+	systemChrome := useSystemWindowChrome(goruntime.GOOS, os.Getenv("XDG_SESSION_TYPE"), os.Getenv("GDK_BACKEND"), os.Getenv("WAYLAND_DISPLAY"))
+	preview := &Preview{systemWindowChrome: systemChrome}
 	runtime := &Runtime{}
 	office := &OfficeWindow{}
 	app := &options.App{
 		Title: "Clawen",
-		// Keep the OS caption on Windows so moving, snapping, and restoring
-		// the window never depends on WebView mouse capture.
-		Frameless: goruntime.GOOS != "windows",
+		// Wayland and Windows own moving, snapping and restoring. On X11
+		// the compact in-app chrome remains usable without a second bar.
+		Frameless: !systemChrome,
 		Width:     1440, Height: 850, MinWidth: 940, MinHeight: 640,
 		BackgroundColour: options.NewRGB(248, 249, 250),
 		AssetServer:      &assetserver.Options{Assets: assets},

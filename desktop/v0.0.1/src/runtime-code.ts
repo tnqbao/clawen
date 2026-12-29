@@ -92,12 +92,14 @@ export function codeBlock(language: string, lines: string[]): HTMLElement {
 
     const label = document.createElement('span');
     label.className = 'runtime-code-language';
-    label.textContent = language || t('Code', 'Mã nguồn');
+    const plainText = /^(text|plaintext|txt)$/i.test(language);
+    container.classList.toggle('runtime-text-block', plainText);
+    label.textContent = plainText ? t('Text', 'Văn bản') : language || t('Code', 'Mã nguồn');
 
     const copy = document.createElement('button');
     copy.type = 'button';
     copy.className = 'runtime-code-copy';
-    const copyLabel = t('Copy code', 'Sao chép mã');
+    const copyLabel = plainText ? t('Copy text', 'Sao chép văn bản') : t('Copy code', 'Sao chép mã');
     copy.textContent = copyLabel;
     copy.addEventListener('click', async () => {
         copy.disabled = true;
@@ -113,7 +115,7 @@ export function codeBlock(language: string, lines: string[]): HTMLElement {
     const pre = document.createElement('pre');
     const code = document.createElement('code');
     code.className = 'syntax-code';
-    const tokens = highlightedText(text, language.toLowerCase());
+    const tokens = plainText ? undefined : highlightedText(text, language.toLowerCase());
     if (tokens) code.append(tokens);
     else code.textContent = text;
 

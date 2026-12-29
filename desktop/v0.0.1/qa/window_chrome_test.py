@@ -141,6 +141,26 @@ def run():
             assert pane_tabs.evaluate(
                 "node=>getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
             ) != "drag"
+            # A Wayland compositor owns the native titlebar too. The exact
+            # backend policy wins over the generic Linux platform label.
+            wayland = browser.new_page(viewport={"width": 1440, "height": 850})
+            wayland.add_init_script(FIXTURE + """
+                if (window === window.top) {
+                    Object.assign(window.runtime, {
+                        WindowMinimise() {}, WindowToggleMaximise() {},
+                        WindowIsMaximised: async () => false, Quit() {},
+                        Environment: async () => ({platform: 'linux'}),
+                    });
+                    window.go.main.Preview = {SystemWindowChrome: async () => true};
+                }
+            """)
+            wayland.goto(f"http://127.0.0.1:{server.server_port}/")
+            expect(wayland.locator("body")).to_have_class(re.compile("native-system-window-chrome"))
+            expect(wayland.locator("#nativeWindowChrome")).to_have_count(0)
+            expect(wayland.locator(".toolbar")).to_be_hidden()
+            assert wayland.locator(".pane-tabs:visible").first.evaluate(
+                "node=>getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
+            ) != "drag"
             browser.close()
         server.shutdown()
 

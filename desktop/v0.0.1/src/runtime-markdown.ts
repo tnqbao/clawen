@@ -39,6 +39,78 @@ function closingFence(line: string, marker: string): boolean {
     return candidate.length >= marker.length && [...candidate].every(char => char === marker[0]);
 }
 
+type Alignment = 'left' | 'center' | 'right';
+
+function tableRow(line: string): string[] | undefined {
+    const cells: string[] = [];
+    let cell = '';
+    let code = false;
+
+    for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        if (char === '\\' && line[i + 1] === '|') {
+            cell += '|';
+            i++;
+            continue;
+        }
+        if (char === '`') code = !code;
+        if (char === '|' && !code) {
+            cells.push(cell.trim());
+            cell = '';
+        } else cell += char;
+    }
+
+    if (!cells.length) return;
+    cells.push(cell.trim());
+    if (line.trimStart().startsWith('|')) cells.shift();
+    if (line.trimEnd().endsWith('|') && cells.at(-1) === '') cells.pop();
+    return cells.length ? cells : undefined;
+}
+
+function tableHeader(lines: string[], index: number): { header: string[]; alignment: Alignment[] } | undefined {
+    const header = tableRow(lines[index]);
+    const separator = index + 1 < lines.length ? tableRow(lines[index + 1]) : undefined;
+    if (!header || !separator || header.length !== separator.length || header.length > 32) return;
+    if (!separator.every(cell => /^:?-{3,}:?$/.test(cell))) return;
+    const alignment = separator.map<Alignment>(cell => {
+        if (cell.startsWith(':') && cell.endsWith(':')) return 'center';
+        return cell.endsWith(':') ? 'right' : 'left';
+    });
+    return { header, alignment };
+}
+
+function renderTable(lines: string[], index: number, definition: NonNullable<ReturnType<typeof tableHeader>>): { node: HTMLElement; next: number } {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'runtime-table-scroll';
+    const table = document.createElement('table');
+    const head = document.createElement('thead');
+    const body = document.createElement('tbody');
+
+    function row(cells: string[], heading: boolean): HTMLTableRowElement {
+        const tr = document.createElement('tr');
+        definition.alignment.forEach((alignment, column) => {
+            const td = document.createElement(heading ? 'th' : 'td');
+            if (heading) td.setAttribute('scope', 'col');
+            td.style.textAlign = alignment;
+            td.append(inline(cells[column] || ''));
+            tr.append(td);
+        });
+        return tr;
+    }
+
+    head.append(row(definition.header, true));
+    let next = index + 2;
+    while (next < lines.length) {
+        const cells = tableRow(lines[next]);
+        if (!cells || cells.length > definition.header.length || openingFence(lines[next])) break;
+        body.append(row(cells, false));
+        next++;
+    }
+    table.append(head, body);
+    wrapper.append(table);
+    return {node: wrapper, next};
+}
+
 export function renderMarkdown(target: HTMLElement, text: string): void {
     const lines = text.replace(/\r\n/g, '\n').split('\n');
     const blocks: HTMLElement[] = [];
@@ -61,6 +133,14 @@ export function renderMarkdown(target: HTMLElement, text: string): void {
 
             if (index < lines.length) index++;
             blocks.push(codeBlock(fence[2], code));
+            continue;
+        }
+
+        const table = tableHeader(lines, index);
+        if (table) {
+            const result = renderTable(lines, index, table);
+            blocks.push(result.node);
+            index = result.next;
             continue;
         }
 
@@ -96,7 +176,8 @@ export function renderMarkdown(target: HTMLElement, text: string): void {
         const prose = [line];
         index++;
         while (index < lines.length && lines[index].trim()
-            && !openingFence(lines[index]) && !/^\s*(#{1,4}\s|[-+*]\s|\d+\.\s)/.test(lines[index])) {
+            && !openingFence(lines[index]) && !tableHeader(lines, index)
+            && !/^\s*(#{1,4}\s|[-+*]\s|\d+\.\s)/.test(lines[index])) {
             prose.push(lines[index++]);
         }
 

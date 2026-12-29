@@ -288,6 +288,22 @@
 .agent-message .runtime-content h3, .agent-message .runtime-content h4, .agent-message .runtime-content h5, .agent-message .runtime-content h6 { font-size: 14px; margin: 16px 0 7px; font-weight: 650; line-height: 1.5; }
 .agent-message .runtime-content ul, .agent-message .runtime-content ol { padding-left: 21px; margin: 6px 0 12px; }
 .agent-message .runtime-content li { margin: 4px 0; }
+/* A semantic table stays inside the transcript on both wide and split panes. */
+.runtime-table-scroll { max-width: 100%; overflow-x: auto; margin: 10px 0 14px; border: 1px solid var(--line); border-radius: 7px; }
+.runtime-table-scroll table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+.runtime-table-scroll th, .runtime-table-scroll td { min-width: 64px; padding: 8px 11px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.runtime-table-scroll th { font-weight: 600; background: var(--card); }
+.runtime-table-scroll th + th, .runtime-table-scroll td + td { border-left: 1px solid var(--line); }
+.runtime-table-scroll tbody tr:last-child td { border-bottom: 0; }
+.runtime-message.user-message.team-input-message { width: 100%; max-width: 100%; margin-left: 0; border: 1px solid var(--line); border-radius: 8px; padding: 10px 13px; background: var(--card); }
+.team-input-message .runtime-content { white-space: normal; font-size: 13px; line-height: 1.5; }
+.team-input-title { display: block; font-size: 12px; margin-bottom: 6px; color: var(--muted); font-weight: 600; }
+.team-input-brief p { margin: 4px 0; white-space: pre-wrap; }
+.team-input-label { display: block; color: var(--muted); font-size: 11px; font-weight: 500; }
+.team-input-context { display: block; color: var(--muted); margin-top: 6px; font-size: 11px; }
+.team-input-brief details { margin-top: 7px; color: var(--muted); font-size: 11px; }
+.team-input-brief summary { cursor: pointer; }
+.team-input-raw { max-height: 220px; overflow: auto; margin: 7px 0 0; padding: 9px; border-radius: 5px; background: var(--chat); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.55 ui-monospace, monospace; }
 /* Semantic code tokens, local to chat and following the selected app theme. */
 .runtime-content {
     --syntax-keyword: #7040a7;
@@ -332,6 +348,8 @@
 .runtime-code-copy:disabled { cursor: default; }
 .runtime-code-copy-source { position: fixed; top: 0; left: -9999px; opacity: 0; pointer-events: none; }
 .runtime-code-block pre { overflow-x: auto; padding: 12px; margin: 0; white-space: pre; font: 12.5px/1.65 ui-monospace, Consolas, monospace; }
+.runtime-text-block pre { background: var(--card); }
+.runtime-text-block code { color: var(--text); }
 .syntax-code .hljs-keyword, .syntax-code .hljs-selector-tag, .syntax-code .hljs-meta .hljs-keyword,
 .syntax-code .hljs-selector-pseudo { color: var(--syntax-keyword); }
 .syntax-code .hljs-string, .syntax-code .hljs-regexp, .syntax-code .hljs-meta .hljs-string,
