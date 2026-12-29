@@ -17,8 +17,11 @@
 *.dylib
 
 # Local QA captures, backups and profiles (retain test sources)
-**/qa/*
-!**/qa/*.py
+**/qa/**/*.png
+**/qa/**/*.xwd
+**/qa/proof/
+**/qa/captures/
+**/qa/screenshots/
 *.log
 *.exit
 *.bak
