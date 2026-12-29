@@ -66,13 +66,18 @@ export function createPaneView(pane: ChatPane): PaneView {
     root.innerHTML = `
         <div class="pane-tabbar">
             <div data-part="tabs" class="pane-tabs" role="tablist" aria-label="${t('Open sessions', 'Phiên đang mở')}"></div>
-            <div class="pane-actions">
+            <div class="pane-actions" role="group" aria-label="${t('Chat controls', 'Điều khiển hội thoại')}">
                 <button type="button" data-action="next-pane" data-part="switch-pane" class="pane-icon pane-switch" title="${t('Switch chat pane', 'Chuyển khung hội thoại')}" aria-label="${t('Switch chat pane', 'Chuyển khung hội thoại')}">${t('Pane', 'Khung')}</button>
-                <button type="button" data-action="new-tab" class="pane-icon" title="${t('New chat', 'Hội thoại mới')}" aria-label="${t('New chat', 'Hội thoại mới')}"><svg viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></svg></button>
-                <button type="button" data-action="split-horizontal" class="pane-icon" title="${t('Split side by side', 'Tách cạnh nhau')}" aria-label="${t('Split side by side', 'Tách cạnh nhau')}"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M10 4v12"/></svg></button>
-                <button type="button" data-action="split-vertical" class="pane-icon" title="${t('Split top and bottom', 'Tách trên dưới')}" aria-label="${t('Split top and bottom', 'Tách trên dưới')}"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M3 10h14"/></svg></button>
-                <button type="button" data-action="add-pane" data-part="add-pane" class="pane-icon" title="${t('Add third pane', 'Thêm khung thứ ba')}" aria-label="${t('Add third pane', 'Thêm khung thứ ba')}"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 4v12m1-6h7M13.5 5.5v3m-1.5-1.5h3"/></svg></button>
-                <button type="button" data-action="close-pane" data-part="close-pane" class="pane-icon" title="${t('Close pane', 'Đóng khung')}" aria-label="${t('Close pane', 'Đóng khung')}"><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+                <button type="button" data-action="new-tab" class="pane-icon" title="${t('New chat', 'Hội thoại mới')}" aria-label="${t('New chat', 'Hội thoại mới')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+                <details class="pane-layout-menu">
+                    <summary class="pane-icon" title="${t('Chat layout', 'Bố cục hội thoại')}" aria-label="${t('Chat layout', 'Bố cục hội thoại')}"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M10 4v12"/></svg></summary>
+                    <div class="pane-layout-options">
+                        <button type="button" data-action="split-horizontal" class="pane-layout-option"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M10 4v12"/></svg><span>${t('Split side by side', 'Tách cạnh nhau')}</span></button>
+                        <button type="button" data-action="split-vertical" class="pane-layout-option"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M3 10h14"/></svg><span>${t('Split top and bottom', 'Tách trên dưới')}</span></button>
+                        <button type="button" data-action="add-pane" data-part="add-pane" class="pane-layout-option"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 4v12m1-6h7M13.5 5.5v3m-1.5-1.5h3"/></svg><span>${t('Add third pane', 'Thêm khung thứ ba')}</span></button>
+                        <button type="button" data-action="close-pane" data-part="close-pane" class="pane-layout-option"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg><span>${t('Close pane', 'Đóng khung')}</span></button>
+                    </div>
+                </details>
             </div>
         </div>
         <header class="pane-heading">

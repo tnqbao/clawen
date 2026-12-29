@@ -188,7 +188,15 @@ function applyLayout(persist = true): void {
 
     syncPanelDrag();
     if (persist) saveLayout();
-    $('maximizeOffice').setAttribute('aria-label', v.length === 1 ? t("Restore layout", 'Khôi phục bố cục') : t("Expand office", 'Mở rộng văn phòng'));
+    const expandOffice = $<HTMLButtonElement>('maximizeOffice');
+    const expanded = v.length === 1 && visible.office;
+    const expandLabel = expanded ? t('Restore layout', 'Khôi phục bố cục') : t('Expand office', 'Mở rộng văn phòng');
+    expandOffice.title = expandLabel;
+    expandOffice.setAttribute('aria-label', expandLabel);
+    expandOffice.setAttribute('aria-pressed', String(expanded));
+    expandOffice.querySelector('path')?.setAttribute('d', expanded
+        ? 'M3 7h4V3m10 4h-4V3M3 13h4v4m10-4h-4v4'
+        : 'M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4');
     updatePanelControls();
     if (liveChat) {
         liveChat.setChatVisibility(visible.chat && !document.body.classList.contains('settings-active'));

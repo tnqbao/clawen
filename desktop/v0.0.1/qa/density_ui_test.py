@@ -4,7 +4,7 @@ import http.server
 import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
-from runtime_chat_test import FIXTURE, Handler
+from runtime_chat_test import FIXTURE, Handler, click_layout
 from workspace_ux_test import POPULATED, SECOND, LIFECYCLE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,7 +69,7 @@ def run():
             page.set_viewport_size({"width":1100,"height":720})
             assert_bounds(page)
             screenshot(page,"density-dark-1100")
-            page.locator('[data-action=split-horizontal]').click()
+            click_layout(page, 'split-horizontal')
             page.locator('[data-agent="orange"]').click()
             expect(page.locator(".chat-pane")).to_have_count(2)
             page.set_viewport_size({"width":570,"height":720})
