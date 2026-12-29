@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { MASCOTS, type AgentInput, type Mascot, type ProjectInput, type RosterBinding,
+import { MASCOTS, permissionDescription, permissionLimit, type AgentInput, type Mascot, type ProjectInput, type RosterBinding,
     type StoredAgent, type StoredProject, type StoredWorkspace, type WorkspaceInput,
 } from './roster-client.js';
 
@@ -172,12 +172,12 @@ class RosterDialog {
         (host || document.body).append(this.dialog);
     }
 
-    open(mode: Mode): void {
+    open(mode: Mode, agentId?: string): void {
         this.mode = mode;
         this.title.textContent = titleFor(mode);
         this.dialog.setAttribute('aria-label', titleFor(mode));
         if (this.modal && !this.modal.open) this.modal.showModal();
-        void this.refresh();
+        void this.refresh(agentId);
     }
 
     private close(): void {
@@ -185,7 +185,7 @@ class RosterDialog {
         else this.leave?.();
     }
 
-    private async refresh(): Promise<void> {
+    private async refresh(agentId?: string): Promise<void> {
         const revision = ++this.revision;
         this.error.textContent = '';
         this.dialog.classList.remove('roster-agent-editor');
@@ -198,7 +198,9 @@ class RosterDialog {
             if (this.mode === 'agents') {
                 const agents = await this.binding.ListAgents();
                 if (revision !== this.revision) return;
-                this.renderAgents(agents || []);
+                const agent = agents?.find(item => item.id === agentId);
+                if (agent) this.agentForm(agent);
+                else this.renderAgents(agents || []);
                 return;
             }
 
@@ -343,9 +345,16 @@ class RosterDialog {
         providerLabel.classList.add('roster-provider-select');
         const policy = element('div', 'roster-policy');
         const permissionCopy = element('div');
+        const permissionHint = element('p');
+        const describePermission = () => {
+            permissionHint.textContent = permissionDescription(provider.value);
+        };
+        provider.addEventListener('change', describePermission);
+        describePermission();
         permissionCopy.append(
             element('strong', '', t('Read-only access', 'Quyền chỉ đọc')),
-            element('p', '', t('Cannot write files or run arbitrary commands.', 'Không được ghi tệp hoặc chạy lệnh tùy ý.')),
+            permissionHint,
+            element('p', '', permissionLimit()),
         );
         policy.append(icon('lock'), permissionCopy);
         providerField.append(providerLabel, policy);
@@ -526,11 +535,11 @@ export function installRosterControls(binding: RosterBinding): void {
     window.addEventListener('clawen:choose-workspace', () => dialog.open('choose'));
 }
 
-export function mountRosterSettings(host: HTMLElement, mode: 'agents' | 'projects', leave: () => void): void {
+export function mountRosterSettings(host: HTMLElement, mode: 'agents' | 'projects', leave: () => void, agentId?: string): void {
     if (!installedBinding) {
         host.append(element('p', 'roster-message', t('Open Clawen desktop to manage local data.', 'Mở Clawen desktop để quản lý dữ liệu cục bộ.')));
         return;
     }
 
-    new RosterDialog(installedBinding, host, leave).open(mode);
+    new RosterDialog(installedBinding, host, leave).open(mode, agentId);
 }

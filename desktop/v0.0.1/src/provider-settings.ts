@@ -97,6 +97,7 @@ export class ProviderSettings {
     private providers: ProviderSetting[] = [];
     private draft?: ProviderConfiguration;
     private operation?: Operation;
+    private selectedAgent?: string;
     private revision = 0;
     private opener?: HTMLElement;
     private message = '';
@@ -167,8 +168,9 @@ export class ProviderSettings {
         (document.getElementById('workspace') || document.body).append(this.page);
 
         window.addEventListener(OPEN_SETTINGS, event => {
-            const requested = (event as CustomEvent<{ section?: string }>).detail?.section;
-            this.open(isSection(requested) ? requested : 'general');
+            const detail = (event as CustomEvent<{ section?: string; agentId?: string }>).detail;
+            const requested = detail?.section;
+            this.open(isSection(requested) ? requested : 'general', detail?.agentId);
         });
         window.addEventListener('clawen:close-settings', () => this.close());
         window.addEventListener('clawen:language-change-blocked', event => {
@@ -188,7 +190,7 @@ export class ProviderSettings {
 
     get connected(): boolean { return !!binding(); }
 
-    open(section: SettingsSection = 'general'): void {
+    open(section: SettingsSection = 'general', agentId?: string): void {
         if (this.page.hidden) {
             this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
             this.page.hidden = false;
@@ -199,7 +201,7 @@ export class ProviderSettings {
             window.dispatchEvent(new CustomEvent('clawen:settings-visibility'));
         }
 
-        this.selectSection(section);
+        this.selectSection(section, agentId);
         this.nav.get(section)?.focus();
     }
 
@@ -227,10 +229,11 @@ export class ProviderSettings {
         for (const group of this.groups.values()) group.hidden = !group.querySelector('button:not([hidden])');
     }
 
-    private selectSection(section: SettingsSection): void {
+    private selectSection(section: SettingsSection, agentId?: string): void {
         if (this.operation) return;
 
         this.section = section;
+        this.selectedAgent = section === 'agents' ? agentId : undefined;
         this.draft = undefined;
         this.setNotice('');
         this.page.querySelector('.settings-scroll')?.scrollTo(0, 0);
@@ -302,7 +305,10 @@ export class ProviderSettings {
         switch (this.section) {
             case 'general': this.renderGeneral(); return;
             case 'appearance': this.renderAppearance(); return;
-            case 'agents': mountRosterSettings(this.body, 'agents', () => this.close()); return;
+            case 'agents':
+                mountRosterSettings(this.body, 'agents', () => this.close(), this.selectedAgent);
+                this.selectedAgent = undefined;
+                return;
             case 'projects': mountRosterSettings(this.body, 'projects', () => this.close()); return;
             case 'about': this.renderAbout(); return;
         }

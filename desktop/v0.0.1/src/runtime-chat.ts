@@ -211,7 +211,7 @@ export class RuntimeChat {
         });
 
         host.addEventListener('keydown', event => {
-            const layout = (event.target as HTMLElement).closest<HTMLDetailsElement>('.pane-layout-menu[open]');
+            const layout = (event.target as HTMLElement).closest<HTMLDetailsElement>('.pane-layout-menu[open], .pane-menu[open]');
             if (layout && event.key === 'Escape') {
                 event.preventDefault();
                 layout.open = false;
@@ -301,6 +301,12 @@ export class RuntimeChat {
                 case 'call-agent':
                     this.workspace.markOpen(tab);
                     this.activatePane(pane);
+                    break;
+                case 'permission-settings':
+                    this.closeMenus();
+                    window.dispatchEvent(new CustomEvent('clawen:open-settings', {
+                        detail: { section: 'agents', agentId: button.dataset.agent },
+                    }));
                     break;
                 case 'provider-settings':
                     this.showProviders();
