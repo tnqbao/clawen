@@ -28,7 +28,19 @@ def emit(**event):
     print(json.dumps(event), flush=True)
 
 prompt = sys.stdin.read()
-if "User request and permitted roster (JSON data):\n" in prompt:
+if "User request and eligible project roster (JSON data):\n" in prompt:
+    assert provider == "codex"
+    payload = json.loads(prompt.split("User request and eligible project roster (JSON data):\n", 1)[1])
+    assert len(payload["workers"]) == 2
+    workers = {worker["provider"]: worker for worker in payload["workers"]}
+    assert workers["claude"]["role"] == "code" and "coding" in workers["claude"]["skillIds"]
+    assert workers["codex"]["role"] == "qa" and "testing" in workers["codex"]["skillIds"]
+    stage = "plan"
+    answer = json.dumps({"version": 2, "tasks": [
+        {"id": "first", "workerAgentId": workers["claude"]["id"], "goal": "Native worker one", "deliverable": "One result", "dependencies": [], "requiredSkillIds": ["coding"], "assignmentReason": "Native code fit"},
+        {"id": "second", "workerAgentId": workers["codex"]["id"], "goal": "Native worker two", "deliverable": "Two results", "dependencies": ["first"], "requiredSkillIds": ["testing"], "assignmentReason": "Native QA fit"},
+    ]})
+elif "User request and permitted roster (JSON data):\n" in prompt:
     assert provider == "codex"
     payload = json.loads(prompt.split("User request and permitted roster (JSON data):\n", 1)[1])
     workers = payload["workerAgentIds"]
