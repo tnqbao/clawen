@@ -6,7 +6,7 @@ umask 077
 
 xvfb="${CLAWEN_QA_XVFB:-$(command -v Xvfb || true)}"
 test -x "$xvfb" || { echo "Set CLAWEN_QA_XVFB to a local Xvfb executable"; exit 1; }
-for program in xauth xdpyinfo xwd ffmpeg dbus-run-session python3; do
+for program in xauth xdpyinfo xwininfo xwd ffmpeg dbus-run-session python3; do
     command -v "$program" >/dev/null || { echo "Missing QA tool: $program"; exit 1; }
 done
 
@@ -70,8 +70,11 @@ run_phase() {
                 handled=$picks
             fi
 
-            for screenshot in onboarding sidebar-before-send streamed office terminal terminal-closed restart; do
+            for screenshot in onboarding sidebar-before-send streamed office-detached office terminal terminal-closed restart; do
                 if grep -q "CLAWEN_NATIVE_QA SCREEN $screenshot$" "$log" && [[ ! -f "$fixture/proof/$screenshot.png" ]]; then
+                    if [[ "$screenshot" == office-detached ]]; then
+                        xwininfo -root -tree | grep -F 'Clawen — Office' >"$fixture/proof/office-window.txt"
+                    fi
                     xwd -root -silent -out "$fixture/proof/$screenshot.xwd"
                     ffmpeg -v error -y -i "$fixture/proof/$screenshot.xwd" -frames:v 1 -threads 1 "$fixture/proof/$screenshot.png"
                 fi

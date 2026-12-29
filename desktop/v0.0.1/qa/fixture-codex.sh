@@ -51,6 +51,10 @@ case "$prompt" in
         fi
         printf '%s\n' '{"type":"item.completed","item":{"id":"retry","type":"agent_message","text":"fixture-retry-complete"}}'
         ;;
+    fixture-detached)
+        [[ "$mode" == resume ]] || exit 94
+        printf '%s\n' '{"type":"item.completed","item":{"id":"detach","type":"agent_message","text":"fixture-detached-complete"}}'
+        ;;
     fixture-resume)
         [[ "$mode" == resume ]] || exit 94
         printf '%s\n' '{"type":"item.completed","item":{"id":"resume","type":"agent_message","text":"fixture-resume-complete"}}'

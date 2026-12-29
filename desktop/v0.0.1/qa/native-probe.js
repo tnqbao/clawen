@@ -178,6 +178,7 @@
         await until(() => qs('.pane-transcript')?.innerText.includes('fixture-stream-complete'), 'native rendered stream');
         report('SCREEN streamed');
         report('completed first turn');
+        await verifyOfficeDetach(session);
 
         await send('fixture-stop');
         await status(session.id, 'running');
@@ -222,6 +223,39 @@
 
     function presence() {
         return qs('#officeFrame')?.contentWindow?.clawenDemo?.getPresence?.();
+    }
+
+    async function verifyOfficeDetach(session) {
+        const officeWindow = window.go.main.OfficeWindow;
+        assert(typeof officeWindow?.Active === 'function', 'office window binding missing');
+        assert(!(await officeWindow.Active()), 'office must open docked by default');
+        if (qs('#railOffice').getAttribute('aria-pressed') !== 'true') await click('#railOffice');
+
+        const arrivals = [];
+        const unsubscribe = window.runtime.EventsOn('clawen:office-window-event', event => {
+            if (event.type === 'arrived') arrivals.push(event);
+        });
+        try {
+            document.dispatchEvent(new CustomEvent('clawen:detach-office'));
+            await until(() => document.documentElement.dataset.officeDetached === 'true', 'second native office window ready', 40000);
+            assert(await officeWindow.Active(), 'office process not tracked');
+            assert(qs('#panel-office').hidden, 'docked canvas remained visible beside detached office');
+
+            await send('fixture-detached');
+            await until(() => arrivals.some(event => event.id === session.agentId), 'desk arrival relayed from native office', 30000);
+            await status(session.id, 'completed');
+            await assertMessages(session.id, 'fixture-detached-complete');
+            report('SCREEN office-detached');
+            await pause(900);
+
+            await click('#railOffice');
+            await until(async () => !(await officeWindow.Active()) && !qs('#panel-office').hidden,
+                'native office closes and mounts in the IDE again');
+            assert(!document.documentElement.dataset.officeDetached, 'detached marker remained after docking');
+            report('native office detached, relayed arrival, completed a fixture turn, and docked again');
+        } finally {
+            unsubscribe();
+        }
     }
 
     async function verifyOfficePlayback(agentId) {
