@@ -31,6 +31,7 @@ type Store interface {
 	GetWorkspace(context.Context, string) (chatstore.Workspace, error)
 	CreateTeamApproval(context.Context, teamdomain.ApprovalRequest) (teamdomain.Approval, error)
 	DecideTeamApproval(context.Context, teamdomain.ApprovalDecision) (teamdomain.Approval, error)
+	RevokeTeamApproval(context.Context, teamdomain.ApprovalCommand) (teamdomain.Approval, error)
 	ConsumeTeamApproval(context.Context, teamdomain.ApprovalConsume) (teamdomain.Approval, error)
 	FinalizeTeamApproval(context.Context, teamdomain.ApprovalFinalize) (teamdomain.Approval, error)
 }
@@ -58,7 +59,11 @@ func (s *Service) Request(ctx context.Context, input Request) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	review, err := workspaceedit.Prepare(ctx, scope, workspaceedit.Proposal{Path: input.Path, Replacement: input.Replacement})
+	proposals, err := requestProposals(input)
+	if err != nil {
+		return Detail{}, err
+	}
+	review, err := workspaceedit.PrepareBatch(ctx, scope, proposals)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -112,6 +117,22 @@ func (s *Service) Decide(ctx context.Context, input Decision) (Detail, error) {
 	return verifiedDetail(scope, decided, review)
 }
 
+// Revoke cancels an unconsumed grant. It cannot interrupt an applied or in-progress batch.
+func (s *Service) Revoke(ctx context.Context, input RevokeRequest) (Detail, error) {
+	approval, review, scope, err := s.load(ctx, input.Lookup)
+	if err != nil {
+		return Detail{}, err
+	}
+	if input.ChangeHash != approval.ChangeHash {
+		return Detail{}, ErrApproval
+	}
+	revoked, err := s.store.RevokeTeamApproval(ctx, teamdomain.ApprovalCommand{ApprovalID: approval.ID, Key: input.Key})
+	if err != nil {
+		return Detail{}, err
+	}
+	return verifiedDetail(scope, revoked, review)
+}
+
 // Apply requires a separate explicit UI action after approval. The persistent
 // consume transaction also guards cancellation until Apply finalizes.
 func (s *Service) Apply(ctx context.Context, input ApplyRequest) (Detail, error) {
@@ -128,7 +149,7 @@ func (s *Service) Apply(ctx context.Context, input ApplyRequest) (Detail, error)
 		ChangeHash: approval.ChangeHash, ExpiresAt: approval.ExpiresAt,
 	}
 	consumed := false
-	applyErr := workspaceedit.Apply(ctx, scope, review, grant, func(ctx context.Context, g workspaceedit.Grant) error {
+	applyErr := workspaceedit.ApplyBatch(ctx, scope, review, grant, func(ctx context.Context, g workspaceedit.Grant) error {
 		_, err := s.store.ConsumeTeamApproval(ctx, teamdomain.ApprovalConsume{
 			ApprovalID: g.ID, WorkspaceID: g.WorkspaceID, AgentID: g.AgentID,
 			TaskID: g.TaskID, AttemptID: g.AttemptID, CanonicalRoot: g.CanonicalRoot,
@@ -162,16 +183,16 @@ func (s *Service) Apply(ctx context.Context, input ApplyRequest) (Detail, error)
 	return verifiedDetail(scope, final, review)
 }
 
-func (s *Service) load(ctx context.Context, input Lookup) (teamdomain.Approval, workspaceedit.Review, workspaceedit.Scope, error) {
+func (s *Service) load(ctx context.Context, input Lookup) (teamdomain.Approval, workspaceedit.BatchReview, workspaceedit.Scope, error) {
 	if !s.Supported() {
-		return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, workspaceedit.ErrUnsupported
+		return teamdomain.Approval{}, workspaceedit.BatchReview{}, workspaceedit.Scope{}, workspaceedit.ErrUnsupported
 	}
 	snapshot, err := s.store.TeamSnapshot(ctx, input.RunID)
 	if err != nil {
-		return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, err
+		return teamdomain.Approval{}, workspaceedit.BatchReview{}, workspaceedit.Scope{}, err
 	}
 	if snapshot.Run.ID != input.RunID {
-		return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, ErrSelection
+		return teamdomain.Approval{}, workspaceedit.BatchReview{}, workspaceedit.Scope{}, ErrSelection
 	}
 	for _, approval := range snapshot.Approvals {
 		if approval.ID != input.ApprovalID || approval.RunID != snapshot.Run.ID {
@@ -179,18 +200,18 @@ func (s *Service) load(ctx context.Context, input Lookup) (teamdomain.Approval, 
 		}
 		scope, err := s.scope(ctx, snapshot, approval.TaskID, approval.AttemptID)
 		if err != nil {
-			return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, err
+			return teamdomain.Approval{}, workspaceedit.BatchReview{}, workspaceedit.Scope{}, err
 		}
 		review, err := decodeReview(approval.ReviewJSON)
 		if err != nil {
-			return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, err
+			return teamdomain.Approval{}, workspaceedit.BatchReview{}, workspaceedit.Scope{}, err
 		}
 		if _, err := verifiedDetail(scope, approval, review); err != nil {
-			return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, err
+			return teamdomain.Approval{}, workspaceedit.BatchReview{}, workspaceedit.Scope{}, err
 		}
 		return approval, review, scope, nil
 	}
-	return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, ErrApproval
+	return teamdomain.Approval{}, workspaceedit.BatchReview{}, workspaceedit.Scope{}, ErrApproval
 }
 
 func (s *Service) scope(ctx context.Context, snapshot teamdomain.Snapshot, taskID, attemptID string) (workspaceedit.Scope, error) {
@@ -235,37 +256,70 @@ func (s *Service) scope(ctx context.Context, snapshot teamdomain.Snapshot, taskI
 	}, nil
 }
 
-func decodeReview(value string) (workspaceedit.Review, error) {
-	if len(value) == 0 || len(value) > maxReviewJSONBytes {
-		return workspaceedit.Review{}, ErrApproval
+func requestProposals(input Request) ([]workspaceedit.Proposal, error) {
+	if input.Files == nil {
+		return []workspaceedit.Proposal{{Path: input.Path, Replacement: input.Replacement}}, nil
 	}
+	if input.Path != "" || input.Replacement != "" || len(input.Files) == 0 || len(input.Files) > workspaceedit.MaxFiles {
+		return nil, workspaceedit.ErrBatch
+	}
+	proposals := make([]workspaceedit.Proposal, 0, len(input.Files))
+	for _, file := range input.Files {
+		proposals = append(proposals, workspaceedit.Proposal{Path: file.Path, Replacement: file.Replacement})
+	}
+	return proposals, nil
+}
+
+func decodeReview(value string) (workspaceedit.BatchReview, error) {
+	if len(value) == 0 || len(value) > maxReviewJSONBytes {
+		return workspaceedit.BatchReview{}, ErrApproval
+	}
+
+	// Decode exact versioned batch format first, or the original exact
+	// single review shape; the old hash is never rewritten.
+	var review workspaceedit.BatchReview
+	if strictReviewJSON(value, &review) == nil && review.Version != 0 {
+		return review, nil
+	}
+	var old workspaceedit.Review
+	if strictReviewJSON(value, &old) != nil {
+		return workspaceedit.BatchReview{}, ErrApproval
+	}
+	return workspaceedit.LegacyBatch(old), nil
+}
+
+func strictReviewJSON(value string, output any) error {
 	decoder := json.NewDecoder(bytes.NewBufferString(value))
 	decoder.DisallowUnknownFields()
-	var review workspaceedit.Review
-	if err := decoder.Decode(&review); err != nil {
-		return workspaceedit.Review{}, ErrApproval
+	if err := decoder.Decode(output); err != nil {
+		return ErrApproval
 	}
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return workspaceedit.Review{}, ErrApproval
+		return ErrApproval
 	}
-	return review, nil
+	return nil
 }
 
-func verifiedDetail(scope workspaceedit.Scope, approval teamdomain.Approval, review workspaceedit.Review) (Detail, error) {
+func verifiedDetail(scope workspaceedit.Scope, approval teamdomain.Approval, review workspaceedit.BatchReview) (Detail, error) {
 	if approval.ID == "" || approval.RunID == "" || approval.WorkspaceID != scope.WorkspaceID ||
 		approval.AgentID != scope.AgentID || approval.TaskID != scope.TaskID || approval.AttemptID != scope.AttemptID ||
 		approval.CanonicalRoot != scope.RootPath || approval.ChangeHash != review.ChangeHash ||
 		approval.Mode != teamdomain.PermissionReviewedEdit {
 		return Detail{}, ErrApproval
 	}
-	if err := workspaceedit.ValidateReview(scope, review); err != nil {
+	if err := workspaceedit.ValidateBatch(scope, review); err != nil {
 		return Detail{}, err
+	}
+	files := make([]FileReview, 0, len(review.Files))
+	for _, file := range review.Files {
+		files = append(files, FileReview{Path: file.Path, Before: file.Before, After: file.After,
+			BeforeSHA256: file.BeforeSHA256, AfterSHA256: workspaceedit.SHA256(file.After)})
 	}
 	return Detail{
 		ApprovalID: approval.ID, RunID: approval.RunID, WorkspaceID: approval.WorkspaceID,
 		AgentID: approval.AgentID, TaskID: approval.TaskID, AttemptID: approval.AttemptID,
 		ChangeHash: approval.ChangeHash, Status: string(approval.Status), ExpiresAt: approval.ExpiresAt,
-		Files: []FileReview{{Path: review.Path, Before: review.Before, After: review.After}},
+		Files: files,
 	}, nil
 }
