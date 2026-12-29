@@ -457,3 +457,19 @@ export function updateComposer(view: PaneView, state: ComposerState): void {
         : t('Install or enable a CLI in Settings, then check again.', 'Cài hoặc bật CLI trong Cài đặt, sau đó kiểm tra lại.');
     view.root.classList.toggle('pane-running', state.working);
 }
+
+export function createEmptyWorkspace(ready: boolean): HTMLElement {
+    const root = create('section', 'workspace-empty');
+    root.setAttribute('aria-label', t('Chat workspace', 'Không gian hội thoại'));
+    const content = create('div', 'workspace-empty-content');
+    content.append(
+        create('h2', '', ready ? t('No open chats', 'Không có hội thoại đang mở') : t('Connecting…', 'Đang kết nối…')),
+        create('p', '', t('Start a new conversation or reopen one from the sidebar.', 'Tạo hội thoại mới hoặc mở lại từ danh sách bên trái.')),
+    );
+    const action = actionButton('empty-new-chat', t('New chat', 'Hội thoại mới'), 'workspace-empty-action');
+    action.disabled = !ready;
+    action.title = shortcutLabel('newChat');
+    content.append(action);
+    root.append(content);
+    return root;
+}

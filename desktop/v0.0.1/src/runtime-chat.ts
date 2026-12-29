@@ -22,7 +22,7 @@ import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
 import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent, type OfficeWork } from './runtime-roster.js';
 import { LeadChat } from './lead-chat.js';
-import { createPaneView, renderPaneContext, renderTabs, updateComposer, updateComposerDraft, type PaneView } from './runtime-pane-view.js';
+import { createEmptyWorkspace, createPaneView, renderPaneContext, renderTabs, updateComposer, updateComposerDraft, type PaneView } from './runtime-pane-view.js';
 
 interface ChatHooks {
     toast(message: string): void;
@@ -149,7 +149,7 @@ export class RuntimeChat {
 
     private syncDesk(): void {
         const tab = this.workspace.active();
-        this.desk.focus(this.firstQueued()?.tab.agentId || (this.chatVisible && !tab.placeholder && !this.session(tab)?.teamManaged ? this.agent(tab).id : ''));
+        this.desk.focus(this.firstQueued()?.tab.agentId || (this.chatVisible && tab && !tab.placeholder && !this.session(tab)?.teamManaged ? this.agent(tab).id : ''));
     }
 
     private touchDesk(pane: ChatPane): void {
@@ -163,9 +163,9 @@ export class RuntimeChat {
 
     private releaseDeskIfIdle(): void {
         const tab = this.workspace.active();
-        const session = this.session(tab);
-        const busy = this.creating.has(tab.id) || this.picking.has(tab.id)
-            || !!session && (session.status === 'running' || this.pendingSends.has(session.id));
+        const session = tab ? this.session(tab) : undefined;
+        const busy = !!tab && (this.creating.has(tab.id) || this.picking.has(tab.id)
+            || !!session && (session.status === 'running' || this.pendingSends.has(session.id)));
         this.desk.checkTimeout();
         const queued = this.firstQueued();
         if (queued) {
@@ -176,7 +176,7 @@ export class RuntimeChat {
             return;
         }
 
-        this.desk.releaseIdle(!busy && !this.workspace.draft(tab));
+        this.desk.releaseIdle(!busy && (!tab || !this.workspace.draft(tab)));
     }
 
     async start(): Promise<void> {
@@ -203,7 +203,7 @@ export class RuntimeChat {
         this.workspace.restore(this.allSessions());
         this.lead.start();
         this.renderChat();
-        this.hooks.focusAgent(this.workspace.active().agentId, false);
+        this.hooks.focusAgent(this.workspace.active()?.agentId ?? '', false);
 
         // At most the two visible panes load their history; the sidebar is a single batch.
         await this.loadActiveHistories();
@@ -272,7 +272,12 @@ export class RuntimeChat {
         host.addEventListener('click', event => {
             const pane = this.paneFromEvent(event);
             const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
-            if (!pane || !button || button.disabled) return;
+            if (!button || button.disabled) return;
+            if (button.dataset.action === 'empty-new-chat') {
+                this.openNewSession();
+                return;
+            }
+            if (!pane) return;
 
             if (button.closest('.pane-layout-menu, .pane-conversation-menu')) this.closeMenus();
 
@@ -312,13 +317,7 @@ export class RuntimeChat {
                     break;
                 }
                 case 'close-pane':
-                    if (pane.tabs.some(item => this.queuedPrompts.has(item.id))) {
-                        this.hooks.toast(t('Cancel the queued message before closing the pane.', 'Hủy tin nhắn đang chờ trước khi đóng khung.'));
-                        break;
-                    }
-                    this.workspace.closePane(pane);
-                    this.renderChat();
-                    this.activatePane(this.workspace.focused());
+                    this.closeChatPane(pane);
                     break;
                 case 'manage-agents':
                     window.dispatchEvent(new CustomEvent('clawen:manage-agents'));
@@ -439,8 +438,8 @@ export class RuntimeChat {
                     return;
                 }
 
-                const pane = this.workspace.focused();
-                if (this.workspace.reopenDraft(targetButton.dataset.draftTab, pane)) {
+                const pane = this.workspace.reopenDraft(targetButton.dataset.draftTab);
+                if (pane) {
                     this.renderChat();
                     this.activatePane(pane);
                 }
@@ -451,9 +450,9 @@ export class RuntimeChat {
             if (!session) return;
 
             let target = this.workspace.focused();
-            if (event.shiftKey) {
+            if (event.shiftKey && target) {
                 if (this.workspace.panes.length === 1) target = this.workspace.split('horizontal');
-                else target = this.workspace.panes.find(pane => pane.id !== target.id) || target;
+                else target = this.workspace.panes.find(pane => pane.id !== target?.id) || target;
             }
 
             const pane = this.workspace.openSession(session, target);
@@ -492,8 +491,8 @@ export class RuntimeChat {
                 const workspace = this.workspaces.find(item => item.id === selected.workspaceId);
                 if (!workspace || !this.agents.some(agent => agent.id === selected.agentId)) return;
 
-                const pane = this.workspace.focused();
-                const tab = this.workspace.openNew(selected.agentId, pane);
+                const pane = this.workspace.openNew(selected.agentId);
+                const tab = this.workspace.active(pane);
                 tab.workspaceId = workspace.id;
                 tab.workingDir = workspace.path;
                 this.workspace.save();
@@ -507,9 +506,13 @@ export class RuntimeChat {
             const selected = (event as CustomEvent<{id: string; path: string}>).detail;
             if (!selected?.id || !selected.path) return;
 
-            const pane = this.workspace.focused();
-            const active = this.workspace.active(pane);
-            const tab = active.sessionID || this.queuedPrompts.has(active.id) ? this.workspace.openNew(active.agentId, pane) : active;
+            let pane = this.workspace.focused();
+            const active = this.workspace.active();
+            if (!pane || !active || active.sessionID || this.queuedPrompts.has(active.id)) {
+                pane = this.workspace.openNew(active?.agentId ?? this.agents[0]?.id ?? '', pane);
+                this.renderChat();
+            }
+            const tab = this.workspace.active(pane);
             tab.workspaceId = selected.id;
             tab.workingDir = selected.path;
             this.workspace.save();
@@ -562,25 +565,66 @@ export class RuntimeChat {
         }
     }
 
-    private closeChatTab(pane: ChatPane, tabID: string): void {
-        if (this.queuedPrompts.has(tabID)) {
+    private closeBlocked(tab: ChatTab): boolean {
+        if (this.queuedPrompts.has(tab.id)) {
             this.hooks.toast(t('Cancel the queued message before closing the chat.', 'Hủy tin nhắn đang chờ trước khi đóng hội thoại.'));
+            return true;
+        }
+
+        const session = this.session(tab);
+        if (session?.status === 'running' || this.pendingSends.has(session?.id ?? '')) {
+            this.hooks.toast(session?.teamManaged
+                ? t('Stop the running team task in Team Tasks before closing this chat.', 'Dừng tác vụ đang chạy trong Team Tasks trước khi đóng hội thoại.')
+                : t('Stop the running response before closing this chat.', 'Dừng phản hồi đang chạy trước khi đóng hội thoại.'));
+            return true;
+        }
+
+        if (this.creating.has(tab.id) || this.picking.has(tab.id) || this.modelSelectionPending.has(tab.id)
+            || this.forking.has(session?.id ?? '') || this.lead.planning(session?.id ?? '')) {
+            this.hooks.toast(t('Wait for the current chat action to finish before closing.', 'Chờ thao tác hội thoại hiện tại hoàn tất trước khi đóng.'));
+            return true;
+        }
+
+        return false;
+    }
+
+    private afterClose(): void {
+        this.renderChat();
+        const pane = this.workspace.focused();
+        if (pane) {
+            this.activatePane(pane);
             return;
         }
 
+        this.hooks.focusAgent('', false);
+        this.lead.setVisible([]);
+        this.syncOffice();
+        element('paneWorkspace').querySelector<HTMLElement>('[data-action=empty-new-chat]')?.focus();
+    }
+
+    private closeChatTab(pane: ChatPane, tabID: string): void {
+        const tab = pane.tabs.find(item => item.id === tabID);
+        if (!tab || this.closeBlocked(tab)) return;
+
         this.workspace.closeTab(pane, tabID);
-        this.renderChat();
-        this.activatePane(this.workspace.focused());
+        this.afterClose();
+    }
+
+    private closeChatPane(pane: ChatPane): void {
+        if (pane.tabs.some(tab => this.closeBlocked(tab))) return;
+
+        this.workspace.closePane(pane);
+        this.afterClose();
     }
 
     private closeFocusedChat(): void {
         const pane = this.workspace.focused();
-        this.closeChatTab(pane, this.workspace.active(pane).id);
+        if (pane) this.closeChatTab(pane, this.workspace.active(pane).id);
     }
 
     private cycleChat(direction: 1 | -1): void {
         const pane = this.workspace.focused();
-        if (pane.tabs.length < 2) return;
+        if (!pane || pane.tabs.length < 2) return;
 
         const active = pane.tabs.findIndex(tab => tab.id === pane.activeTabID);
         const index = (active + direction + pane.tabs.length) % pane.tabs.length;
@@ -695,10 +739,10 @@ export class RuntimeChat {
         const active = this.workspace.active();
         const drafts = [...tabs, ...this.workspace.closedDrafts()]
             .filter(tab => !tab.sessionID && !tab.placeholder && tab.agentId).map(tab => ({
-            id: tab.id, agentId: tab.agentId, title: draftSidebarTitle(this.workspace.draft(tab)), selected: tab.id === active.id,
+            id: tab.id, agentId: tab.agentId, title: draftSidebarTitle(this.workspace.draft(tab)), selected: tab.id === active?.id,
         }));
-        renderSidebar(this.agents, active.sessionID || '', active.agentId, open,
-            this.allSessions(), this.providers, query, drafts, this.projects, this.workspaces, this.workspace.active().workspaceId || '');
+        renderSidebar(this.agents, active?.sessionID || '', active?.agentId || '', open,
+            this.allSessions(), this.providers, query, drafts, this.projects, this.workspaces, active?.workspaceId || '');
     }
 
     private renderCurrentRoster(): void {
@@ -722,7 +766,7 @@ export class RuntimeChat {
             return view.root;
         });
 
-        host.replaceChildren(...roots);
+        host.replaceChildren(...(roots.length ? roots : [createEmptyWorkspace(this.initialized)]));
 
         for (const pane of this.workspace.panes) this.renderPane(pane);
 
@@ -743,7 +787,7 @@ export class RuntimeChat {
 
     private syncTerminalWorkspace(): void {
         const tab = this.workspace.active();
-        const workspaceID = this.session(tab)?.workspaceId || tab.workspaceId || '';
+        const workspaceID = tab ? this.session(tab)?.workspaceId || tab.workspaceId || '' : '';
         const dock = element('terminalDock');
         if (dock.dataset.workspaceId !== workspaceID) dock.dataset.workspaceId = workspaceID;
     }
@@ -983,14 +1027,14 @@ export class RuntimeChat {
         }
     }
 
-    openNewSession(agentId: AgentID = this.workspace.active().agentId, pane: ChatPane = this.workspace.focused()): void {
-        const active = this.workspace.active(pane);
+    openNewSession(agentId: AgentID = this.workspace.active()?.agentId || this.agents[0]?.id || '', pane = this.workspace.focused()): void {
         if (!this.agents.some(agent => agent.id === agentId)) {
             window.dispatchEvent(new CustomEvent('clawen:manage-agents'));
             return;
         }
 
-        if (!active.sessionID && !this.workspace.draft(active) && !active.workingDir) {
+        const active = pane ? this.workspace.active(pane) : undefined;
+        if (pane && active && !active.sessionID && !this.workspace.draft(active) && !active.workingDir) {
             if (active.agentId !== agentId) {
                 active.provider = '';
                 active.model = '';
@@ -1000,7 +1044,8 @@ export class RuntimeChat {
             this.workspace.markOpen(active);
             this.workspace.save();
         } else {
-            this.workspace.openNew(agentId, pane);
+            pane = this.workspace.openNew(agentId, pane);
+            this.renderChat();
         }
 
         this.activatePane(pane);
@@ -1139,7 +1184,9 @@ export class RuntimeChat {
         }
     }
 
-    async send(pane: ChatPane = this.workspace.focused(), retryPrompt?: string): Promise<void> {
+    async send(pane = this.workspace.focused(), retryPrompt?: string): Promise<void> {
+        if (!pane) return;
+
         const tab = this.workspace.active(pane);
         const prompt = (retryPrompt ?? this.workspace.draft(tab)).trim();
         if (!this.initialized || !this.eventsConnected || !this.agent(tab).id || !prompt || !providerAvailable(this.provider(tab))) return;
