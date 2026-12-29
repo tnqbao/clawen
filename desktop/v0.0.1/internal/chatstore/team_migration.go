@@ -7,7 +7,7 @@ var migrationV5 = []string{
 		id TEXT PRIMARY KEY NOT NULL,
 		lead_agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE RESTRICT,
 		workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE RESTRICT,
-		lead_session_id TEXT REFERENCES sessions(id) ON DELETE RESTRICT,
+		lead_session_id TEXT UNIQUE REFERENCES sessions(id) ON DELETE RESTRICT,
  report_session_id TEXT UNIQUE REFERENCES sessions(id) ON DELETE RESTRICT,
  report_turn_id TEXT UNIQUE,
 		goal TEXT NOT NULL,
@@ -92,12 +92,12 @@ var migrationV5 = []string{
 		change_hash TEXT NOT NULL,
  review_json TEXT NOT NULL,
 		canonical_root TEXT NOT NULL,
-		status TEXT NOT NULL CHECK(status IN ('proposed','approved','rejected','revoked','consumed')),
+		status TEXT NOT NULL CHECK(status IN ('proposed','approved','rejected','revoked','consumed','applied','apply-failed','recovery-required')),
 		expires_at INTEGER NOT NULL,
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL,
 		FOREIGN KEY(attempt_id,task_id,run_id) REFERENCES task_attempts(id,task_id,run_id) ON DELETE CASCADE
 	)`,
 	`CREATE INDEX team_approvals_run ON workspace_approvals(run_id,created_at,id)`,
-	`CREATE UNIQUE INDEX team_approval_live_change ON workspace_approvals(attempt_id) WHERE status IN ('proposed','approved')`,
+	`CREATE UNIQUE INDEX team_approval_live_change ON workspace_approvals(attempt_id) WHERE status IN ('proposed','approved','consumed')`,
 }

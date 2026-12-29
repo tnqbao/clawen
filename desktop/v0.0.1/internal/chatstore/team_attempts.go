@@ -204,14 +204,21 @@ func (s *Store) FinishTeamAttempt(ctx context.Context, input teamdomain.FinishAt
 			return empty, err
 		}
 	}
+	busy, err := teamEditInProgress(ctx, tx, attempt.RunID, attempt.TaskID)
+	if err != nil {
+		return empty, err
+	}
+	if busy {
+		return empty, ErrConflict
+	}
 	if attempt.Status == teamdomain.WaitingApproval && input.Status == teamdomain.Completed {
 		var consumed bool
-		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM workspace_approvals WHERE attempt_id=? AND status='consumed')", attempt.ID).Scan(&consumed)
+		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM workspace_approvals WHERE attempt_id=? AND status='applied')", attempt.ID).Scan(&consumed)
 		if err != nil {
 			return empty, err
 		}
 		if !consumed {
-			return empty, fmt.Errorf("%w: edit approval not consumed", ErrConflict)
+			return empty, fmt.Errorf("%w: reviewed edit not applied", ErrConflict)
 		}
 	}
 
