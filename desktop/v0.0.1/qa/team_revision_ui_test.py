@@ -2,55 +2,11 @@
 import functools
 import http.server
 import threading
-from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
 from runtime_chat_test import ROOT, FIXTURE, Handler
 
-TEAM_FIXTURE = (ROOT / "qa" / "team-task-fixture.js").read_text()
-PROJECT_FIXTURE = r"""
-(() => {
-    if (window !== window.top) return;
-    const api = window.go.main.Runtime;
-    const list = api.ListAgents;
-    api.ListAgents = async () => (await list()).map(agent=>({...agent, role: agent.id==='black'?'lead':'code',
-        skillIds:agent.id==='black'?['planning','delegation']:['coding']}));
-    api.ListProjectAgents = async id => id==='fixture-project'?(await api.ListAgents()).filter(agent=>['black','orange','cat4'].includes(agent.id)):[];
-    const projects=api.ListProjects, workspaces=api.ListWorkspaces;
-    api.ListProjects=async()=>[...(await projects()),{id:'fixture-credentials',name:'.aws',rootDir:'/fixture/.aws'}];
-    api.ListWorkspaces=async id=>[...(await workspaces(id)),...(id===''?[{id:'fixture-credentials-workspace',projectId:'fixture-credentials',name:'.aws',path:'/fixture/.aws',legacy:false}]:[])];
-    const request = api.RequestTeamPlan;
-    const collect = api.CollectTeamPlan;
-    const runs = api.ListTeamRuns;
-    const get = api.GetTeamRun;
-    const origins = JSON.parse(localStorage.getItem('lead-fixture-origins')||'{}');
-    const save = () => localStorage.setItem('lead-fixture-origins', JSON.stringify(origins));
-    api.RequestProjectPlan = async input => {
-        if ('workerAgentIds' in input) throw Error('Manual worker selection sent from chat');
-        if (!input.sourceSessionId) throw Error('Missing source session');
-        const result = await request({...input,workerAgentIds:['orange','cat4']});
-        origins[result.id] = input.sourceSessionId;
-        save();
-        return result;
-    };
-    const enrich = snapshot => ({...snapshot,run:{...snapshot.run,sourceSessionId:origins[snapshot.run.id]},
-        tasks:snapshot.tasks.map(task=>({...task,workerRole:'code',requiredSkillIds:['coding'],assignmentReason:'Matches coding skill'}))});
-    api.CollectTeamPlan = async id => {
-        const result = await collect(id);
-        if (!result.snapshot) return result;
-        origins[result.snapshot.run.id] = origins[id]; save();
-        return {...result,snapshot:enrich(result.snapshot)};
-    };
-    api.ListTeamRuns = async id => (await runs(id)).map(run=>({...run,sourceSessionId:origins[run.id]}));
-    api.GetTeamRun = async id => enrich(await get(id));
-    const decide = api.DecideTeamRun;
-    api.DecideTeamRun = async input => enrich(await decide(input));
-    const revise = api.ReviseTeamPlan;
-    api.ReviseTeamPlan = async input => enrich(await revise(input));
-    const skip = api.SkipBlockedTeamTask;
-    api.SkipBlockedTeamTask = async input => enrich(await skip(input));
-})();
-"""
+from lead_chat_team_test import TEAM_FIXTURE, PROJECT_FIXTURE
 
 def run():
     server = http.server.HTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=ROOT / "frontend"))
@@ -98,6 +54,12 @@ def run():
             editor.get_by_label("Assignment",exact=True).first.fill("Revised assignment")
             editor.get_by_role("button",name="Review changes").click()
             expect(editor.locator(".team-diff-after")).to_have_count(2)
+            page.set_viewport_size({"width":570,"height":850})
+            for theme in ("dark", "dracula", "light"):
+                page.evaluate("theme=>document.documentElement.dataset.theme=theme", theme)
+                assert editor.evaluate("el=>el.scrollWidth<=el.clientWidth+1"), theme
+                page.screenshot(path="/tmp/clawen-revision-editor-"+theme+".png")
+            page.set_viewport_size({"width":1440,"height":860})
             page.evaluate("window.__rejectRevision=true")
             editor.get_by_role("button",name="Save revised plan").click()
             expect(editor).to_contain_text("Revision rejected by fixture")
