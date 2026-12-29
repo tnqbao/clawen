@@ -3,6 +3,7 @@ import { setupButton as button, setupElement as node } from './setup-elements.js
 import { providerMark } from './provider-mark.js';
 import { agentName, workspaceName, type TeamRoster } from './team-form.js';
 import type { TeamAttempt, TeamRun, TeamSnapshot, TeamStatus, TeamTask } from './team-client.js';
+import type { TeamRevision } from './team-revision.js';
 import type { TeamEdit } from './team-edit.js';
 
 export function statusLabel(status: TeamStatus): string {
@@ -64,6 +65,7 @@ export interface TeamActions {
     canReport: boolean;
     busy: boolean;
     edit: TeamEdit;
+    revision: TeamRevision;
 }
 
 function taskRow(task: TeamTask, snapshot: TeamSnapshot, roster: TeamRoster, actions: TeamActions): HTMLElement {
@@ -114,10 +116,14 @@ function taskRow(task: TeamTask, snapshot: TeamSnapshot, roster: TeamRoster, act
     const controls = node('footer', 'team-task-actions');
     if (attempt?.sessionId) controls.append(transcript(attempt.sessionId, actions.openSession));
 
-    if (['queued', 'running', 'waiting-approval', 'blocked'].includes(task.status)) {
+    if (task.skipped) row.append(node('p', 'team-muted', t('Skipped: ', 'Đã bỏ qua: ') + (task.skipReason || '')));
+    const skip = actions.revision.skip(snapshot, task, actions.busy);
+    if (skip) row.append(skip);
+
+    if (['queued', 'running', 'waiting-approval'].includes(task.status) || (task.status === 'blocked' && !skip)) {
         controls.append(action(t('Stop task', 'Dừng tác vụ'), () => actions.cancelTask(task), false, actions.busy));
     }
-    if (['failed', 'cancelled', 'interrupted'].includes(task.status)
+    if (!task.skipped && ['failed', 'cancelled', 'interrupted'].includes(task.status)
         && !['cancelled', 'rejected', 'acknowledged'].includes(snapshot.run.status)) {
         controls.append(action(t('Retry task', 'Thử lại tác vụ'), () => actions.retryTask(task), false, actions.busy));
     }
@@ -143,9 +149,16 @@ export function renderRun(snapshot: TeamSnapshot, roster: TeamRoster, actions: T
     if (run.status === 'proposed') {
         const notice = node('p', 'team-review-notice', t('Review the tasks and dependencies. Approving starts workers using their own providers; rejecting starts none.',
             'Xem các tác vụ và phụ thuộc. Duyệt để các agent bắt đầu với provider riêng; từ chối thì không chạy.'));
-        controls.append(action(t('Reject plan', 'Từ chối kế hoạch'), () => actions.decide(run, false), false, actions.busy),
-            action(t('Approve & run', 'Duyệt & chạy'), () => actions.decide(run, true), true, actions.busy));
-        header.append(eyebrow, goal, lead, notice, controls);
+        const name = (id: string) => agentName(id, roster);
+        const panel = actions.revision.panel(snapshot);
+        if (panel) header.append(eyebrow, goal, lead, notice, panel);
+        const revise = actions.revision.control(snapshot, name, actions.busy);
+        if (revise) controls.append(revise);
+        const locked = actions.busy || actions.revision.editing(run.id);
+        controls.append(action(t('Reject plan', 'Từ chối kế hoạch'), () => actions.decide(run, false), false, locked),
+            action(t('Approve & run', 'Duyệt & chạy'), () => actions.decide(run, true), true, locked));
+        if (!panel) header.append(eyebrow, goal, lead, notice);
+        header.append(controls);
     } else {
         if (['queued', 'running', 'waiting-approval', 'blocked'].includes(run.status)) {
             controls.append(action(t('Stop run', 'Dừng nhóm'), () => actions.cancelRun(run), false, actions.busy));
@@ -169,6 +182,9 @@ export function renderRun(snapshot: TeamSnapshot, roster: TeamRoster, actions: T
     heading.append(node('h3', '', t('Tasks', 'Tác vụ')), node('span', 'team-muted', completed + '/' + tasks.length + ' ' + t('complete', 'hoàn thành')));
     const list = node('div', 'team-task-list');
     list.append(...tasks.map(task => taskRow(task, snapshot, roster, actions)));
-    container.append(header, heading, list);
+    const history = actions.revision.history(snapshot, id => agentName(id, roster));
+    container.append(header);
+    if (history) container.append(history);
+    container.append(heading, list);
     return container;
 }
