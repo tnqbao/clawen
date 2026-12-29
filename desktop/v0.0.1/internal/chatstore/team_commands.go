@@ -111,6 +111,13 @@ func (s *Store) CancelTeamTask(ctx context.Context, input teamdomain.TaskCommand
 	}
 
 	now := teamNow()
+	busy, err := teamEditInProgress(ctx, tx, run.ID, task.ID)
+	if err != nil {
+		return empty, err
+	}
+	if busy {
+		return empty, ErrConflict
+	}
 	if err := cancelTeamTask(ctx, tx, task, input.Key, now); err != nil {
 		return empty, err
 	}
@@ -143,6 +150,16 @@ func (s *Store) CancelTeamRun(ctx context.Context, input teamdomain.RunCommand) 
 	}
 
 	now := teamNow()
+	busy, err := teamEditInProgress(ctx, tx, run.ID, "")
+	if err != nil {
+		return empty, err
+	}
+	if busy {
+		return empty, ErrConflict
+	}
+	if err := revokeApprovals(ctx, tx, "UPDATE workspace_approvals SET status='revoked',updated_at=? WHERE run_id=? AND status IN ('proposed','approved') RETURNING "+teamApprovalColumns, []any{now, run.ID}, now); err != nil {
+		return empty, err
+	}
 	if _, err := tx.ExecContext(ctx, "UPDATE team_runs SET status='cancelled',updated_at=? WHERE id=?", now, run.ID); err != nil {
 		return empty, err
 	}
@@ -182,6 +199,18 @@ func (s *Store) RecoverTeamInterrupted(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	now := teamNow()
+	if err := revokeApprovals(ctx, tx, "UPDATE workspace_approvals SET status='revoked',updated_at=? WHERE status IN ('proposed','approved') RETURNING "+teamApprovalColumns, []any{now}, now); err != nil {
+		return 0, err
+	}
+	consumed, err := teamList(ctx, tx, "SELECT "+teamApprovalColumns+" FROM workspace_approvals WHERE status='consumed'", scanTeamApproval)
+	if err != nil {
+		return 0, err
+	}
+	for _, a := range consumed {
+		if _, err := updateApproval(ctx, tx, a.ID, teamdomain.ApprovalRecoveryRequired, "approval-recovery-required", "", now); err != nil {
+			return 0, err
+		}
+	}
 	runs := map[string]bool{}
 	for _, attempt := range attempts {
 		_, err := finishAttempt(ctx, tx, attempt, teamdomain.Interrupted, attempt.Result, "Application restarted before completion.", "attempt-interrupted", "", now)
