@@ -226,16 +226,21 @@
 .pane-workspace[data-panes="3"][data-direction="vertical"] > .chat-pane:first-child { grid-column: span 2; }
 .chat-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--chat); overflow: hidden; container-type: inline-size; }
 .pane-tabbar { display: flex; align-items: center; min-width: 0; flex: 0 0 33px; background: var(--chat); border-bottom: 1px solid var(--line); padding: 0 4px; }
-.pane-tabs { display: flex; min-width: 0; flex: 1; align-items: center; gap: 3px; padding-inline: 3px; overflow-x: auto; scrollbar-width: none; }
+/* Each tab is one visual surface; the close control is a stable trailing slot. */
+.pane-tabs { display: flex; min-width: 0; flex: 1; align-items: center; gap: 3px; padding: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .pane-tabs::-webkit-scrollbar { display: none; }
-.pane-tab { display: flex; flex: 0 0 auto; max-width: 185px; min-width: 65px; height: 26px; align-items: center; border-radius: 6px; color: var(--muted); }
-.pane-tab.tab-active { background: var(--selected); color: var(--text); }
-.pane-tab-label { display: flex; align-items: center; gap: 5px; padding: 3px 5px 3px 7px; min-width: 0; flex: 1; text-align: left; font-size: 12px; white-space: nowrap; }
-.pane-tab-label span:not(.session-dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pane-tab { display: flex; flex: 0 0 auto; width: 176px; max-width: 100%; min-width: 0; height: 28px; align-items: center; padding-right: 3px; border: 1px solid transparent; border-radius: 6px; color: var(--muted); overflow: hidden; }
+.pane-tab:hover { background: color-mix(in srgb, var(--hover) 75%, var(--chat)); color: var(--text); }
+.pane-tab.tab-active { background: var(--selected); color: var(--text); border-color: color-mix(in srgb, var(--line) 65%, transparent); }
+.pane-tab .pane-tab-label { display: flex; align-items: center; gap: 6px; padding: 0 5px 0 7px; min-width: 0; height: 100%; flex: 1; text-align: left; font-size: 12px; white-space: nowrap; background: transparent; }
+.pane-tab-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .pane-tab-label img { width: 15px; height: 15px; border-radius: 4px; flex: none; }
-.pane-tab-close { flex: none; width: 19px; height: 23px; font-size: 14px; border-radius: 4px; padding: 0; color: var(--muted); }
-.pane-tab:not(.tab-active):not(:hover):not(:focus-within) .pane-tab-close { opacity: 0; }
-.pane-tab-close:hover { color: var(--text); background: var(--hover); }
+.pane-tab .pane-tab-close { display: grid; place-items: center; flex: 0 0 20px; width: 20px; height: 20px; border-radius: 4px; padding: 0; color: var(--muted); background: transparent; opacity: .65; }
+.pane-tab-close svg { width: 13px; height: 13px; stroke-width: 1.45; }
+.pane-tab.tab-active .pane-tab-close, .pane-tab:hover .pane-tab-close, .pane-tab:focus-within .pane-tab-close { opacity: 1; }
+.pane-tab .pane-tab-close:hover { color: var(--text); background: var(--hover); }
+.pane-tab :is(.pane-tab-label,.pane-tab-close):focus-visible { outline-offset: -2px; }
+
 .pane-actions { display: flex; flex: none; align-items: center; padding: 0 2px; gap: 2px; }
 .chat-pane:not(.pane-focused) .pane-actions { opacity: .7; }
 .pane-icon { display: grid; place-items: center; width: 24px; height: 25px; padding: 0; border-radius: 5px; color: var(--muted); }

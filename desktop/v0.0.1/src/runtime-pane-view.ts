@@ -153,29 +153,85 @@ export function renderTabs(
     view.switchPane.hidden = paneCount === 1;
     view.switchPane.textContent = paneCount + t(paneCount === 1 ? ' pane' : ' panes', ' khung');
 
-    const nodes = pane.tabs.map(tab => {
+    const previousActive = view.tabs.dataset.activeTab;
+    const previousScroll = view.tabs.scrollLeft;
+    const wasFocused = view.tabs.dataset.focused === 'true';
+    const reveal = previousActive !== pane.activeTabID || (focused && !wasFocused);
+    view.tabs.dataset.activeTab = pane.activeTabID;
+    view.tabs.dataset.focused = String(focused);
+
+    // Native chrome keeps free space draggable; only the overflow lane
+    // translates a conventional wheel into horizontal tab scrolling.
+    if (!view.tabs.dataset.scrollBound) {
+        view.tabs.dataset.scrollBound = 'true';
+        view.tabs.addEventListener('wheel', event => {
+            if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)
+                || view.tabs.scrollWidth <= view.tabs.clientWidth) return;
+            const before = view.tabs.scrollLeft;
+            view.tabs.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+            if (view.tabs.scrollLeft !== before) event.preventDefault();
+        }, { passive: false });
+    }
+
+    const entries = pane.tabs.map(tab => {
         const session = tab.sessionID ? sessions.get(tab.sessionID) : undefined;
         const agent = agents.find(item => item.id === tab.agentId) || EMPTY_AGENT;
-        const group = create('div', 'pane-tab');
-        const active = tab.id === pane.activeTabID;
-        group.classList.toggle('tab-active', active);
-
-        const button = actionButton('activate-tab', '', 'pane-tab-label');
-        button.dataset.tab = tab.id;
-        button.setAttribute('role', 'tab');
-        button.setAttribute('aria-selected', String(active));
-        button.title = session?.title || t('New chat', 'Hội thoại mới');
-        button.append(avatar(agent), create('span', '', session?.title || (agent.id ? agent.name : t('New chat', 'Hội thoại mới'))));
-        if (session) button.append(statusDot(session.status));
-
-        const close = actionButton('close-tab', '×', 'pane-tab-close');
-        close.dataset.tab = tab.id;
-        close.setAttribute('aria-label', t('Close tab ', 'Đóng tab ') + button.title);
-        group.append(button, close);
-        return group;
+        const title = session?.title || (agent.id ? agent.name : t('New chat', 'Hội thoại mới'));
+        return { tab, session, agent, title };
     });
+    const signature = JSON.stringify(entries.map(({ tab, session, agent, title }) => [
+        tab.id, tab.id === pane.activeTabID, title, agent.id, agent.avatar, session?.status,
+    ]));
+    if (view.tabs.dataset.signature !== signature) {
+        const activeControl = document.activeElement instanceof HTMLButtonElement && view.tabs.contains(document.activeElement)
+            ? { action: document.activeElement.dataset.action, tab: document.activeElement.dataset.tab } : undefined;
+        const nodes = entries.map(({ tab, session, agent, title }) => {
+            const group = create('div', 'pane-tab');
+            const active = tab.id === pane.activeTabID;
+            group.classList.toggle('tab-active', active);
 
-    view.tabs.replaceChildren(...nodes);
+            const button = actionButton('activate-tab', '', 'pane-tab-label');
+            button.dataset.tab = tab.id;
+            button.setAttribute('role', 'tab');
+            button.setAttribute('aria-selected', String(active));
+            const label = session ? title + ' · ' + statusLabel(session.status) : title;
+            button.title = label;
+            button.setAttribute('aria-label', label);
+            button.append(avatar(agent), create('span', 'pane-tab-title', title));
+            if (session) button.append(statusDot(session.status));
+
+            const close = actionButton('close-tab', '', 'pane-tab-close');
+            close.dataset.tab = tab.id;
+            labelControl(close, t('Close chat ', 'Đóng hội thoại ') + title);
+            const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            icon.setAttribute('viewBox', '0 0 16 16');
+            icon.setAttribute('aria-hidden', 'true');
+            const path = document.createElementNS(icon.namespaceURI, 'path');
+            path.setAttribute('d', 'm4.5 4.5 7 7m0-7-7 7');
+            icon.append(path);
+            close.append(icon);
+
+            group.append(button, close);
+            return group;
+        });
+        view.tabs.replaceChildren(...nodes);
+        view.tabs.dataset.signature = signature;
+        view.tabs.scrollLeft = previousScroll;
+        if (activeControl) {
+            [...view.tabs.querySelectorAll<HTMLButtonElement>('button')].find(button =>
+                button.dataset.action === activeControl.action && button.dataset.tab === activeControl.tab)?.focus({ preventScroll: true });
+        }
+    }
+
+    if (reveal && view.tabs.clientWidth) {
+        const activeTab = view.tabs.querySelector<HTMLElement>('.tab-active');
+        if (activeTab) {
+            const strip = view.tabs.getBoundingClientRect();
+            const item = activeTab.getBoundingClientRect();
+            if (item.left < strip.left) view.tabs.scrollLeft += item.left - strip.left;
+            else if (item.right > strip.right) view.tabs.scrollLeft += item.right - strip.right;
+        }
+    }
 }
 
 function option(action: string, value: string, title: string, detail: string, selected: boolean): HTMLButtonElement {
