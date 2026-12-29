@@ -92,7 +92,9 @@ func (s *Store) UpdateAgent(ctx context.Context, id string, input AgentInput) (A
 
 func (s *Store) DeleteAgent(ctx context.Context, id string) error {
 	return deleteGuarded(ctx, s.db, id, `DELETE FROM agents WHERE id = ? AND NOT EXISTS
-		(SELECT 1 FROM sessions WHERE agent_id = agents.id) RETURNING id`,
+		(SELECT 1 FROM sessions WHERE agent_id = agents.id)
+  AND NOT EXISTS (SELECT 1 FROM team_runs WHERE lead_agent_id=agents.id)
+  AND NOT EXISTS (SELECT 1 FROM team_tasks WHERE worker_agent_id=agents.id) RETURNING id`,
 		"SELECT 1 FROM agents WHERE id = ?")
 }
 
