@@ -212,4 +212,3 @@ export class OfficeTeamProjection {
         return {sequence: this.cursor, pending: this.pending.map(cue => cue.sequence)};
     }
 }
-

@@ -66,4 +66,3 @@ assert.equal(projector.peek(),undefined);
 assert.equal(projector.agent(workerId).present,false);
 
 console.log('PASS team Office durable state, dedup, stale attempts, cancellation, bounded privacy and reconnect');
-
