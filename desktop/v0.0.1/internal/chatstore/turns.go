@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"gauas.local/clawen/internal/modeloptions"
 )
 
 const maxTitleRunes = 80
@@ -21,10 +23,10 @@ func (s *Store) StartTurn(ctx context.Context, sessionID, prompt string) (Turn, 
 // StartTurnWithModelOptions binds admission to the exact selection prepared by
 // the runtime, preventing a concurrent settings change from altering evidence.
 func (s *Store) StartTurnWithModelOptions(ctx context.Context, sessionID, prompt, model, effort string) (Turn, error) {
-	return s.startTurn(ctx, sessionID, prompt, &Session{Model: model, Effort: effort})
+	return s.startTurn(ctx, sessionID, prompt, &modeloptions.Options{Model: model, Effort: effort})
 }
 
-func (s *Store) startTurn(ctx context.Context, sessionID, prompt string, expected *Session) (Turn, error) {
+func (s *Store) startTurn(ctx context.Context, sessionID, prompt string, expected *modeloptions.Options) (Turn, error) {
 	if strings.TrimSpace(prompt) == "" {
 		return Turn{}, fmt.Errorf("%w: prompt required", ErrInvalid)
 	}
@@ -41,35 +43,28 @@ func (s *Store) startTurn(ctx context.Context, sessionID, prompt string, expecte
 	defer tx.Rollback()
 
 	now := turn.User.CreatedAt.UnixNano()
-	result, err := tx.ExecContext(ctx, `UPDATE sessions
-		SET status = ?, updated_at = ?,
-			title = CASE WHEN title = '' THEN ? ELSE title END
-		WHERE id = ? AND status != ?`,
-		StatusRunning, now, promptTitle(prompt), sessionID, StatusRunning)
+	var selected modeloptions.Options
+	err = tx.QueryRowContext(ctx, `UPDATE sessions
+        SET status = ?, updated_at = ?,
+            title = CASE WHEN title = '' THEN ? ELSE title END
+        WHERE id = ? AND status != ?
+        RETURNING model, effort`,
+		StatusRunning, now, promptTitle(prompt), sessionID, StatusRunning).Scan(&selected.Model, &selected.Effort)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return Turn{}, sessionTransitionError(ctx, tx, sessionID)
+	}
+
 	if err != nil {
 		return Turn{}, fmt.Errorf("reserve session: %w", err)
 	}
 
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return Turn{}, fmt.Errorf("count reserved sessions: %w", err)
-	}
-
-	if affected != 1 {
-		return Turn{}, sessionTransitionError(ctx, tx, sessionID)
-	}
-
-	var model, effort string
-	if err := tx.QueryRowContext(ctx, "SELECT model, effort FROM sessions WHERE id = ?", sessionID).Scan(&model, &effort); err != nil {
-		return Turn{}, err
-	}
-
-	if expected != nil && (model != expected.Model || effort != expected.Effort) {
+	if expected != nil && selected != *expected {
 		return Turn{}, fmt.Errorf("%w: model options changed; retry", ErrConflict)
 	}
 
-	turn.User.Model, turn.User.Effort = model, effort
-	turn.Assistant.Model, turn.Assistant.Effort = model, effort
+	turn.User.Model, turn.User.Effort = selected.Model, selected.Effort
+	turn.Assistant.Model, turn.Assistant.Effort = selected.Model, selected.Effort
 
 	var next int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) + 1
