@@ -5,6 +5,7 @@ import { renderForkControls, renderForkOrigin, showForkDialog } from './chat-for
 import { forkLabels } from './chat-fork-labels.js';
 import { copyText } from './runtime-code.js';
 import { handleComposerKey } from './composer-keyboard.js';
+import { dispatchShortcuts, shortcutLabel, workspaceShortcutBlocked } from './shortcuts.js';
 import {
     errorText, isTerminal, providerAvailable, subscribeToRuns,
     type AgentID, type AgentIdentity, type ChatMessage, type ChatSession,
@@ -274,13 +275,7 @@ export class RuntimeChat {
                     this.activatePane(pane);
                     break;
                 case 'close-tab':
-                    if (this.queuedPrompts.has(button.dataset.tab || '')) {
-                        this.hooks.toast(t('Cancel the queued message before closing the chat.', 'Hủy tin nhắn đang chờ trước khi đóng hội thoại.'));
-                        break;
-                    }
-                    this.workspace.closeTab(pane, button.dataset.tab || '');
-                    this.renderChat();
-                    this.activatePane(this.workspace.focused());
+                    this.closeChatTab(pane, button.dataset.tab || '');
                     break;
                 case 'next-pane': {
                     const index = this.workspace.panes.findIndex(item => item.id === pane.id);
@@ -436,6 +431,12 @@ export class RuntimeChat {
                     this.activatePane(pane);
                     return;
                 }
+
+                const pane = this.workspace.focused();
+                if (this.workspace.reopenDraft(targetButton.dataset.draftTab, pane)) {
+                    this.renderChat();
+                    this.activatePane(pane);
+                }
                 return;
             }
 
@@ -453,6 +454,16 @@ export class RuntimeChat {
             this.activatePane(pane);
         });
 
+        document.addEventListener('keydown', event => {
+            if (!this.initialized || !this.chatVisible || workspaceShortcutBlocked(event)) return;
+
+            dispatchShortcuts(event, 'chat', {
+                closeChat: () => this.closeFocusedChat(),
+                newChat: () => this.openNewSession(),
+                nextChat: () => this.cycleChat(1),
+                previousChat: () => this.cycleChat(-1),
+            });
+        });
         document.addEventListener('pointerdown', event => this.closeMenus(event.target as Node));
         window.addEventListener('pagehide', () => this.workspace.flushDrafts());
         window.addEventListener('clawen:providers-changed', () => void this.checkProviders());
@@ -542,6 +553,32 @@ export class RuntimeChat {
         for (const menu of element('paneWorkspace').querySelectorAll<HTMLDetailsElement>('.pane-menu[open], .pane-layout-menu[open], .pane-conversation-menu[open]')) {
             if (!except || !menu.contains(except)) menu.open = false;
         }
+    }
+
+    private closeChatTab(pane: ChatPane, tabID: string): void {
+        if (this.queuedPrompts.has(tabID)) {
+            this.hooks.toast(t('Cancel the queued message before closing the chat.', 'Hủy tin nhắn đang chờ trước khi đóng hội thoại.'));
+            return;
+        }
+
+        this.workspace.closeTab(pane, tabID);
+        this.renderChat();
+        this.activatePane(this.workspace.focused());
+    }
+
+    private closeFocusedChat(): void {
+        const pane = this.workspace.focused();
+        this.closeChatTab(pane, this.workspace.active(pane).id);
+    }
+
+    private cycleChat(direction: 1 | -1): void {
+        const pane = this.workspace.focused();
+        if (pane.tabs.length < 2) return;
+
+        const active = pane.tabs.findIndex(tab => tab.id === pane.activeTabID);
+        const index = (active + direction + pane.tabs.length) % pane.tabs.length;
+        this.workspace.activate(pane, pane.tabs[index].id);
+        this.activatePane(pane);
     }
 
     private focusPane(pane: ChatPane): void {
@@ -649,7 +686,8 @@ export class RuntimeChat {
         const tabs = this.workspace.panes.flatMap(pane => pane.tabs);
         const open = new Set(tabs.flatMap(tab => tab.sessionID ? [tab.sessionID] : []));
         const active = this.workspace.active();
-        const drafts = tabs.filter(tab => !tab.sessionID && !tab.placeholder && tab.agentId).map(tab => ({
+        const drafts = [...tabs, ...this.workspace.closedDrafts()]
+            .filter(tab => !tab.sessionID && !tab.placeholder && tab.agentId).map(tab => ({
             id: tab.id, agentId: tab.agentId, title: draftSidebarTitle(this.workspace.draft(tab)), selected: tab.id === active.id,
         }));
         renderSidebar(this.agents, active.sessionID || '', active.agentId, open,
@@ -792,7 +830,7 @@ export class RuntimeChat {
         view.draft.placeholder = teamPrompt ? t('Describe the work you want the team to do…', 'Mô tả công việc bạn muốn nhóm thực hiện…')
             : t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…');
         const sendLabel = teamPrompt ? t('Ask lead for a plan', 'Yêu cầu trưởng nhóm lập kế hoạch') : t('Send request', 'Gửi yêu cầu');
-        view.send.title = sendLabel + ' (Ctrl/⌘+Enter)';
+        view.send.title = sendLabel + ' (' + shortcutLabel('sendMessage') + ')';
         view.send.setAttribute('aria-label', sendLabel);
         const canSend = (mode.mode !== 'team' || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
             && !!this.agent(tab).id && !this.loading.has(id) && available;
