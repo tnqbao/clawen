@@ -1,4 +1,4 @@
-import type { Locale } from './i18n.js';
+import { translateFor, type Locale } from './i18n.js';
 import type { OfficeAgent } from './runtime-roster.js';
 import { OfficeTeamProjection, type OfficeCoordinationProgress, type OfficeTeamState } from './team-office-state.js';
 
@@ -30,14 +30,13 @@ export function projectOfficeHeader(agents: readonly OfficeAgent[], team?: Offic
 }
 
 export function officeStatusLabel(header: OfficeHeaderProjection, language: Locale, empty = false): string {
-    const vietnamese = language === 'vi';
     const active: string[] = [];
-    if (header.running.length) active.push(header.running.length + (vietnamese ? ' đang làm việc' : ' working'));
-    if (header.coordinating.length) active.push(header.coordinating.length + (vietnamese ? ' đang điều phối' : ' coordinating'));
+    if (header.running.length) active.push(translateFor(language, 'native_office_working_count', { count: header.running.length }));
+    if (header.coordinating.length) active.push(translateFor(language, 'native_office_coordinating_count', { count: header.coordinating.length }));
     if (active.length) return active.join(' · ');
-    if (!header.present && empty) return vietnamese ? 'Chưa có agent' : 'No agents present';
+    if (!header.present && empty) return translateFor(language, 'native_office_no_agents_present');
 
-    return header.present + (vietnamese ? ' đang có mặt' : ' present');
+    return translateFor(language, 'native_office_present_count', { count: header.present });
 }
 
 export function sameOfficeRoster(left: readonly OfficeAgent[], right: readonly OfficeAgent[]): boolean {

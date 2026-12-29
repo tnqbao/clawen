@@ -117,11 +117,12 @@ async function start(): Promise<void> {
     document.documentElement.dataset.theme = state.theme;
     try { localStorage.setItem('clawen.ui.language.v1', state.locale); } catch {}
 
-    const { t } = await import('./i18n.js');
+    const { translateFor, localizeStatic } = await import('./i18n.js');
+    localizeStatic(document, state.locale);
     renderHeader(state);
     frame = document.createElement('iframe');
     frame.src = 'office/index.html';
-    frame.title = t('Clawen animated office', 'Văn phòng hoạt họa Clawen');
+    frame.title = translateFor(state.locale, 'native_office_clawen_animated_office');
     stage.replaceChildren(frame);
 }
 

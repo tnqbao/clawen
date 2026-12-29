@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Clawen — Office</title>
+    <title data-i18n="native_office_window_title"></title>
     <link rel="stylesheet" href="theme.css">
     <link rel="stylesheet" href="office-window.css">
 </head>
@@ -11,19 +11,19 @@
     <header class="office-window-header">
         <div class="office-window-heading">
             <svg class="office-window-icon" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="10.5" rx="1.6"/><path d="M10 13.5V17m-3 0h6"/></svg>
-            <strong class="office-window-title" data-vi="Văn phòng">Office</strong>
+            <strong class="office-window-title" data-i18n="native_office_office"></strong>
             <div class="office-window-context">
-                <span id="officeWindowContext" data-vi="Không gian làm việc nhóm">Team workspace</span>
+                <span id="officeWindowContext" data-i18n="native_office_team_workspace"></span>
                 <span class="office-window-separator" aria-hidden="true">·</span>
-                <span id="officeWindowStatus" data-vi="Đang kết nối">Connecting</span>
+                <span id="officeWindowStatus" data-i18n="native_office_connecting"></span>
             </div>
         </div>
-        <button id="dockOffice" type="button" title="Return Office to workspace" data-vi-title="Đưa văn phòng về không gian làm việc" aria-label="Return Office to workspace" data-vi-aria-label="Đưa văn phòng về không gian làm việc">
+        <button id="dockOffice" type="button" data-i18n-title="native_office_return_office_to_workspace" data-i18n-aria-label="native_office_return_office_to_workspace">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-5M17 3 9 11M9 6v5h5"/></svg>
         </button>
     </header>
-    <main id="detachedOffice" aria-label="Office" data-vi-aria-label="Văn phòng">
-        <p class="office-window-loading" data-vi="Đang mở văn phòng…">Opening office…</p>
+    <main id="detachedOffice" data-i18n-aria-label="native_office_office">
+        <p class="office-window-loading" data-i18n="native_office_opening_office"></p>
     </main>
     <script type="module" src="office-window.js"></script>
 </body>
