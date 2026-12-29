@@ -10,6 +10,7 @@
         sequence: 0, number: 0, runs: [], pending: {}, calls: {request: 0, approve: 0, worker: 0, stop: 0, retry: 0, report: 0},
     };
     data.reviews ||= {};
+    data.events ||= [];
     data.calls.apply ||= 0;
     const save = () => localStorage.setItem(storageKey, JSON.stringify(data));
     const listeners = [];
@@ -19,13 +20,16 @@
         listeners.push(listener);
         return () => listeners.splice(listeners.indexOf(listener), 1);
     };
-    const emit = (snapshot, task, attempt, kind, status) => {
+    const emit = (snapshot, task, attempt, kind, status, delay = 0) => {
         snapshot.lastSequence = ++data.sequence;
         snapshot.run.updatedAt = now();
-        save();
         const event = {sequence: data.sequence, runId: snapshot.run.id, taskId: task?.id || '',
             attemptId: attempt?.id || '', kind, status, ignoredRawGoal:'must not cross office'};
-        listeners.forEach(listener => listener(clone(event)));
+        data.events.push(event);
+        save();
+        const notify = () => listeners.forEach(listener => listener(clone(event)));
+        if (delay) setTimeout(notify, delay);
+        else notify();
     };
     const snapshotOfRun = id => {
         const snapshot = data.runs.find(item => item.run.id === id);
@@ -47,7 +51,8 @@
     api.ListProjects = async () => [project];
     api.ListWorkspaces = async id => id === '' || id === project.id ? [workspace] : [];
     api.ListTeamRuns = async id => clone(data.runs.map(item => item.run).filter(run => !id || run.workspaceId === id));
-    api.GetTeamRun = async id => clone(snapshotOfRun(id));
+    api.GetTeamRun = async id => { await new Promise(resolve=>setTimeout(resolve,15)); return clone(snapshotOfRun(id)); };
+    api.TeamEvents = async (id,after) => clone(data.events.filter(event=>event.runId===id && event.sequence>after));
     api.RequestTeamPlan = async input => {
         if (input.workspaceId !== workspace.id || input.leadAgentId !== 'black' || !input.workerAgentIds.length) throw new Error('Invalid fixture input');
         data.calls.request++;
@@ -102,6 +107,7 @@
         snapshot.tasks.forEach(task => task.status = input.approve ? 'queued' : 'rejected');
         emit(snapshot,null,null,input.approve?'run-approved':'run-rejected',snapshot.run.status);
         if (input.approve) {
+            snapshot.tasks.forEach(task => emit(snapshot,task,null,'task-queued','queued',120));
             snapshot.run.status = 'running';
             launch(snapshot,snapshot.tasks[0]);
         }
