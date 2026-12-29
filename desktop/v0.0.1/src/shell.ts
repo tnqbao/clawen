@@ -176,9 +176,10 @@ narrowWindow.addEventListener('change', () => {
 });
 function updatePanelControls(): void {
     const visible = displayedPanels();
-    $('railChat').setAttribute('aria-pressed', String(visible.chat));
-    $('railOffice').setAttribute('aria-pressed', String(visible.office));
-    $('sidebarToggle').setAttribute('aria-pressed', String(visible.conversations));
+    const workspaceActive = !document.body.classList.contains('settings-active');
+    $('railChat').setAttribute('aria-pressed', String(workspaceActive && visible.chat));
+    $('railOffice').setAttribute('aria-pressed', String(workspaceActive && visible.office));
+    $('sidebarToggle').setAttribute('aria-pressed', String(workspaceActive && visible.conversations));
 }
 
 function setVisible(k: Panel, value: boolean): void {
