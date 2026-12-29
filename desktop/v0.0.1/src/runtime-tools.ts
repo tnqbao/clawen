@@ -134,8 +134,8 @@ export function groupToolActivity(tools: readonly ToolActivity[]): ToolActivityG
         const duration = measuredDuration(tool);
         if (previous && sameCompletedAction(previous.tools[0], tool)) {
             previous.tools.push(tool);
-            previous.totalDurationMs = previous.totalDurationMs !== undefined && duration !== undefined
-                ? previous.totalDurationMs + duration : undefined;
+            const total = (previous.totalDurationMs ?? NaN) + (duration ?? NaN);
+            previous.totalDurationMs = Number.isSafeInteger(total) ? total : undefined;
         } else {
             groups.push({ tools: [tool], totalDurationMs: duration });
         }

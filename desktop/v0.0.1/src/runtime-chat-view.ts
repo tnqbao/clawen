@@ -259,6 +259,7 @@ function runningToolLabel(tool: ToolActivity): string {
 function renderToolRow(tool: ToolActivity, label = toolActionLabel(tool.action, tool.category)): HTMLElement {
     const row = create('li', 'runtime-tool-row');
     row.dataset.toolStatus = tool.status;
+    row.title = toolActionLabel(tool.action, tool.category);
     row.append(statusDot(tool.status), create('span', 'runtime-tool-label', label),
         create('span', 'runtime-tool-state', toolStatusLabels[tool.status]), toolDuration(tool));
     return row;
@@ -298,6 +299,7 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
         repeated.dataset.toolGroup = groupKey;
         repeated.open = openGroups.has(groupKey);
         const groupSummary = create('summary', 'runtime-tool-group-summary');
+        groupSummary.title = toolActionLabel(first.action, first.category);
         groupSummary.append(statusDot('completed'),
             create('span', 'runtime-tool-label', toolActionLabel(first.action, first.category)),
             create('span', 'runtime-tool-count', '×' + group.tools.length),
