@@ -7,6 +7,7 @@ import {
 import { TeamState } from './team-state.js';
 import { TeamEdit } from './team-edit.js';
 import { TeamPlanForm, workspaceName, type TeamRoster } from './team-form.js';
+import { TeamLauncher } from './team-launcher.js';
 import { action, statusBadge, statusLabel, renderRun } from './team-view.js';
 import { errorText, subscribeToRuns, type RunStatus } from './runtime-client.js';
 
@@ -14,6 +15,7 @@ const PENDING_REQUEST = 'clawen.team.pending-request.v1';
 const POLL_INTERVAL = 900;
 const PENDING = 'pending';
 const NEW = 'new';
+const LAUNCH = 'launch';
 
 interface Hooks {
     reveal(): void;
@@ -42,6 +44,7 @@ export class TeamWorkspace {
     private readonly state: TeamState;
     private readonly edit: TeamEdit;
     private readonly form: TeamPlanForm;
+    private readonly launcher?: TeamLauncher;
     private roster: TeamRoster = { agents: [], projects: [], workspaces: [], providers: [] };
     private selected = NEW;
     private pending?: PlanRequest;
@@ -57,7 +60,13 @@ export class TeamWorkspace {
 
     constructor(private readonly binding: TeamBinding, private readonly hooks: Hooks) {
         this.projectRouting = typeof (binding as TeamBinding & { RequestProjectPlan?: unknown }).RequestProjectPlan === 'function';
-        if (this.projectRouting) this.selected = '';
+        if (this.projectRouting) {
+            this.selected = '';
+            this.launcher = new TeamLauncher(projectId => binding.ListProjectAgents!(projectId), (workspace, agentId) => {
+                this.close();
+                window.dispatchEvent(new CustomEvent('clawen:lead-chat-open', { detail: { agentId, workspaceId: workspace.id } }));
+            }, () => this.select(NEW));
+        }
 
         this.state = new TeamState(binding, () => this.render(), error => this.fail(error));
         this.edit = new TeamEdit(binding, { refresh: id => this.state.afterCommand(id), changed: () => this.renderDetail(), fail: error => this.fail(error) });
@@ -88,15 +97,21 @@ export class TeamWorkspace {
         const header = node('header', 'team-topbar');
         const title = node('h1', '', t('Team tasks', 'Tác vụ nhóm'));
         title.id = 'teamTasksTitle';
-        const subtitle = node('span', 'team-muted', t('Local agent orchestration', 'Điều phối agent cục bộ'));
+        const subtitle = node('span', 'team-muted', t('Follow your team’s work', 'Theo dõi công việc của đội ngũ'));
         const label = node('div', 'team-topbar-label');
         label.append(title, subtitle);
         const refresh = action(t('Refresh', 'Làm mới'), () => void this.refresh());
         this.newRun.id = 'teamNewRun';
-        this.newRun.addEventListener('click', () => this.select(NEW));
+        this.newRun.addEventListener('click', () => this.select(this.projectRouting ? LAUNCH : NEW));
         if (this.projectRouting) {
-            this.newRun.textContent = t('Manual plan', 'Kế hoạch thủ công');
-            header.append(label, refresh, this.newRun, action(t('Plan in chat', 'Lập kế hoạch trong chat'), () => this.close(), true));
+            this.newRun.textContent = t('Assign work', 'Giao việc');
+            this.newRun.classList.add('primary');
+            const more = node('details', 'team-topbar-more');
+            const summary = node('summary', '', '···');
+            summary.setAttribute('aria-label', t('More actions', 'Tùy chọn khác'));
+            refresh.addEventListener('click', () => { more.open = false; });
+            more.append(summary, refresh);
+            header.append(label, this.newRun, more);
         } else header.append(label, refresh, this.newRun);
 
         const sidebar = node('aside', 'team-runs');
@@ -106,7 +121,7 @@ export class TeamWorkspace {
         this.search.setAttribute('aria-label', this.search.placeholder);
         this.search.addEventListener('input', () => this.renderList());
         sidebar.append(this.search, this.list);
-        this.detail.setAttribute('aria-label', t('Run details', 'Chi tiết tác vụ'));
+        this.detail.setAttribute('aria-label', t('Team task details', 'Chi tiết công việc nhóm'));
         const body = node('div', 'team-body');
         body.append(sidebar, this.detail);
         this.notice.hidden = true;
@@ -171,7 +186,7 @@ export class TeamWorkspace {
     private async refresh(): Promise<void> {
         try {
             await Promise.all([this.state.refreshList(), this.refreshRoster()]);
-            if (this.selected !== NEW && this.selected !== PENDING && this.selected) await this.state.loadSelected(this.selected);
+            if (this.selected !== NEW && this.selected !== PENDING && this.selected !== LAUNCH && this.selected) await this.state.loadSelected(this.selected);
             if (this.pending?.status === 'running') await this.collect(this.pending.id);
             this.render();
         } catch (error) {
@@ -189,6 +204,7 @@ export class TeamWorkspace {
         for (const session of sessions || []) if (!this.sessionStatuses.has(session.id)) this.sessionStatuses.set(session.id, session.status);
         this.roster = { agents: agents || [], projects: projects || [], workspaces: workspaces || [], providers: providers || [] };
         this.form.update(this.roster);
+        if (this.launcher && this.active && (!this.selected || this.selected === LAUNCH)) this.launcher.update(this.roster);
         this.render();
     }
 
@@ -225,9 +241,10 @@ export class TeamWorkspace {
     private select(id: string): void {
         if (id === NEW && (this.requested || this.pending?.status === 'running')) return;
         this.selected = id;
+        if (id === LAUNCH) this.launcher?.update(this.roster);
         this.setNotice('');
         this.render();
-        if (id && id !== NEW && id !== PENDING) {
+        if (id && id !== NEW && id !== PENDING && id !== LAUNCH) {
             void this.state.loadSelected(id).then(() => {
                 if (this.selected === id) this.renderDetail();
             }).catch(error => this.fail(error));
@@ -238,12 +255,22 @@ export class TeamWorkspace {
         if (!this.active) return;
 
         this.newRun.disabled = this.requested || this.pending?.status === 'running';
+        this.newRun.hidden = !!this.launcher && (!this.selected || this.selected === LAUNCH);
+        this.page.classList.toggle('team-no-history', this.projectRouting && this.state.runs.length === 0 && !this.pending);
         this.renderList();
         this.renderDetail();
     }
 
     private renderDetail(): void {
         if (!this.active) return;
+
+        if (this.launcher && (!this.selected || this.selected === LAUNCH)) {
+            if (!this.detail.contains(this.launcher.element)) {
+                this.launcher.update(this.roster);
+                this.detail.replaceChildren(this.launcher.element);
+            }
+            return;
+        }
 
         // While the user types a new objective, live events do not remount it.
         if (this.selected === NEW) {

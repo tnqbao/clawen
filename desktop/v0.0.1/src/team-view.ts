@@ -135,7 +135,9 @@ export function renderRun(snapshot: TeamSnapshot, roster: TeamRoster, actions: T
     const goal = node('h2', '', run.goal);
     const lead = node('p', 'team-muted', t('Lead: ', 'Agent trưởng: ') + agentName(run.leadAgentId, roster));
     const controls = node('div', 'team-actions');
-    if (run.leadSessionId) controls.append(transcript(run.leadSessionId, actions.openSession, t('Lead conversation', 'Hội thoại agent trưởng')));
+    const sourceId = (run as TeamRun & { sourceSessionId?: string }).sourceSessionId;
+    const leadChatId = sourceId || run.leadSessionId;
+    if (leadChatId) controls.append(transcript(leadChatId, actions.openSession, t('Open lead chat', 'Mở chat trưởng nhóm')));
     if (run.reportSessionId) controls.append(transcript(run.reportSessionId, actions.openSession, t('Report conversation', 'Hội thoại báo cáo')));
 
     if (run.status === 'proposed') {
