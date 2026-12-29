@@ -230,6 +230,8 @@ def run():
             page.wait_for_function("window.__ready?.ready")
             if page.locator('#onboardingDialog[open]').is_visible():
                 page.locator('#onboardingSkip').click()
+            if not page.locator('[data-session="minh-1"]').is_visible():
+                page.locator('[data-agent-toggle=black]').click()
             page.locator('[data-session="minh-1"]').click()
             wait_pane(page,0,'Historical answer')
             assert page.locator('#panel-office').is_hidden()

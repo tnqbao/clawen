@@ -128,9 +128,10 @@
         window.dispatchEvent(new CustomEvent('clawen:workspace-open', {
             detail: {id: workspace.id, path: workspace.path},
         }));
-        await until(() => qs('[data-collaboration-mode=direct]')?.getAttribute('aria-pressed') === 'true', 'default direct mode');
+        await until(() => qs('.collaboration-summary')?.dataset.mode === 'direct', 'default direct mode');
+        await click('.collaboration-summary');
         await click('[data-collaboration-mode=team]');
-        await until(() => qs('[data-collaboration-mode=team]')?.getAttribute('aria-pressed') === 'true', 'explicit team mode');
+        await until(() => qs('.collaboration-summary')?.dataset.mode === 'team', 'explicit team mode');
         await send('Native team dependency objective');
         const run = await until(async () => (await teamRuns()).find(item => item.goal === 'Native team dependency objective'),
             'persisted proposed plan');
