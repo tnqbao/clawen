@@ -1,4 +1,5 @@
 import type { OfficeState, OfficeEvent } from './office-window-client.js';
+import { OfficeTeamProjection } from './team-office-state.js';
 
 interface OfficeViewBinding {
     Initial(): Promise<OfficeState>;
@@ -21,14 +22,16 @@ let state: OfficeState | undefined;
 let rendered: OfficeState | undefined;
 let ready = false;
 let connecting = false;
+const headerTeam = new OfficeTeamProjection();
 
 function post(message: object): void {
     frame?.contentWindow?.postMessage(message, '*');
 }
 
 function renderHeader(next: OfficeState): void {
-    const active = next.agents.filter(agent => agent.status === 'running').length;
-    const present = next.agents.filter(agent => agent.status === 'running' || agent.openChats > 0).length;
+    if (next.team) headerTeam.accept(next.team, false);
+    const active = next.agents.filter(agent => agent.status === 'running' || headerTeam.agent(agent.id).running).length;
+    const present = next.agents.filter(agent => agent.status === 'running' || agent.openChats > 0 || headerTeam.agent(agent.id).present).length;
     const vietnamese = next.locale === 'vi';
 
     let label = vietnamese ? 'Chưa có agent' : 'No agents present';
@@ -47,6 +50,10 @@ function render(): void {
     const next = state;
     if (!rendered || JSON.stringify(rendered.agents) !== JSON.stringify(next.agents)) {
         post({ type: 'clawen-runtime-presence', agents: next.agents });
+    }
+
+    if (next.team && (!rendered || JSON.stringify(rendered.team) !== JSON.stringify(next.team))) {
+        post({ type: 'clawen-team-state', team: next.team, reconcile: !rendered?.team });
     }
 
     if (!rendered || rendered.selected !== next.selected) {

@@ -1,5 +1,6 @@
 import { t, localizeStatic } from '../i18n.js';
 import { PRESENCE, desiredPresence, normalizeRoster, reservedDesk } from './runtime-presence.js';
+import { OfficeTeamProjection } from '../team-office-state.js';
 
 localizeStatic(document);
 
@@ -69,7 +70,7 @@ const isGameKey=k=>typeof k==='string'&&/^game-(0[1-9]|1[0-6])$/.test(k);
 const gameKey=i=>'game-'+String(i).padStart(2,'0');
 function screenKeyFor(a){
  if(runtimeControlled){
-  if(a.mode==='typing'&&a.record?.status==='running')return a.record.screenKey||'work-main';
+  if((a.mode==='typing'||a.mode==='receiveDocumentSeated')&&runtimeStatus(a)==='running')return a.record.screenKey||'work-main';
   if(a.desired!==PRESENCE.leisure)return null;
   if(a.mode==='game')return isGameKey(a.screenKey)?a.screenKey:'game-01';
   if(a.mode==='seatPeek'&&isGameKey(a.peekFromScreen))return a.peekFromScreen;
@@ -319,7 +320,7 @@ const occupancy=id=>actors.find(a=>a.desk===id||a.targetDesk===id||a.departureDe
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const modeText=m=>({transferReady:t("Waiting to hand over","Chờ trao hồ sơ"),giveDocument:t("Handing over documents","Đang trao hồ sơ"),giveDocumentSeated:t("Handing over by the chair","Đang trao hồ sơ bên ghế"),receiveDocumentSeated:t("Receiving by the chair","Nhận hồ sơ bên ghế"),receiveDocument:t("Receiving document","Đang nhận tài liệu"),leaving:t("Leaving office","Đang rời văn phòng"),returning:t("Returning","Đang quay lại"),offstage:t("Out of office","Ngoài văn phòng"),ticket:t("Receiving task","Đang nhận nhiệm vụ"),seatPeek:t("Looking around","Đang nhìn quanh"),talkSeated:t("Chatting at desk","Trò chuyện tại bàn"),talkStanding:t("Chatting","Trò chuyện"),salute:t("Greeting","Đang chào"),peek:t("Look around","Nhìn quanh"),sigh:t("Sigh","Thở dài"),sorry:t("Apologize","Xin lỗi"),highPress:t("Stressed","Căng thẳng"),fallDown:t("Collapse","Gục xuống"),fallen:t("Slumped","Nằm gục"),recover:t("Stand up","Đứng dậy"),cheerMain:t("Celebrate","Ăn mừng"),cheerSub1:t("Group celebration","Ăn mừng nhóm"),cheerSub2:t("Group celebration","Ăn mừng nhóm"),groupReady:t("Waiting for the group","Chờ cả nhóm"),typing:t("Typing","Đang gõ phím"),seatedIdle:t("Seated idle","Ngồi nghỉ"),chairSleep:t("Napping at desk","Ngủ gục tại bàn"),coffeeSeated:t("Coffee at desk","Cà phê tại bàn"),standingUp:t("Leaving chair","Rời ghế"),sittingDown:t("Sitting down","Đang ngồi xuống"),toilet:t("Use restroom","Đi vệ sinh"),toiletSit:t("Sitting down","Đang ngồi xuống"),toiletRise:t("Standing up","Đang đứng dậy"),pickCoffee:t("Picking up coffee","Nhận ly cà phê"),putCoffee:t("Setting cup down","Đặt ly xuống"),walking:t("Walking","Đang đi"),idle:t("Standing idle","Đứng nghỉ"),coffee:t("Drinking coffee","Uống cà phê"),run:t("Running","Chạy bộ"),rest:t("Sleeping","Đang ngủ"),climbing:t("Climbing up","Đang leo lên"),bedwalk:t("Getting into bed","Lên giường"),settling:t("Pulling up blanket","Kéo mền"),waking:t("Waking up","Đang thức dậy"),bedwalkOut:t("Moving to bed edge","Ra mép giường"),descending:t("Climbing down","Đang leo xuống"),game:t("Playing a game","Chơi game")}[m]||m);
-const actorMode=a=>runtimeControlled&&a.desired===PRESENCE.ready&&atAssignedPC(a)?t("Ready","Sẵn sàng"):runtimeControlled&&a.mode==='typing'?(a.record?.status==='running'?(activityText(a.record.activityLabel)||SCREEN_LABELS[screenKeyFor(a)]||t("Working","Đang làm việc")):t("Waiting for a task","Đang chờ nhiệm vụ")):a.mode==='walking'?(a.documentCarry?(transferState?.kind==='report'?t("Carrying report","Đang mang báo cáo"):t("Carrying task","Đang mang nhiệm vụ")):a.carrying?t("Carrying coffee","Đang mang cà phê"):a.running?t("Running","Đang chạy"):t("Walking","Đang đi")):
+const actorMode=a=>runtimeControlled&&a.desired===PRESENCE.ready&&atAssignedPC(a)?teamWaitLabel(a)||t("Ready","Sẵn sàng"):runtimeControlled&&a.mode==='typing'?(runtimeStatus(a)==='running'?(activityText(a.record.activityLabel)||SCREEN_LABELS[screenKeyFor(a)]||t("Working","Đang làm việc")):t("Waiting for a task","Đang chờ nhiệm vụ")):a.mode==='walking'?(a.documentCarry?(transferState?.kind==='report'?t("Carrying report","Đang mang báo cáo"):t("Carrying task","Đang mang nhiệm vụ")):a.carrying?t("Carrying coffee","Đang mang cà phê"):a.running?t("Running","Đang chạy"):t("Walking","Đang đi")):
  groupState?.type==='cheer'&&a.groupToken===groupState.id&&CHEER_ROLES.includes(a.mode)?
  ({cheerMain:t("Leading celebration","Dẫn nhịp ăn mừng"),cheerSub1:t("Celebration partner 1","Phụ họa 1"),cheerSub2:t("Celebration partner 2","Phụ họa 2")}[a.mode]):!runtimeControlled&&a.mode==='typing'&&a.screenKey&&a.screenKey!=='work-main'?(SCREEN_LABELS[a.screenKey]||modeText(a.mode)):modeText(a.mode);
 const num=n=>String(n+1).padStart(2,'0');
@@ -804,29 +805,32 @@ function startSenderApproach(a,s){
  s.phase='approach';s.started=simTime;s.receiverStarted=true;a.documentCarry=true;
  a.coffeePlan=null;a.carrying=false;cancelGroupMember(a);begin(a,transferRoute(a,s,true),null,null,'transferReady');
 }
-function startTransfer(kind='dispatch',sourceId=selected,receiverId=$('transferTarget').value){
+function startTransfer(kind='dispatch',sourceId=selected,receiverId=$('transferTarget').value,cue=null){
+ if(runtimeControlled&&!cue)return false;
  if(!['dispatch','report'].includes(kind)||transferState||groupState||!canTransfer())return false;
  const a=actor(sourceId),b=actor(receiverId);if(!a||!b||a===b||gateBusy(a)||gateBusy(b))return false;
  const d=transferDesk(b);if(!d)return false;if(paused)paused=false;
  const spots=transferSpots(a,b,d),id=++transferSeq;deskDocuments.delete(d.id);if(kind==='report'&&a.desk!=null)deskDocuments.delete(a.desk);
- transferState={id,kind,source:a.id,receiver:b.id,desk:d.id,phase:'seating',spots,receiverStarted:false,started:simTime,paperOwner:a.id};
+ transferState={id,kind,source:a.id,receiver:b.id,desk:d.id,phase:'seating',spots,receiverStarted:false,started:simTime,paperOwner:a.id,cue,cueStarted:simTime};
  a.transferToken=id;b.transferToken=id;a.documentCarry=false;b.documentCarry=false;
  if(b.desk===d.id&&seated(b)){startSenderApproach(a,transferState);}
- else{b.coffeePlan=null;b.carrying=false;cancelGroupMember(b);begin(b,planRoute(b,{kind:'desk',id:d.id}),d.id,null,'typing');}
+ else{b.coffeePlan=null;b.carrying=false;cancelGroupMember(b);begin(b,planRoute(b,{kind:'desk',id:d.id}),d.id,null,runtimeControlled&&runtimeStatus(b)!=='running'?'seatedIdle':'typing');}
  renderUI();return true;
 }
-function restoreWorkAtDesk(b){
- const r=seatRoot(desks[b.desk]);b.x=r.x;b.y=r.y;b.mode='typing';b.t=0;b.actionStart=simTime;b.targetDesk=null;b.targetZone=null;b.route=[];b.access=null;
+function restoreWorkAtDesk(b,mode='typing'){
+ const r=seatRoot(desks[b.desk]);b.x=r.x;b.y=r.y;b.mode=mode;b.t=0;b.actionStart=simTime;b.targetDesk=null;b.targetZone=null;b.route=[];b.access=null;
  if(!String(b.screenKey||'').startsWith('work-'))b.screenKey=b.workKey||'work-main';
 }
 function transferHome(a,s,isSender){
- if(!a||gateBusy(a))return;
+ if(!a)return;
  a.documentCarry=false;a.transferToken=null;a.petYield=false;
- if(!isSender&&a.desk===s.desk&&seated(a)){restoreWorkAtDesk(a);return;}
- if(!isSender){goHome(a,'typing');return;}
+ if(gateBusy(a))return;
+ const mode=runtimeControlled&&runtimeStatus(a)!=='running'?'seatedIdle':'typing';
+ if(!isSender&&a.desk===s.desk&&seated(a)){restoreWorkAtDesk(a,mode);return;}
+ if(!isSender){goHome(a,mode);return;}
  const {d,p,left,lane,sideX}=sideGeometry(s),nearSide=a.desk==null&&!a.zone&&!chairPhase(a)&&a.y<=lane+2&&a.y>=p.y-6&&a.x<=d.x-42&&a.x>=left-2;
  if(['transferReady','giveDocument','giveDocumentSeated','salute'].includes(a.mode)){a.mode='idle';a.t=0;a.route=[];a.arrivalMode=null;a.access=null;}
- if(!nearSide){goHome(a,'typing');return;}
+ if(!nearSide){goHome(a,mode);return;}
  const home=desks[a.home]&&(!occupancy(a.home)||occupancy(a.home)?.id===a.id)?desks[a.home]:desks.find(z=>!occupancy(z.id));
  const access={kind:'desk',id:d.id,side:-1};
  const atContact=dist(a,p)<1&&lane-a.y>10;
@@ -834,7 +838,7 @@ function transferHome(a,s,isSender){
  [{x:sideX,y:a.y,local:true,access},{x:sideX,y:lane,local:true,access},{x:left,y:lane,local:true,access:null}];
  if(!home){begin(a,out,null);return;}
  const from={...a,x:left,y:lane,desk:null,zone:null,access:null,departureDesk:null};
- begin(a,[...out,...planRoute(from,{kind:'desk',id:home.id})],home.id,null,'typing');
+ begin(a,[...out,...planRoute(from,{kind:'desk',id:home.id})],home.id,null,mode);
 }
 function cancelTransfer(){
  if(autoReport)autoReport=null;if(!transferState){renderUI();return;}
@@ -844,8 +848,10 @@ function cancelTransfer(){
 function finishTransfer(){
  const s=transferState;if(!s)return;
  if(s.paperOwner===s.receiver)deskDocuments.set(s.desk,{...s.spots.paper});
- if(s.kind==='dispatch')assignments.set(s.receiver,{source:s.source,receiver:s.receiver,status:'assigned',time:simTime});
- else{const prev=assignments.get(s.source);if(prev&&prev.source===s.receiver)assignments.set(s.source,{...prev,status:'reported',completedAt:simTime});}
+ if(!runtimeControlled){
+  if(s.kind==='dispatch')assignments.set(s.receiver,{source:s.source,receiver:s.receiver,status:'assigned',time:simTime});
+  else{const prev=assignments.get(s.source);if(prev&&prev.source===s.receiver)assignments.set(s.source,{...prev,status:'reported',completedAt:simTime});}
+ }
  lastTransfer={...s,phase:'complete',finished:simTime};transferState=null;if(autoReport&&s.kind==='report')autoReport=null;
  transferHome(actor(s.source),s,true);transferHome(actor(s.receiver),s,false);renderUI();
 }
@@ -1043,7 +1049,7 @@ function drawConfetti(){
  const group=groupState?.type==='cheer'&&groupState.started!=null;
  const lead=group?actors.find(a=>a.groupToken===groupState.id&&a.mode==='cheerMain'):null;
  const bursts=lead?[{x:lead.x,y:lead.y-100,t:simTime-groupState.started}]:actors.filter(a=>a.mode==='cheerMain'&&!a.groupToken).map(a=>({x:a.x,y:a.y-100,t:a.t}));
- if(transferState?.kind==='report'&&transferState.phase==='ack'){const a=actor(transferState.source),b=actor(transferState.receiver);bursts.push({x:(a.x+b.x)/2,y:b.y-100,t:simTime-transferState.started+420});}
+ if(!runtimeControlled&&transferState?.kind==='report'&&transferState.phase==='ack'){const a=actor(transferState.source),b=actor(transferState.receiver);bursts.push({x:(a.x+b.x)/2,y:b.y-100,t:simTime-transferState.started+420});}
  const colors=['#ffb847','#f08b7e','#6bb6a7','#83aedf','#b7a1d9','#f7d586'];
  const rnd=n=>{const x=Math.sin(n*91.831+43.1)*43758.5453;return x-Math.floor(x);};
  for(const b of bursts){const t=(b.t-420)/1000;if(t<0||t>2.2)continue;ctx.save();
@@ -1159,7 +1165,7 @@ function draw(){
 function drawPortrait(can,id){
  let c=can.getContext('2d');c.clearRect(0,0,192,192);drawFrame(c,id,'walk',0,{x:96,y:184,size:192,still:true});
 }
-function stateText(a){if(transferBusy(a))return transferState.kind==='dispatch'?t("Handing over task","Trao nhiệm vụ"):t("Handing over report","Trao báo cáo");if(a.mode==='offstage')return t("Out of office","Ngoài văn phòng");if(a.exitRequested)return a.arrivalMode==='gateHome'||a.mode==='returning'?t("Returning to office","Trở lại văn phòng"):t("Leaving office","Rời văn phòng");if(seated(a))return t("Desk ","Bàn ")+num(a.desk);if(a.targetDesk!=null)return t("Heading to desk ","Đến bàn ")+num(a.targetDesk);if(a.targetZone)return t("Heading to ","Đến ")+zoneMap[a.targetZone].label;if(a.zone)return zoneMap[a.zone].label;return a.mode==='walking'?t("In the aisle","Trong lối đi"):t("In office","Trong văn phòng")}
+function stateText(a){if(transferBusy(a)&&transferState.cue)return teamTransferLabel(transferState);if(transferBusy(a))return transferState.kind==='dispatch'?t("Handing over task","Trao nhiệm vụ"):t("Handing over report","Trao báo cáo");if(a.mode==='offstage')return t("Out of office","Ngoài văn phòng");if(a.exitRequested)return a.arrivalMode==='gateHome'||a.mode==='returning'?t("Returning to office","Trở lại văn phòng"):t("Leaving office","Rời văn phòng");if(seated(a))return t("Desk ","Bàn ")+num(a.desk);if(a.targetDesk!=null)return t("Heading to desk ","Đến bàn ")+num(a.targetDesk);if(a.targetZone)return t("Heading to ","Đến ")+zoneMap[a.targetZone].label;if(a.zone)return zoneMap[a.zone].label;return a.mode==='walking'?t("In the aisle","Trong lối đi"):t("In office","Trong văn phòng")}
 function renderUI(){
  if(!ready)return;
  if(runtimeControlled){renderPresenceUI();return;}
@@ -1791,12 +1797,12 @@ function pauseOfficeScreens(){
 function setOfficeVisibility(value){
  if(typeof value!=='boolean')return;
  officeVisible=value;
- if(!isOfficeVisible())pauseOfficeScreens();
+ if(!isOfficeVisible()){pauseOfficeScreens();suspendTeamVisuals();}
 }
 function simulationStep(dt){
  simTime+=dt*speed;
  actors.forEach(a=>step(a,dt));
- if(runtimeControlled)updatePresence();
+ if(runtimeControlled){updatePresence();stepTeamOffice();}
  if(!runtimeControlled||actors.length)stepPet(dt*speed);
  if(!runtimeControlled){stepGroup();stepTransfer();stepAutoReport();autoplay();}
  if(simTime-lastUI>500){lastUI=simTime;renderUI();}
@@ -1836,7 +1842,7 @@ function startHiddenClock(){
 startHiddenClock();
 window.addEventListener('pagehide',()=>{clearInterval(hiddenClock);hiddenClock=null;});
 window.addEventListener('pageshow',startHiddenClock);
-document.addEventListener('visibilitychange',()=>{if(!isOfficeVisible())pauseOfficeScreens();});
+document.addEventListener('visibilitychange',()=>{if(!isOfficeVisible()){pauseOfficeScreens();suspendTeamVisuals();}});
 function setPanel(name){
  for(const key of ['life','social','screen']){
    $(key+'Panel').hidden=key!==name;
@@ -1911,12 +1917,83 @@ function setupCameraUI(){
 let runtimeControlled=parent!==window;
 let pendingRoster=null,lastPresenceCheck=-Infinity,hasReceivedRoster=false;
 let focusedSummon=null;
+const officeTeam=new OfficeTeamProjection();
+const TEAM_VISUAL_TIMEOUT_MS=60000;
+let pendingCueClock=null;
+
+function runtimeStatus(a){
+ return a.record?.status==='running'||officeTeam.agent(a.id).running?'running':a.record?.status||'idle';
+}
+
+function teamWaitLabel(a){
+ const status=officeTeam.agent(a.id).status;
+ if(status==='queued')return t("Task queued","Nhiệm vụ đang chờ");
+ if(status==='blocked')return t("Waiting for dependency","Chờ nhiệm vụ phụ thuộc");
+ if(status==='waiting-approval')return t("Waiting for approval","Chờ phê duyệt");
+ if(status==='report-ready')return t("Report ready","Đã có báo cáo");
+ return '';
+}
+
+function teamTransferLabel(s){
+ if(!s?.cue)return '';
+ if(s.kind==='dispatch')return t("Delivering approved task","Trao nhiệm vụ đã duyệt");
+ switch(s.cue.outcome){
+  case 'failed':return t("Reporting task failure","Báo cáo nhiệm vụ lỗi");
+  case 'cancelled':return t("Reporting cancellation","Báo cáo đã hủy");
+  case 'interrupted':return t("Reporting interruption","Báo cáo bị gián đoạn");
+  default:return t("Delivering task result","Trao kết quả nhiệm vụ");
+ }
+}
+
+function suspendTeamVisuals(){
+ if(!runtimeControlled)return;
+ const pending=officeTeam.clear(),active=Boolean(transferState?.cue);
+ pendingCueClock=null;
+ if(active)cancelTransfer();
+ if(pending||active)refreshDesired();
+}
+
+function setTeamState(value,reconcile=false){
+ const result=officeTeam.accept(value,!reconcile&&isOfficeVisible());
+ if(!result.accepted)return;
+ if(result.reconcile)suspendTeamVisuals();
+ else if(transferState?.cue&&!officeTeam.valid(transferState.cue))cancelTransfer();
+ refreshDesired();
+}
+
+function stepTeamOffice(){
+ if(!isOfficeVisible()){suspendTeamVisuals();return;}
+ if(transferState?.cue){
+  if(!officeTeam.valid(transferState.cue)||simTime-transferState.cueStarted>TEAM_VISUAL_TIMEOUT_MS)cancelTransfer();
+  else stepTransfer();
+  if(!transferState)refreshDesired();
+  return;
+ }
+
+ const cue=officeTeam.peek();
+ if(!cue){pendingCueClock=null;return;}
+ if(pendingCueClock?.sequence!==cue.sequence)pendingCueClock={sequence:cue.sequence,started:simTime};
+ const source=actor(cue.source),receiver=actor(cue.receiver);
+ // A cue never holds a backend request. Missing actors/assets/paths only
+ // delay or discard presentation; the durable snapshot remains authoritative.
+ if(!source||!receiver||simTime-pendingCueClock.started>TEAM_VISUAL_TIMEOUT_MS){
+  officeTeam.take();pendingCueClock=null;refreshDesired();return;
+ }
+ if(!canTransfer()||!atAssignedPC(source)||!atAssignedPC(receiver))return;
+ if(startTransfer(cue.kind,cue.source,cue.receiver,cue)){
+  officeTeam.take();pendingCueClock=null;refreshDesired();
+ }
+}
 
 function validToken(token){
  return (typeof token==='string'&&token.length>0)||(typeof token==='number'&&Number.isFinite(token));
 }
 
 function effectivePresence(record){
+ const team=officeTeam.agent(record.id);
+ if(record.status==='running'||team.running)return PRESENCE.work;
+ const visual=transferState?.cue&&(transferState.source===record.id||transferState.receiver===record.id);
+ if(team.present||visual)return PRESENCE.ready;
  return desiredPresence(record,focusedSummon?.id===record.id);
 }
 
@@ -2007,8 +2084,10 @@ function renderPresenceUI(){
  const monitor=player&&activeScreen&&player.video.readyState>=2&&!player.video.paused;
  const monitorStatus=monitor?t("Screen playing","Màn hình đang phát"):activeScreen?t("Loading screen","Màn hình đang tải"):target&&standbyScreenFor(target)?t("Standby screen","Màn hình chờ"):t("Screen off","Màn hình tắt");
  $('compactOfficeCount').textContent=desks.length+' '+t(desks.length===1?'agent':'agents','agent')+' · '+working+t(" working"," đang làm việc")+(waiting?' · '+waiting+t(" ready"," sẵn sàng"):'')+(leisure?' · '+leisure+t(" resting"," nghỉ"):'');
- const activity=target?.record?.status==='running'&&target.mode==='typing'?
-  activityText(target.record.activityLabel)||SCREEN_LABELS[activeScreen]||t("Working","Đang làm việc"):target?actorMode(target):t("No activity","Chưa có hoạt động");
+ const activity=target&&transferBusy(target)&&transferState?.cue?teamTransferLabel(transferState):
+  target&&runtimeStatus(target)==='running'&&target.mode==='typing'?
+   activityText(target.record.activityLabel)||SCREEN_LABELS[activeScreen]||t("Working","Đang làm việc"):
+   target?actorMode(target):t("No activity","Chưa có hoạt động");
  $('compactOfficeState').textContent=activity;
  summary.dataset.state=target?.desired||'absent';
  summary.title=[ $('compactOfficeCount').textContent, activity, monitorStatus ].join(' · ');
@@ -2041,6 +2120,7 @@ function applyRoster(roster){
  hasReceivedRoster=hasReceivedRoster||pendingRoster!==null;
 
  if(structureChanged){
+  suspendTeamVisuals();
   desks.splice(0,desks.length,...ordered.map((_,i)=>reservedDesk(i,deskTemplates,ROW_PITCH)));
   H=Math.max(BASE_HEIGHT,(Math.ceil(desks.length/2)-1)*ROW_PITCH+BASE_HEIGHT-2*ROW_PITCH);
   GATE_X=W+D/2;GATE_Y=H-50;
@@ -2089,15 +2169,16 @@ function applyRoster(roster){
    disposeScreenPlayer(current.id);clearPendingVideo(current.id);
   }
   current.workKey=record.screenKey;
-  if(record.status==='running'&&current.mode==='typing')current.screenKey=record.screenKey;
+  if((record.status==='running'||officeTeam.agent(record.id).running)&&current.mode==='typing')current.screenKey=record.screenKey;
   current.label=record.name;current.record=record;current.desired=next;
   return current;
  });
  if(!actor(selected))selected=actors[0]?.id||null;
 
- // Runtime presence never creates fake document tasks or auto-reports.
- auto=false;transferState=null;autoReport=null;groupState=null;
- assignments.clear();deskDocuments.clear();
+ // Demo timers and assignments remain isolated from committed task cues.
+ auto=false;autoReport=null;groupState=null;
+ assignments.clear();
+ if(!transferState?.cue)deskDocuments.clear();
  if(structureChanged)fitCanvas();
  lastPresenceCheck=-Infinity;
  updatePresence();
@@ -2106,7 +2187,7 @@ function applyRoster(roster){
 }
 
 function dispatchIntent(a){
- if(a.intent===a.desired)return;
+ if(transferBusy(a)||a.intent===a.desired)return;
  if(a.mode==='offstage'){
   if(a.desired===PRESENCE.absent){a.intent=a.desired;return;}
   if(!hasClip('returning'))return;
@@ -2151,7 +2232,7 @@ function updatePresence(){
 
  for(const a of actors){
   dispatchIntent(a);
-  if(a.desired!==PRESENCE.leisure||a.intent!==PRESENCE.leisure||gateBusy(a))continue;
+  if(transferBusy(a)||a.desired!==PRESENCE.leisure||a.intent!==PRESENCE.leisure||gateBusy(a))continue;
 
   const dwell=simTime-a.actionStart;
   if(a.mode==='seatedIdle'&&dwell>=IDLE_WAIT_MS){chooseLeisure(a);continue;}
@@ -2164,10 +2245,10 @@ function updatePresence(){
 function presenceSnapshot(){
  return {
   controlled:runtimeControlled,deskCount:desks.length,world:{width:W,height:H},
-  summon:focusedSummon?{...focusedSummon}:null,visible:isOfficeVisible(),
+  summon:focusedSummon?{...focusedSummon}:null,visible:isOfficeVisible(),team:officeTeam.diagnostic(),
   agents:actors.map(a=>({id:a.id,name:a.label,avatar:a.skin||a.id,desk:a.desk,home:a.home,
     x:a.x,y:a.y,mode:a.mode,desired:a.desired,openChats:a.record?.openChats||0,
-    status:a.record?.status||'idle',assigned:a.record?.assigned===true,
+    status:runtimeStatus(a),assigned:a.record?.assigned===true,teamStatus:officeTeam.agent(a.id).status,
     screenKey:screenKeyFor(a),standby:standbyScreenFor(a),activityLabel:a.record?.activityLabel||''})),
   screens:[...screenPlayers.entries()].map(([id,p])=>({id,key:p.key,ready:p.video.readyState,
     paused:p.video.paused,time:p.video.currentTime,blob:p.video.src.startsWith('blob:')})),
@@ -2179,6 +2260,7 @@ window.addEventListener('message',event=>{
  const {type,id,token,visible,agents}=event.data;
  switch(type){
   case 'clawen-runtime-presence':setRoster(agents);break;
+  case 'clawen-team-state':setTeamState(event.data.team,event.data.reconcile===true);break;
   case 'clawen-agent-summon':summonAgent(id,token);break;
   case 'clawen-agent-release':releaseAgent(id,token);break;
   case 'clawen-office-visibility':setOfficeVisibility(visible);break;

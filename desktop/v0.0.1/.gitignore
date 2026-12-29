@@ -61,3 +61,6 @@ frontend/composer-keyboard.js
 # Bundled chat syntax highlighter and generated renderer
 /frontend/chat/vendor/
 /frontend/runtime-code.js
+
+/frontend/team-office-state.js
+!qa/team_office_projection_test.mjs
