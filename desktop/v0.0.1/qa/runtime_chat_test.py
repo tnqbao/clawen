@@ -171,6 +171,11 @@ def wait_content(page, text):
     )
 
 
+def click_layout(scope, action):
+    scope.locator('.pane-layout-menu > summary').click()
+    scope.locator('[data-action="' + action + '"]').click()
+
+
 def pane(page, index):
     return page.locator('.chat-pane').nth(index)
 
@@ -255,7 +260,7 @@ def run():
             print('PASS keyboard + immediate queue + cancellation + actual arrival',flush=True)
 
             # Open an independent real conversation alongside the first.
-            pane(page,0).locator('[data-action=split-horizontal]').click()
+            click_layout(pane(page,0), 'split-horizontal')
             page.locator('[data-agent-toggle=orange]').click()
             page.locator('[data-session=cam-1]').click()
             assert page.locator('.chat-pane').count()==2
@@ -318,7 +323,7 @@ def run():
             wait_pane_status(page,0,'Hoàn thành')
 
             # Third real conversation opens into a third pane, without duplicate sessions.
-            pane(page,1).locator('[data-action=add-pane]').click()
+            click_layout(pane(page,1), 'add-pane')
             page.locator('[data-agent-toggle=cat6]').click()
             page.locator('[data-session=trang-1]').click()
             assert page.locator('.chat-pane').count()==3
@@ -355,7 +360,7 @@ def run():
             # Restore all three panes, selected tabs and independent local drafts after reload.
             draft(page,0).fill('left draft')
             draft(page,2).fill('third draft')
-            pane(page,2).locator('[data-action=split-vertical]').click()
+            click_layout(pane(page,2), 'split-vertical')
             assert page.locator('#paneWorkspace').get_attribute('data-direction')=='vertical'
             page.reload()
             page.wait_for_function("window.__ready?.ready")
@@ -365,10 +370,10 @@ def run():
             assert draft(page,1).input_value()=='draft survives'
             assert draft(page,2).input_value()=='third draft'
             wait_pane(page,2,'Review mới')
-            pane(page,2).locator('[data-action=close-pane]').click()
+            click_layout(pane(page,2), 'close-pane')
             assert page.locator('.chat-pane').count()==2
             assert page.locator('[data-session]').count()==4
-            pane(page,1).locator('[data-action=split-horizontal]').click()
+            click_layout(pane(page,1), 'split-horizontal')
             page.set_viewport_size({'width':1000,'height':650})
             assert page.evaluate("document.querySelector('#workspace').scrollWidth <= document.querySelector('#workspace').clientWidth+2")
             assert not errors,errors

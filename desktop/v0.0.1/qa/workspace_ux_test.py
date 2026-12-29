@@ -6,7 +6,7 @@ import hashlib
 import http.server
 import threading
 from playwright.sync_api import sync_playwright
-from runtime_chat_test import FIXTURE, Handler, wait_presence
+from runtime_chat_test import FIXTURE, Handler, click_layout, wait_presence
 
 ROOT = Path(__file__).resolve().parent.parent
 EMPTY = "localStorage.setItem('clawen-test-store', JSON.stringify({sessions:[],messages:{},count:0}));"
@@ -172,7 +172,7 @@ def run():
             assert page.locator('.agent-group').count() == 6
             assert page.locator('[data-session]').count() == 5
             screenshot(page,'pane-populated-1440.png',(1440,850))
-            page.locator('[data-action=split-horizontal]').click()
+            click_layout(page, 'split-horizontal')
             page.locator('[data-agent-toggle=orange]').click()
             page.locator('[data-session=qa-api]').click()
             page.wait_for_function("document.querySelectorAll('.chat-pane').length === 2 && document.querySelectorAll('.runtime-code-block').length === 2")
@@ -184,13 +184,13 @@ def run():
             screenshot(page,'pane-split-dark-1440.png',(1440,850))
             screenshot(page,'pane-split-dark-1000.png',(1000,650))
             page.set_viewport_size({'width':1440,'height':850})
-            page.locator('.chat-pane').nth(1).locator('[data-action=add-pane]').click()
+            click_layout(page.locator('.chat-pane').nth(1), 'add-pane')
             page.locator('[data-agent-toggle=black]').click()
             page.locator('[data-session=qa-bug]').click()
             page.wait_for_function("document.querySelectorAll('.chat-pane').length===3 && document.querySelectorAll('.pane-transcript')[2].textContent.includes('Phân tích báo cáo')")
             screenshot(page,'pane-three-dark-1440.png',(1440,850))
             screenshot(page,'pane-three-dark-1000.png',(1000,650))
-            page.locator('.chat-pane').nth(2).locator('[data-action=close-pane]').click()
+            click_layout(page.locator('.chat-pane').nth(2), 'close-pane')
             page.locator('#themeButton').click()
             screenshot(page,'pane-split-light-1440.png',(1440,850))
             page.locator('#railOffice').click()

@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="terminal/dialog.css">
 <link rel="stylesheet" href="window-chrome.css">
 <link rel="stylesheet" href="panel-drag.css">
+<link rel="stylesheet" href="workspace-header.css">
 </head>
 <body>
 <header class="toolbar">
@@ -50,7 +51,13 @@
   <footer class="sidebar-footer"><button id="settingsBottom" class="icon-btn" type="button" title="Open settings" data-vi-title="Mở cài đặt" aria-label="Settings" data-vi-aria-label="Cài đặt" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8.4 2.5-.5 2.2-1.5.9-2.2-.7-1.6 2.7 1.7 1.5v1.8l-1.7 1.5 1.6 2.7 2.2-.7 1.5.9.5 2.2h3.2l.5-2.2 1.5-.9 2.2.7 1.6-2.7-1.7-1.5V9.1l1.7-1.5-1.6-2.7-2.2.7-1.5-.9-.5-2.2Z"/><circle cx="10" cy="10" r="2.4"/></svg><span class="rail-label" data-vi="Cài đặt" aria-hidden="true">Settings</span></button><button id="themeButton" class="icon-btn" type="button" title="Toggle light/dark theme" data-vi-title="Đổi giao diện sáng tối" aria-label="Theme" data-vi-aria-label="Giao diện" ><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M10 3v14" /><path d="M10 3a7 7 0 0 1 0 14Z" fill="currentColor" stroke="none"/></svg><span class="rail-label" data-vi="Giao diện" aria-hidden="true">Theme</span></button><span>0.0.1</span></footer>
  </aside>
  <section class="panel office" id="panel-office" data-panel="office">
-  <header class="panel-header"><span class="panel-title"><svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="M7 17v-5h6v5M6 7h1m6 0h1"/></svg><span data-vi="Văn phòng">Office</span></span><span class="status-muted"><i id="officeDot"></i><span id="officeStatus"><span data-vi="Đang tải">Loading</span></span></span><button id="maximizeOffice" class="icon-btn panel-end" title="Expand office" data-vi-title="Mở rộng văn phòng" aria-label="Expand office" data-vi-aria-label="Mở rộng văn phòng"><svg viewBox="0 0 20 20"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/></svg></button></header>
+  <header class="panel-header office-header">
+   <span class="panel-title" data-vi="Văn phòng">Office</span>
+   <span class="status-muted"><i id="officeDot"></i><span id="officeStatus"><span data-vi="Đang tải">Loading</span></span></span>
+   <div class="office-header-actions" role="group" aria-label="Office controls" data-vi-aria-label="Điều khiển văn phòng">
+    <button id="maximizeOffice" class="icon-btn" type="button" title="Expand office" data-vi-title="Mở rộng văn phòng" aria-label="Expand office" data-vi-aria-label="Mở rộng văn phòng"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/></svg></button>
+   </div>
+  </header>
   <div class="office-meta"><span id="officeMetaLabel">Clawen · Development</span><span class="office-caption"><span data-vi="Không gian demo · 6 mèo">Demo space · 6 cats</span></span></div>
   <div class="office-framebox" id="officeFramebox"><iframe id="officeFrame" src="office/index.html" title="Clawen animated office" data-vi-title="Văn phòng hoạt họa Clawen"></iframe></div>
   <footer class="office-footer"><div class="section-label"><span data-vi="Hoạt động mô phỏng">Simulated activity</span></div><div><i></i><span id="activityText"><span data-vi="Minh → Cam: Triển khai bố cục">Minh → Cam: Implement layout</span></span><time id="officeActivityTime"><span data-vi="vừa xong">just now</span></time></div></footer>

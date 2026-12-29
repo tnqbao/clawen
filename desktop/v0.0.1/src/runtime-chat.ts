@@ -211,6 +211,14 @@ export class RuntimeChat {
         });
 
         host.addEventListener('keydown', event => {
+            const layout = (event.target as HTMLElement).closest<HTMLDetailsElement>('.pane-layout-menu[open]');
+            if (layout && event.key === 'Escape') {
+                event.preventDefault();
+                layout.open = false;
+                layout.querySelector<HTMLElement>('summary')?.focus();
+                return;
+            }
+
             if ((event.target as HTMLElement).dataset.part !== 'draft') return;
 
             handleComposerKey(event, () => {
@@ -223,6 +231,8 @@ export class RuntimeChat {
             const pane = this.paneFromEvent(event);
             const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
             if (!pane || !button || button.disabled) return;
+
+            if (button.closest('.pane-layout-menu')) this.closeMenus();
 
             const action = button.dataset.action;
             const tab = this.workspace.active(pane);
@@ -426,7 +436,7 @@ export class RuntimeChat {
     }
 
     private closeMenus(except?: Node): void {
-        for (const menu of element('paneWorkspace').querySelectorAll<HTMLDetailsElement>('.pane-menu[open]')) {
+        for (const menu of element('paneWorkspace').querySelectorAll<HTMLDetailsElement>('.pane-menu[open], .pane-layout-menu[open]')) {
             if (!except || !menu.contains(except)) menu.open = false;
         }
     }
@@ -728,7 +738,10 @@ export class RuntimeChat {
         document.querySelector<HTMLElement>('.office-caption')!.textContent = roster.length + t(roster.length === 1 ? ' agent' : ' agents', ' agent');
         const active = roster.filter(agent => agent.status === 'running');
         const present = roster.filter(agent => agent.status === 'running' || agent.openChats > 0);
-        element('officeStatus').textContent = active.length ? active.length + t(' working', ' đang làm việc') : present.length + t(' present', ' đang có mặt');
+        const officeStatus = element('officeStatus');
+        const status = active.length ? active.length + t(' working', ' đang làm việc') : present.length + t(' present', ' đang có mặt');
+        officeStatus.textContent = status;
+        officeStatus.title = status;
         element('activityText').textContent = active.length
             ? active.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)).join(', ')
             : t('No tasks running', 'Không có tác vụ đang chạy');

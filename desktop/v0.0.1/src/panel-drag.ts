@@ -28,7 +28,7 @@ type Destination = { type: 'slot'; slot: PanelSlot; x: number } | { type: 'detac
 
 const START_DISTANCE = 6;
 const EDGE_MARGIN = 9;
-const GRIP_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h.01M10.5 4h.01M5.5 8h.01M10.5 8h.01M5.5 12h.01M10.5 12h.01"/></svg>';
+const GRIP_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01"/></svg>';
 
 export function placePanel(order: readonly Panel[], source: Panel, { panel, side }: PanelSlot): Panel[] {
     if (source === panel || !order.includes(source) || !order.includes(panel)) return [...order];
