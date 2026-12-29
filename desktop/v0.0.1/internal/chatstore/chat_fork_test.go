@@ -267,7 +267,7 @@ func TestForkMetadataListQueriesUseIndexes(t *testing.T) {
 		{" WHERE agent_id=?", []any{"black"}, "sessions_agent_updated"},
 	} {
 		plan := explainQuery(t, s, "SELECT "+forkReadColumns+forkReadJoin+q.filter+" ORDER BY sessions.updated_at DESC,sessions.id", q.args)
-		if !strings.Contains(plan, q.index) || strings.Contains(plan, "TEMP B-TREE") {
+		if !strings.Contains(plan, q.index) || !strings.Contains(plan, "team_runs_source_session") || strings.Contains(plan, "TEMP B-TREE") {
 			t.Fatalf("expected indexed list: %s", plan)
 		}
 	}
