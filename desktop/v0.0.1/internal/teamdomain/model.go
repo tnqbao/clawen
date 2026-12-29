@@ -31,15 +31,17 @@ const (
 )
 
 type Run struct {
-	ID            string    `json:"id"`
-	LeadAgentID   string    `json:"leadAgentId"`
-	WorkspaceID   string    `json:"workspaceId"`
-	LeadSessionID string    `json:"leadSessionId"`
-	Goal          string    `json:"goal"`
-	Status        Status    `json:"status"`
-	Revision      int       `json:"revision"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	ID              string    `json:"id"`
+	LeadAgentID     string    `json:"leadAgentId"`
+	WorkspaceID     string    `json:"workspaceId"`
+	LeadSessionID   string    `json:"leadSessionId"`
+	ReportSessionID string    `json:"reportSessionId"`
+	ReportTurnID    string    `json:"reportTurnId"`
+	Goal            string    `json:"goal"`
+	Status          Status    `json:"status"`
+	Revision        int       `json:"revision"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 type Task struct {
@@ -75,6 +77,7 @@ type Attempt struct {
 }
 
 type Event struct {
+	ApprovalID     string    `json:"approvalId,omitempty"`
 	Sequence       int64     `json:"sequence"`
 	RunID          string    `json:"runId"`
 	TaskID         string    `json:"taskId"`
@@ -147,4 +150,17 @@ type FinishAttempt struct {
 	Result    string `json:"result"`
 	Error     string `json:"error"`
 	Key       string `json:"key"`
+}
+
+type BindReport struct {
+	RunID     string `json:"runId"`
+	SessionID string `json:"sessionId"`
+	TurnID    string `json:"turnId"`
+	Key       string `json:"key"`
+}
+
+type TaskFailure struct {
+	TaskID string `json:"taskId"`
+	Error  string `json:"error"`
+	Key    string `json:"key"`
 }
