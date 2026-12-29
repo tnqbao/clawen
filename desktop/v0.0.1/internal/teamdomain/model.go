@@ -22,6 +22,7 @@ const (
 
 const (
 	MaxTasks                 = 6
+	MaxPlanRevisions         = 32
 	MaxRosterWorkers         = 32
 	MaxAssignmentReasonBytes = 512
 	MaxGoalBytes             = 8 * 1024
@@ -49,6 +50,8 @@ type Run struct {
 }
 
 type Task struct {
+	Skipped          bool      `json:"skipped"`
+	SkipReason       string    `json:"skipReason,omitempty"`
 	RequiredSkillIDs []string  `json:"requiredSkillIds,omitempty"`
 	AssignmentReason string    `json:"assignmentReason,omitempty"`
 	WorkerRole       string    `json:"workerRole,omitempty"`
@@ -95,12 +98,20 @@ type Event struct {
 	CreatedAt      time.Time `json:"createdAt"`
 }
 
+type PlanRevision struct {
+	Revision  int       `json:"revision"`
+	Goal      string    `json:"goal"`
+	Tasks     []Task    `json:"tasks"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 type Snapshot struct {
-	Run          Run        `json:"run"`
-	Tasks        []Task     `json:"tasks"`
-	Attempts     []Attempt  `json:"attempts"`
-	Approvals    []Approval `json:"approvals"`
-	LastSequence int64      `json:"lastSequence"`
+	Revisions    []PlanRevision `json:"revisions"`
+	Run          Run            `json:"run"`
+	Tasks        []Task         `json:"tasks"`
+	Attempts     []Attempt      `json:"attempts"`
+	Approvals    []Approval     `json:"approvals"`
+	LastSequence int64          `json:"lastSequence"`
 }
 
 // TaskSpec IDs are local proposal identifiers. The store generates durable
@@ -124,6 +135,32 @@ type CreateRun struct {
 	LeadSessionID   string     `json:"leadSessionId"`
 	Goal            string     `json:"goal"`
 	Tasks           []TaskSpec `json:"tasks"`
+}
+
+// Revision input cannot change the workspace, lead, source or permission mode.
+type RevisionTask struct {
+	ID               string   `json:"id"`
+	WorkerAgentID    string   `json:"workerAgentId"`
+	Goal             string   `json:"goal"`
+	Deliverable      string   `json:"deliverable"`
+	Dependencies     []string `json:"dependencies"`
+	RequiredSkillIDs []string `json:"requiredSkillIds,omitempty"`
+	AssignmentReason string   `json:"assignmentReason,omitempty"`
+}
+
+type RevisePlan struct {
+	RunID    string         `json:"runId"`
+	Revision int            `json:"revision"`
+	Key      string         `json:"key"`
+	Goal     string         `json:"goal"`
+	Tasks    []RevisionTask `json:"tasks"`
+}
+
+type SkipBlockedTask struct {
+	TaskID   string `json:"taskId"`
+	Revision int    `json:"revision"`
+	Key      string `json:"key"`
+	Reason   string `json:"reason"`
 }
 
 type RunDecision struct {
