@@ -9,7 +9,8 @@ assert root.parent == Path("/tmp") and root.name.startswith("clawen-nativeqa-")
 assert (root / "workspace/.clawen-native-qa").is_file()
 db = root / "data/clawen/sessions.sqlite3"
 with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as conn:
-    assert conn.execute("PRAGMA user_version").fetchone() == (13,)
+    assert conn.execute("PRAGMA user_version").fetchone() == (15,)
+    assert conn.execute("SELECT count(*) FROM remote_sessions").fetchone() == (0,)
     sessions = conn.execute("SELECT id,provider_session_id,model,effort,status FROM sessions").fetchall()
     assert len(sessions) == 2
     by_provider = {row[1]: row for row in sessions}
@@ -35,4 +36,4 @@ profile = data["profiles"][0]
 assert profile["kind"] == "ssh" and profile["name"] == "Renamed native SSH"
 assert profile["host"] == "fixture.invalid" and profile["port"] == 2222 and profile["projectPath"] == "/srv/fixture"
 assert not (root / "workspace/unexpected-host-probe").exists()
-print("PASS native persisted SQLite v13, isolated provider sessions, exact fork transcript and local host file")
+print("PASS native persisted SQLite v15, isolated provider sessions, exact fork transcript and local host file")
