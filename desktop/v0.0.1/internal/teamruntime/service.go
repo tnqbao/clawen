@@ -40,6 +40,8 @@ type Store interface {
 	TeamSnapshot(context.Context, string) (teamdomain.Snapshot, error)
 	TeamEvents(context.Context, string, int64) ([]teamdomain.Event, error)
 	TeamOccupiedWorkers(context.Context) ([]string, error)
+	TeamCommandExists(context.Context, string) (bool, error)
+	TeamTaskRunID(context.Context, string) (string, error)
 	StartTeamAttempt(context.Context, teamdomain.StartAttempt) (teamdomain.Attempt, error)
 	BindTeamAttempt(context.Context, teamdomain.BindAttempt) (teamdomain.Attempt, error)
 	FinishTeamAttempt(context.Context, teamdomain.FinishAttempt) (teamdomain.Attempt, error)

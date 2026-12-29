@@ -148,14 +148,27 @@ func (s *Service) RetryTask(ctx context.Context, command teamdomain.TaskCommand)
 	if s.closed {
 		return teamdomain.Snapshot{}, ErrClosed
 	}
-	if len(s.active) >= maxActiveRuns {
+	runID, err := s.store.TeamTaskRunID(ctx, command.TaskID)
+	if err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	if !s.canActivate(runID) {
 		return teamdomain.Snapshot{}, ErrTeamCapacity
+	}
+	if err := s.seedSequence(ctx, runID); err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	replayed, err := s.store.TeamCommandExists(ctx, command.Key)
+	if err != nil {
+		return teamdomain.Snapshot{}, err
 	}
 	snapshot, err := s.store.RetryTeamTask(ctx, command)
 	if err != nil {
 		return teamdomain.Snapshot{}, err
 	}
-	s.activate(snapshot.Run.ID)
+	if !replayed {
+		s.activate(snapshot.Run.ID)
+	}
 	s.publishEvents(ctx, snapshot.Run.ID)
 	return snapshot, nil
 }
@@ -165,6 +178,13 @@ func (s *Service) CancelTask(ctx context.Context, command teamdomain.TaskCommand
 	defer s.mu.Unlock()
 	if s.closed {
 		return teamdomain.Snapshot{}, ErrClosed
+	}
+	runID, err := s.store.TeamTaskRunID(ctx, command.TaskID)
+	if err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	if err := s.seedSequence(ctx, runID); err != nil {
+		return teamdomain.Snapshot{}, err
 	}
 	snapshot, err := s.store.CancelTeamTask(ctx, command)
 	if err != nil {

@@ -63,3 +63,24 @@ func (s *Service) RequestReport(ctx context.Context, command teamdomain.RunComma
 	s.publishEvents(ctx, command.RunID)
 	return bound, nil
 }
+
+// CancelReport stops only the exact linked report conversation. The actual
+// terminal state remains available through its durable transcript.
+func (s *Service) CancelReport(ctx context.Context, runID string) (teamdomain.Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return teamdomain.Snapshot{}, ErrClosed
+	}
+	snapshot, err := s.store.TeamSnapshot(ctx, runID)
+	if err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	if snapshot.Run.ReportSessionID == "" {
+		return teamdomain.Snapshot{}, ErrTeamState
+	}
+	if err := s.runner.Cancel(snapshot.Run.ReportSessionID); err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	return snapshot, nil
+}

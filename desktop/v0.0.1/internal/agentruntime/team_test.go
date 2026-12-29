@@ -106,6 +106,15 @@ func TestTeamAdmissionBindsBeforeProviderAndSharesCapacity(t *testing.T) {
 	if err != nil || message.Content != "result" || message.Status != chatstore.StatusCompleted {
 		t.Fatalf("durable team result: %+v %v", message, err)
 	}
+	if !session.TeamManaged {
+		t.Fatal("team session ownership missing")
+	}
+	if _, err := service.Send(session.ID, "outside team"); !errors.Is(err, ErrTeamSession) {
+		t.Fatalf("ordinary send entered managed session: %v", err)
+	}
+	if err := service.CancelChat(session.ID); !errors.Is(err, ErrTeamSession) {
+		t.Fatalf("ordinary stop entered managed session: %v", err)
+	}
 	if session.Personal || session.WorkspaceID != workspace.ID {
 		t.Fatal("team escaped selected project")
 	}
