@@ -1,8 +1,6 @@
-// Enter edits the draft. Ctrl/Command+Enter submits once, without disrupting IME.
-export function handleComposerKey(event: KeyboardEvent, send: () => void): void {
-    if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229 || event.altKey || event.shiftKey) return;
-    if (!event.ctrlKey && !event.metaKey) return;
+import { handleShortcut } from './shortcuts.js';
 
-    event.preventDefault();
-    if (!event.repeat) send();
+// Enter edits the draft; Ctrl/Command+Enter submits once, without disrupting IME.
+export function handleComposerKey(event: KeyboardEvent, send: () => void): void {
+    handleShortcut(event, 'sendMessage', send);
 }
