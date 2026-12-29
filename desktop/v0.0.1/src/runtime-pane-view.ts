@@ -390,6 +390,11 @@ function fitDraft(draft: HTMLTextAreaElement): void {
     draft.style.height = draft.scrollHeight + 'px';
 }
 
+export function updateComposerDraft(view: PaneView, canSend: boolean): void {
+    fitDraft(view.draft);
+    view.send.disabled = !canSend || !view.draft.value.trim();
+}
+
 export function updateComposer(view: PaneView, state: ComposerState): void {
     fitDraft(view.draft);
     view.root.classList.toggle('team-managed', !!state.session?.teamManaged);
