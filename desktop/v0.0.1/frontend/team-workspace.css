@@ -192,3 +192,39 @@
 .team-managed .pane-composer { display: none; }
 .team-managed .pane-status { padding: 8px 10px; background: var(--card); border-radius: 6px; flex-wrap: wrap; }
 .team-managed .pane-transcript [data-action="retry-turn"] { display: none; }
+
+/* Guided entry lives in the work pane, without wasting it on an empty history. */
+.team-no-history .team-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.team-no-history .team-runs { display: none; }
+.team-topbar-more { position: relative; flex: none; }
+.team-topbar-more summary { display: grid; place-items: center; cursor: pointer; width: 28px; height: 28px; border-radius: 6px; color: var(--muted); list-style: none; font-size: 19px; font-weight: 650; }
+.team-topbar-more summary::-webkit-details-marker { display: none; }
+.team-topbar-more summary:hover { background: var(--hover); }
+.team-topbar-more[open] > button { position: absolute; right: 0; top: 32px; z-index: 5; box-shadow: 0 2px 9px #0002; }
+.team-launch { display: grid; gap: 14px; max-width: 500px; margin: 0 auto; padding: 8px 0 22px; }
+.team-launch h2 { margin: 0 0 7px; font-weight: 650; font-size: 21px; letter-spacing: -.035em; }
+.team-launch-intro p { font-size: 13px; line-height: 1.6; color: var(--muted); margin: 0; }
+.team-launch-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 7px 16px; counter-reset: launchstep; }
+.team-launch-steps li { font-size: 11px; line-height: 1.4; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+.team-launch-steps li::before { counter-increment: launchstep; content: counter(launchstep); display: inline-grid; place-items: center; background: var(--card); color: var(--text); width: 19px; height: 19px; border-radius: 50%; font-weight: 600; }
+.team-launch h3 { color: var(--muted); font-size: 12px; margin: 0; font-weight: 600; }
+.team-launch-leads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 6px; }
+.team-launch-leads:empty { display: none; }
+.team-launch-lead { display: flex; gap: 9px; align-items: center; border: 1px solid var(--line); min-width: 0; padding: 9px; border-radius: 7px; text-align: left; background: var(--white); }
+.team-launch-lead[aria-pressed="true"] { border-color: var(--focus); background: var(--selected); }
+.team-launch-lead:hover { background: var(--hover); }
+.team-launch-lead img { height: 30px; width: 30px; border-radius: 6px; object-fit: contain; flex: none; }
+.team-launch-lead-name { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.team-launch-lead strong { font-size: 13px; overflow-wrap: anywhere; }
+.team-launch-lead small { color: var(--muted); font-size: 11px; }
+.team-launch-lead .provider-mark { width: 17px; height: 17px; flex: none; }
+.team-launch-guidance { margin: 0; font-size: 12px; line-height: 1.55; color: var(--muted); }
+.team-launch-actions { justify-content: flex-end; }
+.team-launch-actions > button[hidden] { display: none; }
+.team-launch-advanced { font-size: 11px; color: var(--muted); }
+.team-launch-advanced summary { cursor: pointer; margin-bottom: 7px; }
+@container (max-width: 420px) {
+    .team-launch h2 { font-size: 18px; }
+    .team-launch-actions { justify-content: flex-start; }
+    .team-launch-actions .team-action { white-space: normal; }
+}
