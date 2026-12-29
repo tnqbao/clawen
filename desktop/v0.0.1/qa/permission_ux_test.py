@@ -47,7 +47,7 @@ def run():
                     control.click()
                     expect(details).to_be_visible()
                     expect(details.locator('[data-agent]')).to_have_count(0)
-                    expect(details).to_contain_text(label('Writing to projects is not available yet.', 'Chưa hỗ trợ ghi tệp trong dự án.'))
+                    expect(details).to_contain_text(label('Direct writes are blocked. Where supported, reviewed project changes are applied only in Tasks after explicit approval.', 'Ghi trực tiếp bị chặn. Nếu nền tảng hỗ trợ, thay đổi dự án có duyệt chỉ được áp dụng trong Tác vụ sau khi phê duyệt rõ ràng.'))
                     if personal:
                         expect(details).to_contain_text(label('Personal chat uses a private app folder, not a project.', 'Hội thoại cá nhân dùng thư mục riêng của ứng dụng, không phải dự án.'))
                     else:
@@ -75,7 +75,7 @@ def run():
                     expect(editor).to_be_visible()
                     expect(editor.get_by_role('textbox', name=label('AI agent name', 'Tên AI agent'))).to_have_value(agent_name)
                     expect(editor.locator('.roster-policy')).to_contain_text(label('Read-only access', 'Quyền chỉ đọc'))
-                    expect(editor.locator('.roster-policy')).to_contain_text(label('Writing to projects is not available yet.', 'Chưa hỗ trợ ghi tệp trong dự án.'))
+                    expect(editor.locator('.roster-policy')).to_contain_text(label('Direct writes are blocked. Where supported, reviewed project changes are applied only in Tasks after explicit approval.', 'Ghi trực tiếp bị chặn. Nếu nền tảng hỗ trợ, thay đổi dự án có duyệt chỉ được áp dụng trong Tác vụ sau khi phê duyệt rõ ràng.'))
                     assert not errors, errors
                     page.close()
             browser.close()
