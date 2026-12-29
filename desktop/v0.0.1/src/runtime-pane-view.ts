@@ -32,6 +32,7 @@ export interface PaneView {
     closePane: HTMLButtonElement;
     addPane: HTMLButtonElement;
     switchPane: HTMLButtonElement;
+    dispose(): void;
 }
 
 interface PaneContext {
@@ -104,9 +105,8 @@ export function createPaneView(pane: ChatPane): PaneView {
                         <button type="button" data-action="pick-workspace" data-part="workspace-button" class="pane-workspace-button" aria-label="${t('Choose working directory', 'Chọn thư mục làm việc')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5h5l2 2h8v9H2.5Z"/></svg><span data-part="workspace-label">${t('Select folder', 'Chọn thư mục')}</span><svg class="control-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
                     </div>
                     <div class="pane-send-actions">
-                        <span class="pane-keyboard-hint" title="${t('Enter to send, Shift/Ctrl+Enter for a new line', 'Enter gửi, Shift/Ctrl+Enter xuống dòng')}">Enter ↵</span>
-                        <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" hidden>${t('Stop', 'Dừng')}</button>
-                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="${t('Send request', 'Gửi yêu cầu')}" title="${t('Send request (Enter)', 'Gửi yêu cầu (Enter)')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button>
+                        <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" aria-label="${t('Stop', 'Dừng')}" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="10" height="10" rx="1.7" fill="currentColor" stroke="none"/></svg></button>
+                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="${t('Send request', 'Gửi yêu cầu')}" title="${t('Send request (Ctrl/⌘+Enter)', 'Gửi yêu cầu (Ctrl/⌘+Enter)')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m-4.5 4.5L10 5l4.5 4.5"/></svg></button>
                     </div>
                 </div>
             </div>
@@ -114,13 +114,18 @@ export function createPaneView(pane: ChatPane): PaneView {
         </footer>
     `;
 
+    const draft = find<HTMLTextAreaElement>(root, 'draft');
+    const observer = new ResizeObserver(() => fitDraft(draft));
+    observer.observe(draft);
+
     return {
         root,
+        dispose: () => observer.disconnect(),
         tabs: find(root, 'tabs'),
         heading: find(root, 'heading'),
         context: find(root, 'context'),
         transcript: find(root, 'transcript'),
-        draft: find(root, 'draft'),
+        draft,
         leadMode: find(root, 'lead-mode'),
         setup: find(root, 'setup'),
         agentChoice: find(root, 'agent-choice'),
@@ -286,11 +291,27 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
     labelControl(view.workspaceButton, t('Choose a project or folder', 'Chọn dự án hoặc thư mục') + ': ' + (tab.workingDir || view.workspaceLabel.textContent));
 }
 
+const draftMeasurements = new WeakMap<HTMLTextAreaElement, { value: string; width: number }>();
+
+function fitDraft(draft: HTMLTextAreaElement): void {
+    const width = draft.clientWidth;
+    if (!width) return;
+
+    const previous = draftMeasurements.get(draft);
+    if (previous?.width === width && previous.value === draft.value) return;
+
+    draftMeasurements.set(draft, { value: draft.value, width });
+    draft.style.height = '0px';
+    draft.style.height = draft.scrollHeight + 'px';
+}
+
 export function updateComposer(view: PaneView, state: ComposerState): void {
+    fitDraft(view.draft);
     view.root.classList.toggle('team-managed', !!state.session?.teamManaged);
     if (state.session?.teamManaged) {
         view.draft.disabled = true;
         view.send.disabled = true;
+        view.send.hidden = true;
         view.cancel.hidden = true;
         view.availability.hidden = true;
         view.root.querySelectorAll<HTMLButtonElement>('[data-action=retry-turn]').forEach(button => { button.disabled = true; });
@@ -305,12 +326,19 @@ export function updateComposer(view: PaneView, state: ComposerState): void {
     }
 
     view.draft.disabled = state.pending || state.picking;
+    const stopping = state.working || state.queued;
+    const focused = document.activeElement;
     view.send.disabled = !state.enabled;
-    view.cancel.hidden = !state.working && !state.queued;
+    view.send.hidden = stopping;
+    view.cancel.hidden = !stopping;
     const cancelLabel = state.queued ? t('Cancel send', 'Hủy gửi') : t('Stop', 'Dừng');
-    view.cancel.textContent = cancelLabel;
-    labelControl(view.cancel, cancelLabel);
+    const cancelPendingLabel = state.queued ? t('Cancelling send…', 'Đang hủy gửi…') : t('Stopping…', 'Đang dừng…');
+    labelControl(view.cancel, state.cancelling ? cancelPendingLabel : cancelLabel);
     view.cancel.disabled = state.cancelling;
+    if (focused === view.send && stopping && !view.cancel.disabled) view.cancel.focus({ preventScroll: true });
+    if (focused === view.cancel && !stopping) {
+        (view.send.disabled ? view.draft : view.send).focus({ preventScroll: true });
+    }
     view.root.querySelectorAll<HTMLButtonElement>('[data-action=retry-turn]').forEach(button => {
         button.disabled = state.pending || state.working || !providerAvailable(state.provider);
     });
