@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -19,13 +20,13 @@ func TestTeamAdmissionBindsBeforeProviderAndSharesCapacity(t *testing.T) {
 	events := make(chan Event, 128)
 	registry := fakeRegistry{run: func(ctx context.Context, req agentcli.Request, emit func(agentcli.Event)) error {
 		ran.Add(1)
-		if req.Prompt == "team" && !bound.Load() {
+		if strings.HasSuffix(req.Prompt, "User request:\nteam") && !bound.Load() {
 			return errors.New("team launched before binding")
 		}
 		if req.SessionID != "" {
 			return errors.New("new team resumed another session")
 		}
-		if req.Prompt == "ordinary" {
+		if strings.HasSuffix(req.Prompt, "User request:\nordinary") {
 			<-ctx.Done()
 			return ctx.Err()
 		}
