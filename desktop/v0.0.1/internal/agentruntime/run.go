@@ -7,6 +7,7 @@ import (
 
 	"gauas.local/clawen/internal/agentcli"
 	"gauas.local/clawen/internal/chatstore"
+	"gauas.local/clawen/internal/tokenusage"
 )
 
 const (
@@ -21,6 +22,7 @@ type runState struct {
 	failure   string
 	tools     map[string]agentcli.Event
 	toolOrder []string
+	usage     *tokenusage.Totals
 }
 
 func (s *Service) execute(
@@ -52,6 +54,10 @@ func (s *Service) execute(
 			state.failure = s.persistProviderSession(turn.ID, event.SessionID)
 		case agentcli.ToolActivity:
 			state.failure = state.forwardTool(s, base, event, true)
+		case agentcli.Completed:
+			if event.Usage.Valid() {
+				state.usage = event.Usage
+			}
 		}
 
 		if state.failure != "" {
@@ -153,7 +159,10 @@ func (s *Service) finish(ctx context.Context, base Event, state *runState, runEr
 	status, message := finalStatus(ctx, state.failure, runErr)
 
 	writeCtx, cancel := operationContext()
-	err := s.store.FinishTurn(writeCtx, base.TurnID, status, message)
+	if status != chatstore.StatusCompleted {
+		state.usage = nil
+	}
+	err := s.store.FinishTurnWithUsage(writeCtx, base.TurnID, status, message, state.usage)
 	cancel()
 
 	delete(s.runs, base.SessionID)

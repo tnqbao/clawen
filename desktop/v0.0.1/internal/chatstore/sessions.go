@@ -213,7 +213,7 @@ const messageColumns = `id, session_id, turn_id, role, content, error, status, s
 // An unknown or empty session returns an empty transcript.
 func (s *Store) ListMessages(ctx context.Context, sessionID string) ([]Message, error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT "+messageColumns+" FROM messages WHERE session_id = ? ORDER BY sequence", sessionID)
+		"SELECT "+messageColumns+", token_usage FROM messages WHERE session_id = ? ORDER BY sequence", sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("list messages: %w", err)
 	}
@@ -238,10 +238,15 @@ func (s *Store) ListMessages(ctx context.Context, sessionID string) ([]Message, 
 func scanMessage(row scanner) (Message, error) {
 	var message Message
 	var created, updated int64
+	var encodedUsage string
 	err := row.Scan(&message.ID, &message.SessionID, &message.TurnID, &message.Role,
-		&message.Content, &message.Error, &message.Status, &message.Sequence, &created, &updated, &message.Model, &message.Effort)
+		&message.Content, &message.Error, &message.Status, &message.Sequence, &created, &updated, &message.Model, &message.Effort, &encodedUsage)
 	if err != nil {
 		return Message{}, err
+	}
+
+	if message.Role == RoleAssistant && message.Status == StatusCompleted {
+		message.TokenUsage = decodeTokenUsage(encodedUsage)
 	}
 
 	message.CreatedAt = timestamp(created)

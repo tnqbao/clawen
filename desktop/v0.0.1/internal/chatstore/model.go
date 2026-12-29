@@ -4,6 +4,8 @@ package chatstore
 import (
 	"errors"
 	"time"
+
+	"gauas.local/clawen/internal/tokenusage"
 )
 
 // Status records a session's latest turn state or an individual message state.
@@ -62,18 +64,19 @@ type Session struct {
 }
 
 type Message struct {
-	ID        string    `json:"id"`
-	SessionID string    `json:"sessionId"`
-	TurnID    string    `json:"turnId"`
-	Model     string    `json:"model"`
-	Effort    string    `json:"effort"`
-	Role      string    `json:"role"`
-	Content   string    `json:"content"`
-	Error     string    `json:"error"`
-	Status    Status    `json:"status"`
-	Sequence  int64     `json:"sequence"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	TokenUsage *tokenusage.Totals `json:"tokenUsage,omitempty"`
+	ID         string             `json:"id"`
+	SessionID  string             `json:"sessionId"`
+	TurnID     string             `json:"turnId"`
+	Model      string             `json:"model"`
+	Effort     string             `json:"effort"`
+	Role       string             `json:"role"`
+	Content    string             `json:"content"`
+	Error      string             `json:"error"`
+	Status     Status             `json:"status"`
+	Sequence   int64              `json:"sequence"`
+	CreatedAt  time.Time          `json:"createdAt"`
+	UpdatedAt  time.Time          `json:"updatedAt"`
 }
 
 type Turn struct {

@@ -68,7 +68,16 @@ export interface ChatSession extends SessionInput {
     updatedAt: string;
 }
 
+export interface TokenUsage {
+    inputTokens?: number;
+    outputTokens?: number;
+    cacheReadInputTokens?: number;
+    cacheWriteInputTokens?: number;
+    inputIncludesCache: boolean;
+}
+
 export interface ChatMessage extends ModelOptions {
+    tokenUsage?: TokenUsage;
     id: string;
     sessionId: string;
     turnId: string;

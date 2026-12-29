@@ -68,14 +68,15 @@ type claudeMessage struct {
 }
 
 type claudeEvent struct {
-	Type            string        `json:"type"`
-	UUID            string        `json:"uuid"`
-	Subtype         string        `json:"subtype"`
-	SessionID       string        `json:"session_id"`
-	ParentToolUseID string        `json:"parent_tool_use_id"`
-	IsError         bool          `json:"is_error"`
-	Result          string        `json:"result"`
-	Message         claudeMessage `json:"message"`
+	Type            string          `json:"type"`
+	UUID            string          `json:"uuid"`
+	Subtype         string          `json:"subtype"`
+	SessionID       string          `json:"session_id"`
+	ParentToolUseID string          `json:"parent_tool_use_id"`
+	IsError         bool            `json:"is_error"`
+	Result          string          `json:"result"`
+	Usage           json.RawMessage `json:"usage"`
+	Message         claudeMessage   `json:"message"`
 	Event           struct {
 		Type    string        `json:"type"`
 		Index   int           `json:"index"`
@@ -242,6 +243,7 @@ func (p *claudeParser) result(event claudeEvent, s *streamState) error {
 		}
 	}
 
+	s.captureUsage(event.Usage, Claude)
 	s.complete = true
 	return nil
 }

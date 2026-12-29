@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 13
+const schemaVersion = 14
 
 var migrationV1 = []string{
 	`CREATE TABLE sessions (
@@ -97,7 +97,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		return fmt.Errorf("unsupported chat schema version %d (expected at most %d)", version, schemaVersion)
 	}
 
-	migrations := [][]string{migrationV1, migrationV2, migrationV3, migrationV4, migrationV5, migrationV6, migrationV7, migrationV8, migrationV9, migrationV10, migrationV11, migrationChatFork, migrationV13}
+	migrations := [][]string{migrationV1, migrationV2, migrationV3, migrationV4, migrationV5, migrationV6, migrationV7, migrationV8, migrationV9, migrationV10, migrationV11, migrationChatFork, migrationV13, migrationTokenUsage}
 	for next := version; next < schemaVersion; next++ {
 		if err := applyMigration(ctx, tx, next+1, migrations[next]); err != nil {
 			return err

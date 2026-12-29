@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"strings"
+
+	"gauas.local/clawen/internal/tokenusage"
 )
 
 const (
@@ -25,6 +27,7 @@ type streamState struct {
 	diagnostic        error
 	tools             map[string]*toolRecord
 	toolOrder         []*toolRecord
+	usage             *tokenusage.Totals
 }
 
 func (s *streamState) send(e Event) {

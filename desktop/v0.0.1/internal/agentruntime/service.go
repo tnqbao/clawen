@@ -13,6 +13,7 @@ import (
 
 	"gauas.local/clawen/internal/agentcli"
 	"gauas.local/clawen/internal/chatstore"
+	"gauas.local/clawen/internal/tokenusage"
 	"gauas.local/clawen/internal/toolaction"
 )
 
@@ -59,6 +60,7 @@ type Store interface {
 	CheckProviderSession(context.Context, chatstore.Session) error
 	ReadForkContext(context.Context, string) (chatstore.ForkContext, error)
 	FinishTurn(context.Context, string, chatstore.Status, string) error
+	FinishTurnWithUsage(context.Context, string, chatstore.Status, string, *tokenusage.Totals) error
 	RecoverInterrupted(context.Context) (int64, error)
 	Close() error
 }

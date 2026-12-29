@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"gauas.local/clawen/internal/tokenusage"
 	"gauas.local/clawen/internal/toolaction"
 )
 
@@ -62,6 +63,7 @@ type Event struct {
 	ToolDetails  *toolaction.Details `json:"toolDetails,omitempty"`
 	StartedAt    int64               `json:"startedAt,omitempty"`
 	UpdatedAt    int64               `json:"updatedAt,omitempty"`
+	Usage        *tokenusage.Totals  `json:"usage,omitempty"`
 }
 
 var (
@@ -211,7 +213,7 @@ func (r *Registry) Prepare(req Request) (RunFunc, error) {
 			return err
 		}
 
-		state.send(Event{Kind: Completed, SessionID: state.sessionID})
+		state.send(state.completedEvent())
 		return nil
 	}, nil
 }
