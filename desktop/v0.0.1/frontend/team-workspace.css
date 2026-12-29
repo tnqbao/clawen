@@ -201,12 +201,10 @@
 .team-topbar-more summary::-webkit-details-marker { display: none; }
 .team-topbar-more summary:hover { background: var(--hover); }
 .team-topbar-more[open] > button { position: absolute; right: 0; top: 32px; z-index: 5; box-shadow: 0 2px 9px #0002; }
-.team-launch { display: grid; gap: 14px; max-width: 500px; margin: 0 auto; padding: 8px 0 22px; }
-.team-launch h2 { margin: 0 0 7px; font-weight: 650; font-size: 21px; letter-spacing: -.035em; }
-.team-launch-intro p { font-size: 13px; line-height: 1.6; color: var(--muted); margin: 0; }
-.team-launch-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 7px 16px; counter-reset: launchstep; }
-.team-launch-steps li { font-size: 11px; line-height: 1.4; color: var(--muted); display: flex; align-items: center; gap: 5px; }
-.team-launch-steps li::before { counter-increment: launchstep; content: counter(launchstep); display: inline-grid; place-items: center; background: var(--card); color: var(--text); width: 19px; height: 19px; border-radius: 50%; font-weight: 600; }
+.team-launch { display: grid; gap: 14px; max-width: 460px; min-width: 0; margin: 0 auto; padding: 10px 0 24px; }
+.team-launch [hidden] { display: none !important; }
+.team-launch h2 { margin: 0 0 5px; font-weight: 600; font-size: 17px; letter-spacing: -.02em; }
+.team-launch-intro p { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 0; }
 .team-launch h3 { color: var(--muted); font-size: 12px; margin: 0; font-weight: 600; }
 .team-launch-leads { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 6px; }
 .team-launch-leads:empty { display: none; }
@@ -224,22 +222,25 @@
 .team-launch-advanced { font-size: 11px; color: var(--muted); }
 .team-launch-advanced summary { cursor: pointer; margin-bottom: 7px; }
 @container (max-width: 420px) {
-    .team-launch h2 { font-size: 18px; }
     .team-launch-actions { justify-content: flex-start; }
     .team-launch-actions .team-action { white-space: normal; }
 }
 
-/* A folder picker is the primary action until a real project exists. */
-.team-project-controls { display: grid; gap: 9px; }
-.team-project-controls [hidden], .team-launch-advanced[hidden] { display: none; }
-.team-project-empty {
-    padding: 14px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--bg);
-}
-.team-project-empty strong { font-size: 13px; font-weight: 600; }
-.team-project-empty p { margin: 5px 0 0; line-height: 1.5; font-size: 12px; }
-.team-open-folder { justify-self: start; display: inline-flex; align-items: center; gap: 7px; }
-.team-folder-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+/* One quiet, centered starting point; picker errors appear only after selection. */
+.team-project-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.team-folder-error { grid-column: 1 / -1; margin: 0; color: var(--danger); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.team-open-folder { min-height: 32px; justify-self: start; padding: 7px 11px; font-weight: 550; }
 .team-launch-actions:has(> button[hidden]:first-child + button[hidden]) { display: none; }
+
+.team-launch--empty { max-width: 300px; min-height: 100%; align-content: center; padding-block: 24px; }
+.team-launch--empty .team-project-controls { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 15px; }
+.team-project-empty { display: grid; justify-items: center; text-align: center; gap: 7px; min-width: 0; }
+.team-project-empty h2 { margin: 0; }
+.team-project-empty p { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); max-width: 245px; }
+.team-folder-icon { display: grid; place-items: center; width: 36px; height: 36px; margin: 0 0 5px; color: var(--muted); }
+.team-folder-icon svg { width: 31px; height: 31px; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linejoin: round; stroke-linecap: round; }
+.team-launch--empty .team-open-folder { justify-self: center; }
+.team-launch--empty .team-folder-error { text-align: center; }
+@container (max-width: 340px) {
+    .team-project-controls { grid-template-columns: minmax(0, 1fr); }
+}

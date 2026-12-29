@@ -37,7 +37,7 @@ def main():
     try:
         with sync_playwright() as pw:
             browser=pw.chromium.launch(headless=True,args=["--no-sandbox","--disable-gpu","--renderer-process-limit=1"])
-            page=browser.new_page(viewport={"width":1100,"height":780})
+            page=browser.new_page(viewport={"width":610,"height":780})
             errors=[]
             page.on("pageerror",lambda error:errors.append(str(error)))
             page.add_init_script("localStorage.setItem('clawen.ui.language.v1','en');window.addEventListener('clawen:runtime-ready', e=>window.__ready=e.detail);"+FIXTURE+TEAM_FIXTURE+PROJECT_FIXTURE+EMPTY)
@@ -51,7 +51,22 @@ def main():
             settings=page.locator("#providerSettingsPage")
             expect(folder).to_be_visible()
             expect(launcher.locator("#teamLaunchWorkspace")).not_to_be_visible()
-            expect(launcher.get_by_text("No project folder yet")).to_be_visible()
+            expect(launcher.get_by_role("heading", name="Start with a project")).to_be_visible()
+            expect(launcher.locator(".team-launch-intro")).not_to_be_visible()
+            expect(launcher.locator(".team-folder-error")).not_to_be_visible()
+            expect(launcher.locator(".team-launch-guidance")).not_to_be_visible()
+            tasks = page.locator("#teamTasksPage")
+            print(f"Native-style team pane width {tasks.bounding_box()['width']:.0f}px")
+            for theme in ("light", "dark", "dracula"):
+                page.evaluate("async mode => (await import('/theme.js')).setTheme(mode)", theme)
+                assert tasks.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+                tasks.screenshot(path=f"/tmp/clawen-team-empty-polish-{theme}.png")
+            page.evaluate("async ()=>(await import('/theme.js')).setTheme('dark')")
+            page.set_viewport_size({"width":390,"height":780})
+            expect(folder).to_be_visible()
+            assert tasks.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+            tasks.screenshot(path="/tmp/clawen-team-empty-polish-narrow.png")
+            page.set_viewport_size({"width":610,"height":780})
             page.screenshot(path="/tmp/clawen-team-folder-empty.png")
 
             folder.click() # native cancel
@@ -63,6 +78,7 @@ def main():
             expect(launcher.get_by_role("status").filter(has_text="Choose a normal project folder")).to_be_visible()
             expect(settings).not_to_be_visible()
             assert page.evaluate("folderCalls.created") == 0
+            tasks.screenshot(path="/tmp/clawen-team-empty-polish-invalid.png")
 
             folder.click() # native success, create form prefilled
             expect(settings).to_be_visible()
@@ -82,6 +98,9 @@ def main():
             expect(launcher.locator("#teamLaunchWorkspace")).to_have_value("ws-1")
             expect(folder).to_be_visible()
             expect(launcher.locator("option[value=protected-ws]")).to_have_count(0)
+            expect(launcher.get_by_role("heading", name="Start with a project")).not_to_be_visible()
+            expect(launcher.get_by_role("heading", name="Start a team task")).to_be_visible()
+            tasks.screenshot(path="/tmp/clawen-team-empty-polish-populated.png")
             folder.click() # cancelling add must preserve current project
             expect(folder).to_be_enabled()
             expect(launcher.locator("#teamLaunchWorkspace")).to_have_value("ws-1")
