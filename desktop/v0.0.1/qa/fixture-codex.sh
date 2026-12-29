@@ -12,7 +12,7 @@ session=550e8400-e29b-41d4-a716-446655440000
 prompt="$(/bin/cat)"
 # The real roster wraps user-authored purpose/persona as explicit prompt
 # context. Recognize only this fixture's exact configured agent header.
-context=$'User-authored agent configuration:\n\nPurpose: Planner\n\nUser request:\n'
+context=$'User-authored agent configuration:\n\nRole: General\n\nSkill — Research: Find and assess relevant evidence.\n\nSkill — Analysis: Evaluate findings and tradeoffs.\n\nSkill — Documentation: Explain decisions and procedures clearly.\n\nRole and skills are guidance only; they do not grant additional tools or permissions.\n\nPurpose: Planner\n\nUser request:\n'
 if [[ "$prompt" == "$context"* ]]; then
     prompt="${prompt#"$context"}"
     printf '%s\n' 'Planner purpose forwarded' >> "$fixture_log/fixture-context.log"
