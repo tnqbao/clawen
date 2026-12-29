@@ -10,6 +10,8 @@ import (
 	"gauas.local/clawen/internal/agentruntime"
 	"gauas.local/clawen/internal/appdata"
 	"gauas.local/clawen/internal/chatstore"
+	"gauas.local/clawen/internal/teamdomain"
+	"gauas.local/clawen/internal/teamruntime"
 	"gauas.local/clawen/internal/terminal"
 
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -25,6 +27,8 @@ type Runtime struct {
 	mu                  sync.RWMutex
 	ctx                 context.Context
 	service             *agentruntime.Service
+	team                *teamruntime.Service
+	teamStore           *chatstore.Store
 	registry            *agentcli.Registry
 	pickedProviderPaths map[agentcli.ProviderID]string
 	data                *appdata.Directory
@@ -69,6 +73,18 @@ func (r *Runtime) startup(ctx context.Context) {
 		return
 	}
 
+	team, err := teamruntime.New(store, service, func(event teamdomain.Event) {
+		wailsruntime.EventsEmit(ctx, teamEventTopic, event)
+	})
+	if err != nil {
+		service.Close()
+		data.Close()
+		r.failStartup(err)
+		return
+	}
+	r.team = team
+	r.teamStore = store
+
 	r.data = data
 	r.service = service
 	r.registry = registry
@@ -109,7 +125,9 @@ func (r *Runtime) ready() (*agentruntime.Service, error) {
 
 func (r *Runtime) shutdown(context.Context) {
 	r.mu.Lock()
-	service, data, terminals := r.service, r.data, r.terminals
+	service, data, terminals, team := r.service, r.data, r.terminals, r.team
+	r.team = nil
+	r.teamStore = nil
 	r.service, r.data, r.ctx, r.terminals = nil, nil, nil, nil
 	r.pickedWorkspaces = nil
 	r.registry = nil
@@ -120,6 +138,10 @@ func (r *Runtime) shutdown(context.Context) {
 		if err := terminals.Shutdown(); err != nil {
 			log.Print("Clawen local terminal shutdown failed")
 		}
+	}
+
+	if team != nil {
+		team.Close()
 	}
 
 	if service != nil {
