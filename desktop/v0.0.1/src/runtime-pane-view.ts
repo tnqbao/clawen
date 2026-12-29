@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { ModelPicker } from './runtime-model-picker.js';
 import { providerMark } from './provider-mark.js';
 import { permissionDescription, permissionLimit } from './roster-client.js';
 import { providerAvailable, type AgentIdentity, type ChatSession, type Provider } from './runtime-client.js';
@@ -8,6 +9,7 @@ import { actionButton, avatar, create, projectName, statusDot, statusLabel } fro
 
 export interface PaneView {
     root: HTMLElement;
+    modelPicker: ModelPicker;
     tabs: HTMLElement;
     heading: HTMLElement;
     context: HTMLElement;
@@ -41,6 +43,7 @@ interface PaneContext {
     agent: AgentIdentity;
     agents: AgentIdentity[];
     providers: Provider[];
+    modelPickerSupported?: boolean;
 }
 
 interface ComposerState {
@@ -114,12 +117,15 @@ export function createPaneView(pane: ChatPane): PaneView {
         </footer>
     `;
 
+    const modelPicker = new ModelPicker();
+    root.querySelector('.pane-send-actions')!.before(modelPicker.root);
     const draft = find<HTMLTextAreaElement>(root, 'draft');
     const observer = new ResizeObserver(() => fitDraft(draft));
     observer.observe(draft);
 
     return {
         root,
+        modelPicker,
         dispose: () => observer.disconnect(),
         tabs: find(root, 'tabs'),
         heading: find(root, 'heading'),
@@ -323,14 +329,14 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
     view.draft.placeholder = agent.id ? t('Message ', 'Nhắn ') + agent.name + '…' : t('Create an AI agent to get started…', 'Tạo AI agent để bắt đầu…');
     view.setup.hidden = !!session;
 
-    const providerLabel = create('span', 'pane-footer-provider');
-    if (provider) providerLabel.append(providerMark(provider.id));
-    providerLabel.append(create('span', '', provider?.name || tab.provider || t('No CLI selected', 'Chưa chọn CLI')));
     const folder = create('span', 'pane-footer-path', personal ? t('Personal', 'Cá nhân') : projectName(tab.workingDir));
     if (!personal) folder.title = tab.workingDir;
     const permission = agent.id && (tab.provider === 'codex' || tab.provider === 'claude')
         ? [permissionMenu(tab.provider, personal, agent)] : [];
-    view.footer.replaceChildren(...(session ? [providerLabel, folder, ...permission] : permission));
+    const providerLabel = create('span', 'pane-footer-provider');
+    if (provider) providerLabel.append(providerMark(provider.id));
+    providerLabel.append(create('span', '', provider?.name || tab.provider || t('No CLI selected', 'Chưa chọn CLI')));
+    view.footer.replaceChildren(...(session ? [...(session.teamManaged || !provider || !model.modelPickerSupported ? [providerLabel] : []), folder, ...permission] : permission));
 
     if (session) return;
 
