@@ -8,7 +8,7 @@ const displayURL = 'data:text/javascript;base64,' + Buffer.from(displaySource).t
 const { toolActionDisplay, officeToolDisplay, localizeActivityLabel, normalizeToolAction } = await import(displayURL);
 const compiled = (await readFile(new URL('../frontend/runtime-tools.js', import.meta.url), 'utf8'))
     .replace('./tool-display.js', displayURL);
-const { ToolActivityIndex } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+const { ToolActivityIndex, groupToolActivity } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const index = new ToolActivityIndex();
 const event = (sessionId, turnId, toolId, toolCategory, toolStatus) => ({
@@ -45,6 +45,9 @@ assert.deepEqual(toolActionDisplay('read-file', 'command'), { label: 'Read file'
 assert.deepEqual(toolActionDisplay('search-web', 'web'), { label: 'Search web', screen: 'work-browser' });
 assert.deepEqual(toolActionDisplay('test', 'command'), { label: 'Run tests', screen: 'work-main' });
 assert.equal(normalizeToolAction('secret/raw/command'), undefined);
+assert.deepEqual(toolActionDisplay('wait', 'command'), { label: 'Wait', screen: 'work-main' });
+assert.deepEqual(officeToolDisplay('wait', 'tool'), { label: 'Chờ', screen: 'work-main' });
+assert.deepEqual(toolActionDisplay('generic', 'tool'), { label: 'Other tool', screen: 'work-main' });
 assert.deepEqual(toolActionDisplay('secret/raw/command', 'command'), { label: 'Run command', screen: 'work-main' });
 assert.deepEqual(officeToolDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
 assert.equal(localizeActivityLabel('Đọc tệp'), 'Read file');
@@ -57,6 +60,8 @@ const viDisplay = await import(viDisplayURL);
 assert.deepEqual(viDisplay.toolActionDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
 assert.deepEqual(viDisplay.officeToolDisplay('read-file', 'command'), { label: 'Đọc tệp', screen: 'work-file' });
 assert.equal(viDisplay.localizeActivityLabel('Đọc tệp'), 'Đọc tệp');
+assert.equal(viDisplay.toolActionDisplay('wait', 'command').label, 'Chờ');
+assert.equal(viDisplay.localizeActivityLabel('Chờ'), 'Chờ');
 delete globalThis.localStorage;
 const started = Date.now();
 index.accept({ ...event('D', 'turn-3', 'tool-1', 'command', 'running'), toolAction:'read-file', startedAt:started });
@@ -67,3 +72,27 @@ assert.equal(index.active('D').action, 'read-file');
 index.finish('D','turn-3','completed');
 assert.equal(index.active('D'), undefined);
 console.log('PASS: safe semantic labels, live screen mapping, overlapping tools, terminal clear');
+
+const step = (id, category, action, status='completed', startedAt=1000, updatedAt=6000) =>
+    ({ id, category, action, status, startedAt, updatedAt });
+const sample = [
+    ...Array.from({length: 9}, (_, i) => step('old-'+i, 'tool', 'generic', 'completed', 1000+i*5000, 6000+i*5000)),
+    step('error', 'tool', 'generic', 'failed'),
+    step('wait-one', 'command', 'wait'),
+    step('wait-two', 'command', 'wait'),
+    step('wait-other-category', 'tool', 'wait'),
+    step('still-running', 'tool', 'wait', 'running'),
+    step('wait-three', 'command', 'wait'),
+    {...step('wait-unknown', 'command', 'wait'), updatedAt: undefined},
+    step('cancelled', 'command', 'wait', 'cancelled'),
+];
+const grouped = groupToolActivity(sample);
+assert.deepEqual(grouped.map(group => group.tools.length), [9, 1, 2, 1, 1, 2, 1]);
+assert.equal(grouped[0].totalDurationMs, 45000);
+assert.equal(grouped[2].totalDurationMs, 10000);
+assert.equal(grouped[5].totalDurationMs, undefined);
+assert.deepEqual(grouped.flatMap(group => group.tools), sample);
+assert.equal(grouped[1].tools[0].status, 'failed');
+assert.equal(grouped[4].tools[0].status, 'running');
+assert.equal(grouped[6].tools[0].status, 'cancelled');
+console.log('PASS: adjacent completed grouping, total timing, other categories and incomplete activity remain distinct');

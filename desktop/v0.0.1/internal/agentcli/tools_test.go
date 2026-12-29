@@ -176,3 +176,39 @@ func TestTextOnlyTurnHasNoTools(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexWaitActivityRequiresEvidence(t *testing.T) {
+	fixture := `{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}
+{"type":"item.started","item":{"id":"private-secret-delay","type":"tool_call","name":"clock.wait","arguments":{"seconds":5,"ignored":"private-secret"}}}
+{"type":"item.completed","item":{"id":"private-secret-delay","type":"tool_call","status":"completed"}}
+{"type":"item.started","item":{"id":"unknown","type":"tool_call","name":"private-secret","arguments":{"seconds":5}}}
+{"type":"item.completed","item":{"id":"unknown","type":"tool_call","status":"completed"}}
+{"type":"item.completed","item":{"id":"object","type":"tool_call","tool":{"name":"wait"},"status":"completed"}}
+{"type":"item.completed","item":{"id":"conflict","type":"tool_call","name":"wait","tool":"private-secret","status":"completed"}}
+{"type":"item.started","item":{"id":"delay-shell","type":"command_execution","command":"sleep 5"}}
+{"type":"item.completed","item":{"id":"delay-shell","type":"command_execution","status":"completed","exit_code":0}}
+{"type":"item.completed","item":{"id":"compound","type":"command_execution","command":"sleep 5; echo private-secret","status":"completed"}}
+{"type":"item.completed","item":{"id":"named-mcp","type":"mcp_tool_call","name":"wait","status":"completed"}}
+{"type":"item.completed","item":{"id":"answer","type":"agent_message","text":"Done"}}
+{"type":"turn.completed"}
+`
+	state, events, err := parseFixture(t, codexAdapter{}.parser(), fixture)
+	if err != nil || !state.complete {
+		t.Fatalf("parsed stream: %v", err)
+	}
+	want := []Event{
+		expectedTool("tool-1", ToolOther, ToolRunning, toolaction.Wait),
+		expectedTool("tool-1", ToolOther, ToolCompleted, toolaction.Wait),
+		expectedTool("tool-2", ToolOther, ToolRunning),
+		expectedTool("tool-2", ToolOther, ToolCompleted),
+		expectedTool("tool-3", ToolOther, ToolCompleted),
+		expectedTool("tool-4", ToolOther, ToolCompleted),
+		expectedTool("tool-5", ToolCommand, ToolRunning, toolaction.Wait),
+		expectedTool("tool-5", ToolCommand, ToolCompleted, toolaction.Wait),
+		expectedTool("tool-6", ToolCommand, ToolCompleted),
+		expectedTool("tool-7", ToolMCP, ToolCompleted, toolaction.MCP),
+	}
+	if got := toolEvents(t, events); !reflect.DeepEqual(got, want) {
+		t.Fatalf("wait lifecycle: %+v, want %+v", got, want)
+	}
+}

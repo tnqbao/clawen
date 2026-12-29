@@ -5,6 +5,7 @@ import { renderMarkdown } from './runtime-markdown.js';
 import { projectSidebar } from './runtime-projects-view.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { toolActionLabel } from './tool-display.js';
+import { groupToolActivity } from './runtime-tools.js';
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
     document.getElementById(id) as T;
@@ -235,7 +236,11 @@ const toolStatusLabels: Record<ToolStatus, string> = {
 function durationLabel(startedAt?: number, updatedAt?: number): string {
     if (!Number.isFinite(startedAt) || !Number.isFinite(updatedAt)) return '';
 
-    const seconds = Math.max(0, Math.floor((updatedAt! - startedAt!) / 1000));
+    return formatDuration(Math.max(0, updatedAt! - startedAt!));
+}
+
+function formatDuration(milliseconds: number): string {
+    const seconds = Math.floor(milliseconds / 1000);
     return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + t('m ', 'p ') + (seconds % 60) + 's';
 }
 
@@ -251,7 +256,15 @@ function runningToolLabel(tool: ToolActivity): string {
     return t('Running: ' + label, 'Đang ' + (label.startsWith('Công cụ') ? 'dùng ' : '') + label.charAt(0).toLocaleLowerCase('vi-VN') + label.slice(1));
 }
 
-function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean): HTMLElement {
+function renderToolRow(tool: ToolActivity, label = toolActionLabel(tool.action, tool.category)): HTMLElement {
+    const row = create('li', 'runtime-tool-row');
+    row.dataset.toolStatus = tool.status;
+    row.append(statusDot(tool.status), create('span', 'runtime-tool-label', label),
+        create('span', 'runtime-tool-state', toolStatusLabels[tool.status]), toolDuration(tool));
+    return row;
+}
+
+function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean, openGroups: ReadonlySet<string>): HTMLElement {
     const details = create('details', 'runtime-tools');
     details.dataset.toolTurn = turnId;
     details.open = open;
@@ -272,11 +285,32 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     if (active.length) summary.append(toolDuration(active[0]));
     const rows = create('ul', 'runtime-tool-rows');
 
-    for (const tool of ordered) {
-        const row = create('li', 'runtime-tool-row');
-        row.dataset.toolStatus = tool.status;
-        row.append(statusDot(tool.status), create('span', 'runtime-tool-label', toolActionLabel(tool.action, tool.category)),
-            create('span', 'runtime-tool-state', toolStatusLabels[tool.status]), toolDuration(tool));
+    for (const group of groupToolActivity(ordered)) {
+        const first = group.tools[0];
+        if (group.tools.length === 1) {
+            rows.append(renderToolRow(first));
+            continue;
+        }
+
+        const row = create('li', 'runtime-tool-group');
+        const repeated = create('details', 'runtime-repeated-tools');
+        const groupKey = JSON.stringify([turnId, first.id]);
+        repeated.dataset.toolGroup = groupKey;
+        repeated.open = openGroups.has(groupKey);
+        const groupSummary = create('summary', 'runtime-tool-group-summary');
+        groupSummary.append(statusDot('completed'),
+            create('span', 'runtime-tool-label', toolActionLabel(first.action, first.category)),
+            create('span', 'runtime-tool-count', '×' + group.tools.length),
+            create('span', 'runtime-tool-state', toolStatusLabels.completed));
+        if (group.totalDurationMs !== undefined) {
+            const total = formatDuration(group.totalDurationMs);
+            groupSummary.append(create('span', 'runtime-tool-duration', t(total + ' total', 'Tổng ' + total)));
+        }
+
+        const children = create('ul', 'runtime-tool-group-rows');
+        group.tools.forEach((tool, index) => children.append(renderToolRow(tool, t('Step ', 'Bước ') + (index + 1))));
+        repeated.append(groupSummary, children);
+        row.append(repeated);
         rows.append(row);
     }
 
@@ -284,7 +318,7 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     return details;
 }
 
-function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean): HTMLElement {
+function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>): HTMLElement {
     const user = message.role === 'user';
     const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
     bubble.dataset.messageId = message.id;
@@ -302,7 +336,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     else if (message.content) renderMarkdown(content, message.content);
     else if (message.status === 'running') content.append(create('p', 'message-wait', t('Waiting for response…', 'Đang chờ phản hồi…')));
 
-    if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded));
+    if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded, openGroups));
     bubble.append(content);
 
     if (!user && message.error) {
@@ -344,7 +378,9 @@ export function renderMessages(
     if (loading && !messages.length) container.append(create('p', 'runtime-empty', t('Loading conversation…', 'Đang tải hội thoại…')));
 
     const opened = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-turn][open]')].map(details => details.dataset.toolTurn));
-    for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [], opened.has(message.turnId)));
+    const openGroups = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-group][open]')]
+        .map(details => details.dataset.toolGroup!));
+    for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [], opened.has(message.turnId), openGroups));
 
     if (!loading && !messages.length && !error && !queuedPrompt) {
         const welcome = create('div', 'runtime-welcome');
