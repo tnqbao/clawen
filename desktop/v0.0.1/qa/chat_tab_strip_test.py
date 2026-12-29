@@ -56,6 +56,7 @@ def run():
             page.wait_for_function("document.querySelector('.pane-focused .pane-tabs').scrollWidth>document.querySelector('.pane-focused .pane-tabs').clientWidth")
             strip.locator(".pane-tab").last.locator("[role=tab]").click()
             assert strip.evaluate("n=>n.scrollLeft")>0
+            assert strip.locator(".tab-clipped .pane-tab-close:visible").count()==0
             assert strip.locator(".tab-active").evaluate("n=>n.getBoundingClientRect().right<=n.parentElement.getBoundingClientRect().right+1")
             theme_shots=[]
             for theme in ("dark","dracula","light"):
