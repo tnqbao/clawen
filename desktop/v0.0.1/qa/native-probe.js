@@ -201,6 +201,11 @@
                 'Non-fixture CLI resolved: ' + provider.id);
         }
 
+        // The runtime shell/provider list is ready before the asynchronous
+        // onboarding event. Wait for either the real welcome dialog or the
+        // persisted completion flag instead of sampling the DOM once.
+        await until(() => qs('#onboardingDialog')?.open ||
+            localStorage.getItem('clawen.setup.completed.v1') === 'true', 'onboarding available or complete');
         const onboarding = qs('#onboardingDialog');
         if (onboarding?.open) {
             report('SCREEN onboarding');
