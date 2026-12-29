@@ -70,3 +70,5 @@ frontend/composer-keyboard.js
 /frontend/version.js
 
 frontend/lead-chat.js
+
+/frontend/host-settings.js

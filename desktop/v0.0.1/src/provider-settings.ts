@@ -3,6 +3,7 @@ import { locale, t, type Locale } from './i18n.js';
 import { activeTheme, setTheme, themeLabel, THEMES } from './theme.js';
 import { mountLayoutSettings, type LayoutSettingsController } from './layout-settings.js';
 import { mountRosterSettings } from './roster-dialog.js';
+import { mountHostSettings } from './host-settings.js';
 import { providerMark } from './provider-mark.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import { runtimeBinding, errorText, type ProviderConfiguration, type ProviderSetting, type RuntimeBinding } from './runtime-client.js';
@@ -10,7 +11,7 @@ import { runtimeBinding, errorText, type ProviderConfiguration, type ProviderSet
 type ProviderSettingsBinding = Required<Pick<RuntimeBinding,
     'ListProviderSettings' | 'ConfigureProvider' | 'PickProviderExecutable'>>;
 
-type SettingsSection = 'general' | 'appearance' | 'agents' | 'providers' | 'projects' | 'about';
+type SettingsSection = 'general' | 'appearance' | 'agents' | 'providers' | 'projects' | 'hosts' | 'about';
 
 const SECTIONS: Record<SettingsSection, { title: string; description: string; icon: string; group: string }> = {
     general: { title: t("General", 'Tổng quan'), description: t("General workspace preferences.", 'Thiết lập chung cho không gian làm việc.'), icon: 'M3 9l7-6 7 6v8H3zM8 17v-5h4v5', group: t("Application", 'Ứng dụng') },
@@ -18,6 +19,7 @@ const SECTIONS: Record<SettingsSection, { title: string; description: string; ic
     agents: { title: 'AI agents', description: t("Create agents and configure their roles, skills, AI providers and permissions.", 'Tạo agent và cấu hình vai trò, kỹ năng, provider AI và quyền hạn.'), icon: 'M4 6h12v11H4zM8 10h.1m4 0h.1M7 14h6M10 3v3', group: 'Agents' },
     providers: { title: 'Providers', description: t("Manage agent CLIs and local authentication.", 'Quản lý CLI agent và xác thực trên máy.'), icon: 'M7 3v5m6-5v5M5 8h10v3a5 5 0 0 1-10 0zm5 8v3', group: 'Agents' },
     projects: { title: t("Projects & workspaces", 'Dự án & workspace'), description: t("Manage project teams and local working directories.", 'Quản lý đội ngũ dự án và thư mục làm việc cục bộ.'), icon: 'M3 6h5l2 2h7v9H3z', group: 'Workspace' },
+    hosts: { title: t('Workspace hosts', 'Máy chủ workspace'), description: t('Manage local, WSL and SSH host profiles.', 'Quản lý cấu hình host cục bộ, WSL và SSH.'), icon: 'M3 4h14v5H3zM3 11h14v5H3zM6 6.5h.1M6 13.5h.1', group: 'Workspace' },
     about: { title: t("About", 'Giới thiệu'), description: t("About Clawen and local-first data.", 'Thông tin về Clawen và dữ liệu local-first.'), icon: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 6v5m0-7h.01', group: t("Information", 'Thông tin') },
 };
 
@@ -319,6 +321,7 @@ export class ProviderSettings {
                 this.selectedProject = undefined;
                 this.selectedProjectFolder = undefined;
                 return;
+            case 'hosts': mountHostSettings(this.body); return;
             case 'about': this.renderAbout(); return;
         }
 
