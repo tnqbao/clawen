@@ -72,3 +72,5 @@ frontend/composer-keyboard.js
 frontend/lead-chat.js
 
 /frontend/runtime-model-picker.js
+
+frontend/chat-fork.js

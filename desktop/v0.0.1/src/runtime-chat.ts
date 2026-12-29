@@ -1,10 +1,13 @@
 import { t } from './i18n.js';
 import type { ModelCapabilities } from './runtime-model-picker.js';
+
+import { copyConversation, forkBoundaries, forkReason, showForkDialog } from './chat-fork.js';
+import { copyText } from './runtime-code.js';
 import { handleComposerKey } from './composer-keyboard.js';
 import {
     errorText, isTerminal, providerAvailable, subscribeToRuns,
     type AgentID, type AgentIdentity, type ChatMessage, type ChatSession,
-    type Provider, type RunEvent, type RunStatus, type RuntimeBinding,
+    type Provider, type RunEvent, type RunStatus, type RuntimeBinding, type ForkSessionInput,
 } from './runtime-client.js';
 import {
     configureRuntimeChrome, element, renderMessages, renderSidebar, statusLabel,
@@ -79,6 +82,7 @@ export class RuntimeChat {
     private eventsConnected = false;
     private initializationError = '';
     private checkingProviders = false;
+    private readonly forking = new Set<string>();
     private chatVisible = true;
     private readonly desk: DeskReadiness;
     private readonly lead: LeadChat;
@@ -100,7 +104,7 @@ export class RuntimeChat {
     canChangeLanguage(): boolean {
         return this.initialized && !this.folderPicking && !this.checkingProviders
             && !this.queuedPrompts.size && !this.pendingSends.size && !this.creating.size
-            && !this.picking.size && !this.cancelPending.size && !this.loading.size && !this.modelSelectionPending.size
+            && !this.picking.size && !this.cancelPending.size && !this.loading.size && !this.modelSelectionPending.size && !this.forking.size
             && !this.localTurns.size && !this.historyTimers.size
             && !this.allSessions().some(session => session.status === 'running');
     }
@@ -226,7 +230,7 @@ export class RuntimeChat {
         });
 
         host.addEventListener('keydown', event => {
-            const layout = (event.target as HTMLElement).closest<HTMLDetailsElement>('.pane-layout-menu[open], .pane-menu[open]');
+            const layout = (event.target as HTMLElement).closest<HTMLDetailsElement>('.pane-layout-menu[open], .pane-menu[open], .pane-conversation-menu[open]');
             if (layout && event.key === 'Escape') {
                 event.preventDefault();
                 layout.open = false;
@@ -247,7 +251,7 @@ export class RuntimeChat {
             const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
             if (!pane || !button || button.disabled) return;
 
-            if (button.closest('.pane-layout-menu')) this.closeMenus();
+            if (button.closest('.pane-layout-menu, .pane-conversation-menu')) this.closeMenus();
 
             const action = button.dataset.action;
             const tab = this.workspace.active(pane);
@@ -344,6 +348,15 @@ export class RuntimeChat {
                     break;
                 case 'refresh-provider':
                     void this.checkProviders();
+                    break;
+                case 'branch-message':
+                    this.confirmFork(pane, button.dataset.message);
+                    break;
+                case 'duplicate-conversation':
+                    this.confirmFork(pane);
+                    break;
+                case 'copy-conversation':
+                    void this.copyTranscript(pane);
                     break;
                 case 'retry-turn':
                     void this.retryTurn(pane, button.dataset.turn || '');
@@ -492,7 +505,7 @@ export class RuntimeChat {
     }
 
     private closeMenus(except?: Node): void {
-        for (const menu of element('paneWorkspace').querySelectorAll<HTMLDetailsElement>('.pane-menu[open], .pane-layout-menu[open]')) {
+        for (const menu of element('paneWorkspace').querySelectorAll<HTMLDetailsElement>('.pane-menu[open], .pane-layout-menu[open], .pane-conversation-menu[open]')) {
             if (!except || !menu.contains(except)) menu.open = false;
         }
     }
@@ -721,6 +734,17 @@ export class RuntimeChat {
         }
         this.lead.setVisible(this.workspace.panes.map(item => this.workspace.active(item).sessionID || '').filter(Boolean));
         this.lead.render(view.transcript, id, this.agents);
+        const session = this.session(tab);
+        if (session?.forkMode && view.transcript.querySelector('.transcript-inner')) {
+            const notice = document.createElement('p');
+            notice.className = 'fork-origin';
+            notice.textContent = (session.forkMode === 'branch' ? t('Branched chat', 'Hội thoại tách') : t('Duplicated chat', 'Hội thoại nhân bản'))
+                + ' · ' + (session.forkContextTruncated
+                    ? t('Recent context only on first new request', 'Chỉ dùng ngữ cảnh gần đây ở yêu cầu mới đầu tiên')
+                    : t('Independent conversation', 'Hội thoại độc lập'));
+            view.transcript.querySelector('.transcript-inner')!.prepend(notice);
+        }
+        this.updateForkControls(pane);
     }
 
     private renderComposer(pane: ChatPane): void {
@@ -777,6 +801,94 @@ export class RuntimeChat {
         });
 
         if (!this.initialized) view.availability.hidden = true;
+        this.updateForkControls(pane);
+    }
+
+    private conversationMessages(tab: ChatTab): ChatMessage[] {
+        const session = this.session(tab);
+        if (!session || this.lead.isPlanTranscript(session.id, session.teamManaged)) return [];
+
+        return this.messages.get(session.id) || [];
+    }
+
+    private forkUnavailable(tab: ChatTab): string {
+        const session = this.session(tab);
+        const id = session?.id || '';
+        return forkReason(session, this.loading.has(id) || this.forking.has(id) || this.pendingSends.has(id)
+            || this.queuedPrompts.has(tab.id) || this.lead.planning(id), !!this.binding.ForkSession);
+    }
+
+    private updateForkControls(pane: ChatPane): void {
+        const view = this.views.get(pane.id);
+        if (!view) return;
+
+        const tab = this.workspace.active(pane);
+        const session = this.session(tab);
+        const messages = this.conversationMessages(tab);
+        const reason = this.forkUnavailable(tab);
+        const menu = view.root.querySelector<HTMLDetailsElement>('.pane-conversation-menu')!;
+        const duplicate = menu.querySelector<HTMLButtonElement>('[data-action=duplicate-conversation]')!;
+        const copy = menu.querySelector<HTMLButtonElement>('[data-action=copy-conversation]')!;
+        const hint = menu.querySelector<HTMLElement>('.chat-fork-unavailable')!;
+        menu.hidden = !session;
+        if (menu.hidden) menu.open = false;
+
+        const boundaries = reason ? new Map<string, number>() : forkBoundaries(messages);
+        const valid = messages.length > 0 && boundaries.get(messages[messages.length - 1].id) === messages.length;
+        duplicate.disabled = !valid;
+        copy.disabled = !messages.some(message => message.content.trim()) || this.loading.has(session?.id || '')
+            || session?.status === 'running' || this.pendingSends.has(session?.id || '') || this.queuedPrompts.has(tab.id);
+        const duplicateReason = reason || (!valid ? t('No complete chat history to duplicate.', 'Không có lịch sử chat hoàn chỉnh để nhân bản.') : '');
+        hint.hidden = !duplicateReason;
+        hint.textContent = duplicateReason;
+        copy.title = copy.disabled ? t('No finished transcript available yet.', 'Chưa có nội dung chat hoàn tất.')
+            : t('Copy chat text only, without tools or error details.', 'Chỉ sao chép lời thoại, không gồm công cụ hoặc chi tiết lỗi.');
+
+        for (const button of view.transcript.querySelectorAll<HTMLButtonElement>('[data-action=branch-message]')) {
+            button.hidden = !this.binding.ForkSession || !session || session.teamManaged === true;
+            button.disabled = !!reason || !boundaries.has(button.dataset.message || '');
+            button.title = button.disabled ? reason || t('This message is not a complete fork boundary.', 'Tin nhắn này chưa phải điểm tách hoàn chỉnh.')
+                : button.getAttribute('aria-label') || '';
+        }
+    }
+
+    private async copyTranscript(pane: ChatPane): Promise<void> {
+        const tab = this.workspace.active(pane);
+        const text = copyConversation(this.conversationMessages(tab), this.agent(tab).name);
+        if (!text) return;
+
+        this.hooks.toast(await copyText(text) ? t('Conversation copied', 'Đã sao chép hội thoại')
+            : t('Could not copy conversation', 'Không thể sao chép hội thoại'));
+    }
+
+    private confirmFork(pane: ChatPane, boundary?: string): void {
+        const tab = this.workspace.active(pane);
+        const session = this.session(tab);
+        if (!session || this.forkUnavailable(tab)) return;
+
+        showForkDialog(session, this.conversationMessages(tab), boundary,
+            input => this.forkChat(pane, tab, input), errorText);
+    }
+
+    private async forkChat(pane: ChatPane, tab: ChatTab, input: ForkSessionInput): Promise<void> {
+        const reason = this.forkUnavailable(tab);
+        if (reason) throw new Error(reason);
+        if (!this.binding.ForkSession) return;
+
+        this.forking.add(input.sessionId);
+        this.updateForkControls(pane);
+        try {
+            const session = await this.binding.ForkSession(input);
+            this.sessions.set(session.id, session);
+            const target = this.workspace.pane(pane.id) || this.workspace.focused();
+            const destination = this.workspace.openSession(session, target);
+            this.renderChat();
+            this.activatePane(destination);
+            this.hooks.toast(t('New conversation created', 'Đã tạo hội thoại mới'));
+        } finally {
+            this.forking.delete(input.sessionId);
+            this.updateForkControls(pane);
+        }
     }
 
     private renderIfVisible(sessionID: string): void {

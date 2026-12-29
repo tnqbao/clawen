@@ -75,6 +75,14 @@ export function createPaneView(pane: ChatPane): PaneView {
             <div class="pane-actions" role="group" aria-label="${t('Chat controls', 'Điều khiển hội thoại')}">
                 <button type="button" data-action="next-pane" data-part="switch-pane" class="pane-icon pane-switch" title="${t('Switch chat pane', 'Chuyển khung hội thoại')}" aria-label="${t('Switch chat pane', 'Chuyển khung hội thoại')}">${t('Pane', 'Khung')}</button>
                 <button type="button" data-action="new-tab" class="pane-icon" title="${t('New chat', 'Hội thoại mới')}" aria-label="${t('New chat', 'Hội thoại mới')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+                <details class="pane-conversation-menu" hidden>
+                    <summary class="pane-icon" title="${t('Conversation actions', 'Thao tác hội thoại')}" aria-label="${t('Conversation actions', 'Thao tác hội thoại')}"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg></summary>
+                    <div class="pane-layout-options">
+                        <button type="button" data-action="duplicate-conversation" class="pane-layout-option"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M13 4V3H3v10h1"/></svg><span>${t('Duplicate chat', 'Nhân bản hội thoại')}</span></button>
+                        <button type="button" data-action="copy-conversation" class="pane-layout-option"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="5" width="11" height="12" rx="1.5"/><path d="M12 5V3H3v10h2M8 9h5m-5 3h5"/></svg><span>${t('Copy transcript', 'Sao chép nội dung chat')}</span></button>
+                        <p class="chat-fork-unavailable" hidden></p>
+                    </div>
+                </details>
                 <details class="pane-layout-menu">
                     <summary class="pane-icon" title="${t('Chat layout', 'Bố cục hội thoại')}" aria-label="${t('Chat layout', 'Bố cục hội thoại')}"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M10 4v12"/></svg></summary>
                     <div class="pane-layout-options">
