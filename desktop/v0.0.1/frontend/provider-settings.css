@@ -569,3 +569,22 @@
     color: var(--text);
     font: inherit;
 }
+
+/* Explicit workspace host profile settings */
+.host-settings-body { display: grid; gap: 14px; }
+.host-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.host-toolbar h2, .host-editor h2 { font-size: 15px; margin: 0; }
+.host-list { display: grid; }
+.host-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.host-row-details { display: grid; gap: 5px; min-width: 0; }
+.host-row-title { display: flex; align-items: center; gap: 8px; }
+.host-row-title strong { overflow-wrap: anywhere; }
+.host-project-path { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.host-capability { color: var(--muted); }
+.host-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.host-editor { display: grid; gap: 13px; max-width: 560px; padding: 16px; }
+.host-field { display: grid; gap: 6px; font-size: 12px; font-weight: 600; }
+.host-field input, .host-field select { width: 100%; padding: 8px; min-width: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--settings-card); color: inherit; font: inherit; font-weight: normal; }
+@media (max-width: 650px) {
+    .host-row { align-items: flex-start; flex-direction: column; }
+}
