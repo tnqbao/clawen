@@ -14,18 +14,25 @@ func TestOfficeAssetsExposeOnlyPresentationAndTheme(t *testing.T) {
 		"office-window.html":   {Data: []byte("office")},
 		"theme.css":            {Data: []byte("theme")},
 		"team-office-state.js": {Data: []byte("visual projection")},
+		"office-header.js":     {Data: []byte("office header projection")},
+		"runtime-chat.js":      {Data: []byte("private chat")},
 		"shell.js":             {Data: []byte("private shell")},
 	}}
 
-	for path, want := range map[string]string{"index.html": "office", "theme.css": "theme", "team-office-state.js": "visual projection"} {
+	for path, want := range map[string]string{
+		"index.html": "office", "theme.css": "theme",
+		"team-office-state.js": "visual projection", "office-header.js": "office header projection",
+	} {
 		got, err := fs.ReadFile(assets, path)
 		if err != nil || string(got) != want {
 			t.Fatalf("%s: got %q, %v", path, got, err)
 		}
 	}
 
-	if _, err := assets.Open("shell.js"); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("main shell exposed to Office: %v", err)
+	for _, path := range []string{"shell.js", "runtime-chat.js"} {
+		if _, err := assets.Open(path); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("unrelated asset %s exposed to Office: %v", path, err)
+		}
 	}
 }
 
