@@ -937,7 +937,10 @@ function drawActor(a){
  else if(climbing)clip=a.mode==='descending'?'descend':'climb';
  else if(chairAction)clip=a.mode==='standingUp'?'standUp':'sitDown';
  else if(sleepPose(a))clip='sleep';
- else if(toiletPhase(a))clip=hasClip(a.mode)?a.mode:'toilet';
+ else if(toiletPhase(a)){
+   const phoneReady=a.mode==='toilet'&&a.toiletPhone&&hasClip('toiletPhone')&&a.t<clipDuration('toiletPhone');
+   clip=phoneReady?'toiletPhone':hasClip(a.mode)?a.mode:'toilet';
+ }
  else if(traveling)clip=a.travelClip||'walk';
  else if(a.mode==='fallen')clip='fallDown';
  else if(hasClip(a.mode))clip=a.mode;
@@ -1663,7 +1666,14 @@ function stepToilet(a,dt){
    else{a.x=start.x+(end.x-start.x)*progress;a.y=start.y+(end.y-start.y)*progress;}
    if(a.t>=duration){
      a.x=end.x;a.y=end.y;a.t=0;
-     if(sitting){a.mode=a.pending&&hasClip('toiletRise')?'toiletRise':'toilet';a.actionStart=simTime;renderUI();}
+     if(sitting){
+       a.mode=a.pending&&hasClip('toiletRise')?'toiletRise':'toilet';
+       if(a.mode==='toilet'){
+         // Alternate seated visits; the phone is an idle variant, not a new task.
+         a.toiletPhone=!a.toiletPhone;
+       }
+       a.actionStart=simTime;renderUI();
+     }
      else{const pending=a.pending;a.pending=null;a.mode='idle';if(pending)resumePending(a,pending);else{a.zone=null;renderUI();}}
    }
  }
@@ -2315,7 +2325,7 @@ function setupUI(){
 }
 async function init(){
  try{
-  manifest=await fetch('cats/manifest.json?v=9.2').then(r=>{if(!r.ok)throw new Error('Manifest '+r.status);return r.json()});
+  manifest=await fetch('cats/manifest.json?v=9.3').then(r=>{if(!r.ok)throw new Error('Manifest '+r.status);return r.json()});
   if(manifest.frameCanvas.w!==192||!manifest.clips.walk||!manifest.clips.typing)throw new Error(t("Invalid rig manifest","Manifest rig không hợp lệ"));
   const propLoad=Promise.all(propNames.map(async name=>{props[name]=await loadImage('props/'+name+'.webp'+(ORIGINAL_STATION_PROPS.has(name)?'?v='+ORIGINAL_STATION_VERSION:''))}));
   const extraLoad=Promise.all(extraNames.map(async name=>{extraProps[name]=await loadImage('extra/'+name+'.webp'+(ORIGINAL_STATION_PROPS.has(name.replace(/_dark$/,''))?'?v='+ORIGINAL_STATION_VERSION:''))}));
