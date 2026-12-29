@@ -9,6 +9,8 @@ export interface AgentInput {
     persona: string;
     provider: string;
     permissionMode: 'read-only';
+    role?: string;
+    skillIds?: string[];
 }
 
 export interface StoredAgent extends AgentInput {
@@ -43,7 +45,15 @@ export interface StoredWorkspace extends WorkspaceInput {
     updatedAt: string;
 }
 
+export interface AgentRoleCatalog {
+    roles: { id: string; label: string; defaultSkillIds: string[] }[];
+    skills: { id: string; label: string; description: string }[];
+}
+
 export interface RosterBinding {
+    ListAgentRoleCatalog?(): Promise<AgentRoleCatalog>;
+    ListProjectAgents?(projectId: string): Promise<StoredAgent[]>;
+    SetProjectAgents?(projectId: string, agentIds: string[]): Promise<StoredAgent[]>;
     ListAgents(): Promise<StoredAgent[]>;
     CreateAgent(input: AgentInput): Promise<StoredAgent>;
     UpdateAgent(id: string, input: AgentInput): Promise<StoredAgent>;
