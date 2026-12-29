@@ -16,15 +16,18 @@ window.__providerTestMode='existing';
     let serial = 0;
     const calls = {list:0,save:[],remove:[],discover:0,test:[]};
     window.hostCalls = calls;
+    window.hostDiscovery = {supported:true,available:true,status:'available',distributions:['Ubuntu Fixture']};
+    window.hostSaveFailure = false;
     Object.assign(window.go.main.Runtime,{
         async ListWorkspaceHosts() { calls.list++; return structuredClone(hosts); },
         async SaveWorkspaceHost(profile) {
             calls.save.push(structuredClone(profile));
+            if (window.hostSaveFailure) throw new Error('Fixture save failed');
             let host = {...profile,id:profile.id || String(++serial),canTest:true,canExecute:false};
             hosts = [...hosts.filter(old=>old.id!==host.id),host];
             return host;
         },
-        async DiscoverWorkspaceWSL() { calls.discover++; return {supported:true,available:true,status:'available',distributions:['Ubuntu Fixture']}; },
+        async DiscoverWorkspaceWSL() { calls.discover++; return structuredClone(window.hostDiscovery); },
         async TestWorkspaceHost(id) { calls.test.push(id); return {reachable:true,canExecute:false,status:'path_reachable'}; },
         async DeleteWorkspaceHost(id) { calls.remove.push(id); hosts=hosts.filter(host=>host.id!==id); }
     });
@@ -53,14 +56,42 @@ def run():
                 expect(settings).to_contain_text('Execution available')
                 assert page.evaluate('hostCalls.test.length === 0 && hostCalls.discover === 0')
                 settings.get_by_role('button',name='+ Add host',exact=True).click()
+                settings.get_by_label('Display name').fill('Preserved draft')
+                settings.get_by_label('Absolute project directory').fill('/home/test/draft')
+                settings.get_by_label('Distribution').fill('Old distro')
+                settings.get_by_label('Connection type').select_option('ssh')
+                expect(settings.get_by_label('Display name')).to_have_value('Preserved draft')
+                expect(settings.get_by_label('Absolute project directory')).to_have_value('/home/test/draft')
+                expect(settings.get_by_label('Port',exact=True)).to_have_value('22')
+                settings.get_by_label('Host (DNS name or IPv4)').fill('unused.example')
+                settings.get_by_label('Connection type').select_option('wsl')
+                expect(settings.get_by_label('Distribution')).to_have_value('')
+                expect(settings.get_by_label('Display name')).to_have_value('Preserved draft')
+                page.evaluate("window.hostDiscovery={supported:false,available:false,status:'unsupported',distributions:[]}")
+                settings.get_by_role('button',name='Find installed WSL distributions').click()
+                expect(settings).to_contain_text('WSL discovery is only available on Windows.')
+                page.evaluate("window.hostDiscovery={supported:true,available:true,status:'available',distributions:[]}")
+                settings.get_by_role('button',name='Find installed WSL distributions').click()
+                expect(settings).to_contain_text('No distributions found.')
+                page.evaluate("window.hostDiscovery={supported:true,available:false,status:'missing',distributions:[]}")
+                settings.get_by_role('button',name='Find installed WSL distributions').click()
+                expect(settings.locator('.setup-error')).to_contain_text('WSL is unavailable')
+                page.evaluate("window.hostDiscovery={supported:true,available:true,status:'available',distributions:['Ubuntu Fixture']}")
                 settings.get_by_label('Display name').fill('Fixture WSL')
                 settings.get_by_role('button',name='Find installed WSL distributions').click()
                 settings.get_by_role('button',name='Ubuntu Fixture',exact=True).click()
                 settings.get_by_label('Absolute project directory').fill('/home/test/project')
+                page.evaluate('window.hostSaveFailure=true')
+                settings.get_by_role('button',name='Save profile').click()
+                expect(settings.locator('.setup-error')).to_contain_text('Fixture save failed')
+                expect(settings.get_by_label('Distribution')).to_have_value('Ubuntu Fixture')
+                expect(settings.get_by_label('Display name')).to_have_value('Fixture WSL')
+                page.evaluate('window.hostSaveFailure=false')
                 settings.get_by_role('button',name='Save profile').click()
                 expect(settings).to_contain_text('Fixture WSL')
                 expect(settings).to_contain_text('Saved profile · remote execution unavailable')
-                assert page.evaluate('hostCalls.test.length === 0 && hostCalls.discover === 1')
+                assert page.evaluate('hostCalls.test.length === 0 && hostCalls.discover === 4')
+                assert page.evaluate("hostCalls.save.every(p=>p.kind!=='wsl' || !p.host && !p.user && !p.port)")
                 row=settings.locator('.host-row').filter(has_text='Fixture WSL')
                 row.get_by_role('button',name='Test path',exact=True).click()
                 expect(row).to_contain_text('Directory reachable · remote execution unavailable')
