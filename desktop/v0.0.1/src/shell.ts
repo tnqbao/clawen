@@ -1,4 +1,4 @@
-import { locale, saveLocale, t, type Locale } from './i18n.js';
+import { locale, saveLocale, translate, type Locale } from './i18n.js';
 import { handleComposerKey } from './composer-keyboard.js';
 import { dispatchShortcuts, shortcutLabel, workspaceShortcutBlocked } from './shortcuts.js';
 import { runtimeBinding, type AgentID, type AgentIdentity } from './runtime-client.js';
@@ -15,21 +15,21 @@ import { activeTheme, applyTheme, nextTheme, readTheme, setTheme, themeLabel, TH
 type Panel='conversations'|'office'|'chat';
 type Skin=AgentID;
 interface Agent {id:Skin;name:string;role:string;model:string;mode:string;subject:string;active:boolean;request:string;response:string;steps:string[];tool:string;activity:string}
-const blackMascot = t('Black', 'Đen');
+const blackMascot = translate('shell_black');
 
 const agents:Agent[]=[
-{id:'black',name:blackMascot,role:'Planner',model:'Claude Sonnet',mode:'Plan',subject:t("Workspace plan", 'Kế hoạch workspace'),active:true,request:`${blackMascot}, ${t("divide the Phase 2 work among the team and follow the mockup.", "chia việc Phase 2 cho cả nhóm và tiếp tục làm theo bản mockup nhé.")}`,response:t("Okay, I'll divide the work as follows.", 'Ok, t sẽ chia việc như sau.'),steps:[t("Analyze and finalize the layout", 'Phân tích và chốt bố cục'),t("Cam implements the workspace", 'Cam triển khai workspace'),t("Mướp tests interactions", 'Mướp kiểm thử tương tác')],tool:t("Read project structure", 'Đọc cấu trúc dự án'),activity:`${blackMascot} → Cam: ${t("Implement layout", "Triển khai bố cục")}`},
-{id:'orange',name:'Cam',role:'Developer',model:'Codex',mode:'Code',subject:t("Implement layout", 'Triển khai bố cục'),active:true,request:t("Cam, build the three-panel interface based on the approved design.", 'Cam, dựng giao diện ba panel theo thiết kế đã duyệt.'),response:t(`Task received from ${blackMascot}. Here are the planned steps:`, `T đã nhận nhiệm vụ từ ${blackMascot}. Đây là các bước dự kiến:`),steps:[t("Read the mockup and requirements", 'Đọc mockup và yêu cầu'),t("Build three-panel workspace", 'Dựng workspace ba panel'),t("Check resizing and rearrangement", 'Kiểm tra resize và đổi vị trí')],tool:t("Prepare interface", 'Chuẩn bị giao diện'),activity:t("Cam · Implement layout", 'Cam · Triển khai bố cục')},
-{id:'cat4',name:'Mướp',role:'Reviewer',model:'Gemini',mode:'Review',subject:t("Review interface", 'Review giao diện'),active:true,request:t("Mướp, check the layout and basic interactions.", 'Mướp, kiểm tra layout và các tương tác cơ bản nhé.'),response:t("I'll review using this checklist.", 'T sẽ review theo checklist này.'),steps:[t("Review default layout", 'Xem bố cục mặc định'),t("Check conversation state", 'Kiểm tra trạng thái hội thoại'),t("Evaluate desktop experience", 'Đánh giá trải nghiệm desktop')],tool:t("Read checklist", 'Đọc checklist'),activity:t("Mướp · Review interface", 'Mướp · Review giao diện')},
-{id:'calico',name:'Tam thể',role:'Designer',model:'OpenCode',mode:'Design',subject:t("UI design", 'Bản thiết kế UI'),active:false,request:t("Keep the interface flat, neutral, with fewer cards.", 'Giữ giao diện phẳng, trung tính, ít card.'),response:t("The mockup design is complete.", 'Bản thiết kế mockup đã hoàn thành.'),steps:[t("Choose neutral gray and white", 'Chọn màu xám trắng'),t("Arrange three panels", 'Sắp xếp ba panel'),t("Prepare components", 'Chuẩn bị component')],tool:t("View design", 'Xem bản thiết kế'),activity:t("Tam thể · UI design", 'Tam thể · Thiết kế UI')},
-{id:'cat5',name:'Siamese',role:'Research',model:'OpenRouter',mode:'Ask',subject:t("Provider research", 'Nghiên cứu provider'),active:false,request:t("Summarize provider and agent harness options.", 'Tổng hợp các lựa chọn provider và agent harness.'),response:t("I'll leave research notes for the next session.", 'T sẽ để lại các mục nghiên cứu cho phiên sau.'),steps:[t("Compare providers", 'So sánh provider'),t("Review ACP and MCP", 'Tìm chuẩn ACP và MCP'),t("Summarize options", 'Tóm tắt các lựa chọn')],tool:t("Source list", 'Danh sách nguồn'),activity:t("Siamese · Provider research", 'Siamese · Nghiên cứu provider')},
-{id:'cat6',name:'Trắng',role:'Assistant',model:'Local model',mode:'Ask',subject:t("New chat", 'Hội thoại mới'),active:false,request:'',response:'',steps:[],tool:'',activity:t("Trắng · Resting", 'Trắng · Đang nghỉ')}];
+{id:'black',name:blackMascot,role:'Planner',model:'Claude Sonnet',mode:'Plan',subject:translate('shell_workspace_plan'),active:true,request:`${blackMascot}, ${translate('shell_divide_the_phase2_work_among_the')}`,response:translate('shell_okay_i_ll_divide_the_work_as'),steps:[translate('shell_analyze_and_finalize_the_layout'),translate('shell_cam_implements_the_workspace'),translate('shell_m_p_tests_interactions')],tool:translate('shell_read_project_structure'),activity:`${blackMascot} → Cam: ${translate('shell_implement_layout')}`},
+{id:'orange',name:'Cam',role:'Developer',model:'Codex',mode:'Code',subject:translate('shell_implement_layout'),active:true,request:translate('shell_cam_build_the_three_panel_interface_based'),response:translate('shell_task_received_from_black_mascot_here_are_the', { blackMascot }),steps:[translate('shell_read_the_mockup_and_requirements'),translate('shell_build_three_panel_workspace'),translate('shell_check_resizing_and_rearrangement')],tool:translate('shell_prepare_interface'),activity:translate('shell_cam_implement_layout')},
+{id:'cat4',name:'Mướp',role:'Reviewer',model:'Gemini',mode:'Review',subject:translate('shell_review_interface'),active:true,request:translate('shell_m_p_check_the_layout_and_basic'),response:translate('shell_i_ll_review_using_this_checklist'),steps:[translate('shell_review_default_layout'),translate('shell_check_conversation_state'),translate('shell_evaluate_desktop_experience')],tool:translate('shell_read_checklist'),activity:translate('shell_m_p_review_interface')},
+{id:'calico',name:'Tam thể',role:'Designer',model:'OpenCode',mode:'Design',subject:translate('shell_ui_design'),active:false,request:translate('shell_keep_the_interface_flat_neutral_with_fewer'),response:translate('shell_the_mockup_design_is_complete'),steps:[translate('shell_choose_neutral_gray_and_white'),translate('shell_arrange_three_panels'),translate('shell_prepare_components')],tool:translate('shell_view_design'),activity:translate('shell_tam_th_ui_design')},
+{id:'cat5',name:'Siamese',role:'Research',model:'OpenRouter',mode:'Ask',subject:translate('shell_provider_research'),active:false,request:translate('shell_summarize_provider_and_agent_harness_options'),response:translate('shell_i_ll_leave_research_notes_for_the'),steps:[translate('shell_compare_providers'),translate('shell_review_acp_and_mcp'),translate('shell_summarize_options')],tool:translate('shell_source_list'),activity:translate('shell_siamese_provider_research')},
+{id:'cat6',name:'Trắng',role:'Assistant',model:'Local model',mode:'Ask',subject:translate('shell_new_chat'),active:false,request:'',response:'',steps:[],tool:'',activity:translate('shell_tr_ng_resting')}];
 const byId=(id:Skin)=>agents.find(a=>a.id===id)!;
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
 const icons={arrow:'<svg viewBox="0 0 20 20"><path d="M3 10h14m-5-5 5 5-5 5"/></svg>',terminal:'<svg viewBox="0 0 20 20"><rect x="2" y="3.5" width="16" height="13" rx="2"/><path d="m5 7 3 3-3 3m5 0h4"/></svg>'};
 const esc=(s:string)=>s.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]!));
 const all:Panel[]=['conversations','office','chat'];
-const names:Record<Panel,string>={conversations:t("Conversations", 'Hội thoại'),office:t("Office", 'Văn phòng'),chat:'Chat AI'};
+const names:Record<Panel,string>={conversations:translate('shell_conversations'),office:translate('shell_office'),chat:'Chat AI'};
 interface Layout {order:Panel[];visible:Record<Panel,boolean>;weights:Record<Panel,number>}
 const binding = runtimeBinding();
 const legacyLayout = (): Layout => ({
@@ -93,7 +93,7 @@ function loadLayout(): Layout {
 
 let layout=loadLayout(),selected:Skin='black',drafts:Partial<Record<Skin,string>>={},fresh=false,teamFilter='',officeReady=false,restorable:Layout|null=null;
 const panels:Record<Panel,HTMLElement>={conversations:$('panel-conversations'),office:$('panel-office'),chat:$('panel-chat')};
-const splitters=[0,1].map(i=>{const d=document.createElement('div');d.className='splitter';d.setAttribute('role','separator');d.setAttribute('aria-orientation','vertical');d.setAttribute('aria-label',t("Resize panel", 'Đổi kích thước panel'));d.tabIndex=0;d.id='splitter-'+i;$('workspace').append(d);return d});
+const splitters=[0,1].map(i=>{const d=document.createElement('div');d.className='splitter';d.setAttribute('role','separator');d.setAttribute('aria-orientation','vertical');d.setAttribute('aria-label',translate('shell_resize_panel'));d.tabIndex=0;d.id='splitter-'+i;$('workspace').append(d);return d});
 const frame=$<HTMLIFrameElement>('officeFrame');
 const officeWindow = new OfficeWindowController(frame, {
     change(detached) {
@@ -206,7 +206,7 @@ function applyLayout(persist = true): void {
     if (persist) saveLayout();
     const expandOffice = $<HTMLButtonElement>('maximizeOffice');
     const expanded = v.length === 1 && visible.office;
-    const expandLabel = expanded ? t('Restore layout', 'Khôi phục bố cục') : t('Expand office', 'Mở rộng văn phòng');
+    const expandLabel = expanded ? translate('shell_restore_layout') : translate('shell_expand_office');
     expandOffice.title = expandLabel;
     expandOffice.setAttribute('aria-label', expandLabel);
     expandOffice.setAttribute('aria-pressed', String(expanded));
@@ -315,7 +315,7 @@ function renderList(){
  }
 
  const list=agents.filter(a=>(!teamFilter||(teamFilter==='development'?a.active:!a.active))&&(!q||[a.name,a.role,a.subject,a.model].join(' ').toLocaleLowerCase().includes(q)));
- $('conversationList').innerHTML=list.map(a=>`<button class="conversation ${a.id===selected&&!fresh?'selected':''}" data-agent="${a.id}" aria-current="${a.id===selected&&!fresh?'true':'false'}"><img src="avatars/${a.id}.png" alt=""><div class="conv-txt"><strong>${esc(a.name+' · '+a.role)}</strong><small>${esc(a.subject)}</small></div>${a.active?'<span class="active-dot"></span>':''}</button>`).join('')||'<p style="padding:12px;color:var(--muted)">'+esc(t('No conversations found.', 'Không tìm thấy hội thoại.'))+'</p>'
+ $('conversationList').innerHTML=list.map(a=>`<button class="conversation ${a.id===selected&&!fresh?'selected':''}" data-agent="${a.id}" aria-current="${a.id===selected&&!fresh?'true':'false'}"><img src="avatars/${a.id}.png" alt=""><div class="conv-txt"><strong>${esc(a.name+' · '+a.role)}</strong><small>${esc(a.subject)}</small></div>${a.active?'<span class="active-dot"></span>':''}</button>`).join('')||'<p style="padding:12px;color:var(--muted)">'+esc(translate('shell_no_conversations_found'))+'</p>'
 }
 function renderChat(){
  if (liveChat) {
@@ -323,15 +323,15 @@ function renderChat(){
     return;
  }
 
- const a=byId(selected);$<HTMLImageElement>('chatAvatar').src='avatars/'+a.id+'.png';$('chatName').textContent=a.name+' · '+a.role;$('chatTitle').textContent=fresh?t("New chat", 'Hội thoại mới'):a.subject;$('modelButton').textContent=a.model;
+ const a=byId(selected);$<HTMLImageElement>('chatAvatar').src='avatars/'+a.id+'.png';$('chatName').textContent=a.name+' · '+a.role;$('chatTitle').textContent=fresh?translate('shell_new_chat'):a.subject;$('modelButton').textContent=a.model;
  $('modelSelect').innerHTML=esc(a.model+' · '+a.mode)+' <svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg>';
- const d=$<HTMLTextAreaElement>('draft');d.placeholder=t("Message ", 'Nhắn ')+a.name+' · '+a.role+'…';d.value=drafts[a.id]||'';updateDraft();
- let html='<p class="today">'+esc(t('Today', 'Hôm nay'))+'</p>';
- if(!fresh&&a.request){html+=`<div class="human">${esc(a.request)}</div><p class="assistant-text">${esc(a.response)}</p><div class="steps"><b>${esc(t('Plan', 'Kế hoạch'))}</b>${a.steps.map((s,i)=>`<div class="step ${i===a.steps.length-1&&a.active?'pending':''}"><span class="mark">${i===a.steps.length-1&&a.active?'○':'✓'}</span>${esc(s)}</div>`).join('')}</div>`;
- if(a.id==='black')html+='<div class="tool-row">'+icons.arrow+'<span><strong>'+esc(t('Assign task to Cam', 'Giao việc cho Cam'))+'</strong><small>'+esc(t('Workspace: Clawen · Accepted', 'Workspace: Clawen · Đã nhận'))+'</small></span></div>';
- html+='<div class="tool-row">'+icons.terminal+'<span><strong>'+esc(a.tool)+'</strong><small>'+esc(t('Demo activity · Not executed', 'Hoạt động minh họa · Không thực thi'))+'</small></span></div>';
- }else html+='<p style="text-align:center;margin-top:20%;color:var(--muted)">'+esc(t('Start a new conversation with ', 'Bắt đầu một hội thoại mới với '))+esc(a.name)+'.</p>';
- $('transcript').innerHTML=html;$('transcript').scrollTop=0;$('chatStatus').textContent=!fresh&&a.active?t("Following team progress…", 'Đang theo dõi tiến độ nhóm…'):t("Ready · preview", 'Sẵn sàng · bản xem trước');$('activityText').textContent=a.activity;renderList()
+ const d=$<HTMLTextAreaElement>('draft');d.placeholder=translate('shell_message')+a.name+' · '+a.role+'…';d.value=drafts[a.id]||'';updateDraft();
+ let html='<p class="today">'+esc(translate('shell_today'))+'</p>';
+ if(!fresh&&a.request){html+=`<div class="human">${esc(a.request)}</div><p class="assistant-text">${esc(a.response)}</p><div class="steps"><b>${esc(translate('shell_plan'))}</b>${a.steps.map((s,i)=>`<div class="step ${i===a.steps.length-1&&a.active?'pending':''}"><span class="mark">${i===a.steps.length-1&&a.active?'○':'✓'}</span>${esc(s)}</div>`).join('')}</div>`;
+ if(a.id==='black')html+='<div class="tool-row">'+icons.arrow+'<span><strong>'+esc(translate('shell_assign_task_to_cam'))+'</strong><small>'+esc(translate('shell_workspace_clawen_accepted'))+'</small></span></div>';
+ html+='<div class="tool-row">'+icons.terminal+'<span><strong>'+esc(a.tool)+'</strong><small>'+esc(translate('shell_demo_activity_not_executed'))+'</small></span></div>';
+ }else html+='<p style="text-align:center;margin-top:20%;color:var(--muted)">'+esc(translate('shell_start_a_new_conversation_with'))+esc(a.name)+'.</p>';
+ $('transcript').innerHTML=html;$('transcript').scrollTop=0;$('chatStatus').textContent=!fresh&&a.active?translate('shell_following_team_progress'):translate('shell_ready_preview');$('activityText').textContent=a.activity;renderList()
 }
 function focusLiveAgent(id: Skin, revealChat = true): void {
     if (revealChat) teamTasks?.close();
@@ -415,12 +415,12 @@ function sendPrompt() {
         return;
     }
 
-    toast(t("UI preview: AI is not connected. Your draft is preserved.", 'UI preview: chưa có kết nối AI. Bản nháp vẫn được giữ.'));
+    toast(translate('shell_ui_preview_ai_is_not_connected_your'));
 }
 
 $('sendButton').addEventListener('click', sendPrompt);
 $('draft').addEventListener('keydown', event => handleComposerKey(event as KeyboardEvent, sendPrompt));
-$('attachButton').addEventListener('click',()=>toast(t("Attachments are planned for a later version.", 'Tệp đính kèm sẽ có ở phiên bản sau.')));
+$('attachButton').addEventListener('click',()=>toast(translate('shell_attachments_are_planned_for_a_later_version')));
 function openProviders(): void {
     window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { section: 'providers' } }));
 }
@@ -454,20 +454,20 @@ $('railOffice').addEventListener('click', () => {
     window.dispatchEvent(new Event('clawen:close-settings'));
     setVisible('office', wasSettings || !displayedPanels().office);
 });
-$('scheduledButton').addEventListener('click',()=>openDialog(t("Scheduled tasks", 'Tác vụ định kỳ'),'<p>'+esc(t('No tasks. Scheduled tasks are planned for a later version.', 'Chưa có tác vụ. Đây là khu vực thiết kế trước cho phiên bản sau.'))+'</p>'));
+$('scheduledButton').addEventListener('click',()=>openDialog(translate('shell_scheduled_tasks'),'<p>'+esc(translate('shell_no_tasks_scheduled_tasks_are_planned_for'))+'</p>'));
 $('chatOptions').addEventListener('click',()=>{
     if (liveChat) {
         void liveChat.openNewSession();
         return;
     }
 
-    openDialog(t("Conversations", 'Hội thoại'),'<p>'+esc(t('Chat management is planned for a later version.', 'Quản lý hội thoại sẽ được kết nối với dữ liệu thực ở phiên bản sau.'))+'</p>');
+    openDialog(translate('shell_conversations'),'<p>'+esc(translate('shell_chat_management_is_planned_for_a_later'))+'</p>');
 });
 $('closeDialog').addEventListener('click',()=>$<HTMLDialogElement>('settingsDialog').close());
 function syncTheme(): void {
     const mode = activeTheme();
     const next = themeLabel(nextTheme(mode));
-    const label = t(`Switch to ${next} theme`, `Đổi chủ đề: ${next}`);
+    const label = translate('shell_switch_to_next_theme', { next });
     const button = $('themeButton');
     button.title = label;
     button.setAttribute('aria-label', label);
@@ -516,7 +516,7 @@ window.addEventListener('message',e=>{
     else {
         // The disconnected mock is explicitly simulated; native rosters always
         // come from actual persistent agent records, never from these fixtures.
-        $('officeStatus').textContent = t("Simulated", 'Mô phỏng');
+        $('officeStatus').textContent = translate('shell_simulated');
         frame.contentWindow?.postMessage({
             type: 'clawen-runtime-presence',
             agents: agents.map(agent => ({
@@ -565,19 +565,19 @@ window.addEventListener('clawen:request-language', event => {
     if ((value !== 'en' && value !== 'vi') || value === locale()) return;
 
     if (liveChat && !liveChat.canChangeLanguage()) {
-        rejectLanguageChange(t('Wait for active chat requests to finish before switching language.', 'Chờ các yêu cầu đang chạy hoàn tất trước khi đổi ngôn ngữ.'));
+        rejectLanguageChange(translate('shell_wait_for_active_chat_requests_to_finish'));
         return;
     }
 
     const terminalBody = $<HTMLIFrameElement>('terminalFrame').contentDocument?.body;
     if (document.body.dataset.terminalActive === 'true' || document.body.dataset.terminalBusy === 'true' ||
         terminalBody?.dataset.terminalActive === 'true' || terminalBody?.dataset.terminalBusy === 'true') {
-        rejectLanguageChange(t('Close the active terminal session before switching language.', 'Đóng phiên terminal đang hoạt động trước khi đổi ngôn ngữ.'));
+        rejectLanguageChange(translate('shell_close_the_active_terminal_session_before_switching'));
         return;
     }
 
     if (!saveLocale(value)) {
-        rejectLanguageChange(t('Could not save language preference.', 'Không lưu được tùy chọn ngôn ngữ.'));
+        rejectLanguageChange(translate('shell_could_not_save_language_preference'));
         return;
     }
 

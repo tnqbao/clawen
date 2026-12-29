@@ -1,39 +1,40 @@
-import { t } from './i18n.js';
+import { translate, translateFor } from './i18n.js';
+import type { TranslationKey } from './translations.js';
 import type { ToolAction, ToolCategory, ToolDetails } from './runtime-client.js';
 
 export type WorkScreen = 'work-main' | 'work-file' | 'work-browser' | 'work-app' | 'work-windows' | 'work-code' | 'work-terminal';
 
 type ToolDisplay = { label: string; screen: WorkScreen };
-type ToolMetadata = { labels: readonly [english: string, canonical: string]; screen: WorkScreen };
+type ToolMetadata = { key: TranslationKey; screen: WorkScreen };
 
-const defaultLabels = ['Processing request', 'Đang xử lý yêu cầu'] as const;
-export const DEFAULT_ACTIVITY_LABEL = defaultLabels[1];
+const defaultKey = 'tool_display_processing_request' as const;
+export const DEFAULT_ACTIVITY_LABEL = translateFor('vi', defaultKey);
 
 const byAction: Record<Exclude<ToolAction, 'generic'>, ToolMetadata> = {
-    'list-files': { labels: ['List files', 'Liệt kê thư mục'], screen: 'work-file' },
-    'read-file': { labels: ['Read file', 'Đọc tệp'], screen: 'work-file' },
-    'search-code': { labels: ['Search code', 'Tìm mã nguồn'], screen: 'work-code' },
-    'git-status': { labels: ['Check Git status', 'Kiểm tra Git'], screen: 'work-terminal' },
-    'git-diff': { labels: ['View changes', 'Xem thay đổi'], screen: 'work-code' },
-    'git-log': { labels: ['View Git history', 'Xem lịch sử Git'], screen: 'work-terminal' },
-    test: { labels: ['Run tests', 'Chạy kiểm thử'], screen: 'work-terminal' },
-    build: { labels: ['Build project', 'Build dự án'], screen: 'work-terminal' },
-    terminal: { labels: ['Run command', 'Chạy lệnh'], screen: 'work-terminal' },
-    wait: { labels: ['Wait', 'Chờ'], screen: 'work-main' },
-    'edit-file': { labels: ['Edit file', 'Sửa tệp'], screen: 'work-code' },
-    'search-web': { labels: ['Search web', 'Tìm trên web'], screen: 'work-browser' },
-    browser: { labels: ['Browse web', 'Duyệt web'], screen: 'work-browser' },
-    app: { labels: ['Use app', 'Dùng ứng dụng'], screen: 'work-app' },
-    mcp: { labels: ['MCP tool', 'Công cụ MCP'], screen: 'work-app' },
+    'list-files': { key: 'tool_display_list_files', screen: 'work-file' },
+    'read-file': { key: 'tool_display_read_file', screen: 'work-file' },
+    'search-code': { key: 'tool_display_search_code', screen: 'work-code' },
+    'git-status': { key: 'tool_display_check_git_status', screen: 'work-terminal' },
+    'git-diff': { key: 'tool_display_view_changes', screen: 'work-code' },
+    'git-log': { key: 'tool_display_view_git_history', screen: 'work-terminal' },
+    test: { key: 'tool_display_run_tests', screen: 'work-terminal' },
+    build: { key: 'tool_display_build_project', screen: 'work-terminal' },
+    terminal: { key: 'tool_display_run_command', screen: 'work-terminal' },
+    wait: { key: 'tool_display_wait', screen: 'work-main' },
+    'edit-file': { key: 'tool_display_edit_file', screen: 'work-code' },
+    'search-web': { key: 'tool_display_search_web', screen: 'work-browser' },
+    browser: { key: 'tool_display_browse_web', screen: 'work-browser' },
+    app: { key: 'tool_display_use_app', screen: 'work-app' },
+    mcp: { key: 'tool_display_mcp_tool', screen: 'work-app' },
 };
 
 const byCategory: Record<ToolCategory, ToolMetadata> = {
     command: byAction.terminal,
-    file: { labels: ['Work with files', 'Làm việc với tệp'], screen: 'work-file' },
-    search: { labels: ['Search', 'Tìm kiếm'], screen: 'work-browser' },
+    file: { key: 'tool_display_work_with_files', screen: 'work-file' },
+    search: { key: 'tool_display_search', screen: 'work-browser' },
     web: byAction.browser,
     mcp: byAction.mcp,
-    tool: { labels: ['Other tool', 'Công cụ khác'], screen: 'work-main' },
+    tool: { key: 'tool_display_other_tool', screen: 'work-main' },
 };
 
 export function normalizeToolAction(action: unknown): ToolAction | undefined {
@@ -51,25 +52,24 @@ function metadata(action: unknown, category: ToolCategory): ToolMetadata {
 }
 
 export function toolActionDisplay(action: unknown, category: ToolCategory): ToolDisplay {
-    const { labels, screen } = metadata(action, category);
-    return { label: t(...labels), screen };
+    const { key, screen } = metadata(action, category);
+    return { label: translate(key), screen };
 }
 
 // Office uses a fixed, whitelisted protocol label independent of UI language.
 export function officeToolDisplay(action: unknown, category: ToolCategory): ToolDisplay {
-    const { labels, screen } = metadata(action, category);
-    return { label: labels[1], screen };
+    const { key, screen } = metadata(action, category);
+    return { label: translateFor('vi', key), screen };
 }
 
-const canonicalLabels = new Map(
-    [...Object.values(byAction), ...Object.values(byCategory)].map(({ labels }) => [labels[1], labels[0]]),
+const canonicalLabels = new Map<string, TranslationKey>(
+    [...Object.values(byAction), ...Object.values(byCategory)].map(({ key }) => [translateFor('vi', key), key]),
 );
-canonicalLabels.set(defaultLabels[1], defaultLabels[0]);
-canonicalLabels.set('Công cụ', 'Other tool');
+canonicalLabels.set(translateFor('vi', defaultKey), defaultKey);
+canonicalLabels.set('Công cụ', 'tool_display_other_tool');
 
 export function localizeActivityLabel(canonical?: string): string {
-    const english = canonical ? canonicalLabels.get(canonical) : undefined;
-    return english && canonical ? t(english, canonical) : t(...defaultLabels);
+    return translate((canonical && canonicalLabels.get(canonical)) || defaultKey);
 }
 
 export function toolActionLabel(action: unknown, category: ToolCategory): string {
@@ -90,15 +90,15 @@ const detailTools = new Set([
 
 // Defense in depth: only the backend's closed vocabulary is accepted into
 // the DOM, including synthetic preview and stale history bindings.
-const nativeToolLabels: Readonly<Record<string, readonly [string, string]>> = {
-    local_shell: ['Run shell command', 'Chạy lệnh shell'],
-    write_stdin: ['Send terminal input', 'Gửi đầu vào terminal'],
-    view_image: ['View image', 'Xem ảnh'],
-    apply_patch: ['Apply patch', 'Áp dụng bản vá'],
-    exec: ['Execute tool', 'Thực thi công cụ'],
-    tool_search: ['Find tools', 'Tìm công cụ'],
-    update_plan: ['Update plan', 'Cập nhật kế hoạch'],
-    image_generation: ['Generate image', 'Tạo ảnh'],
+const nativeToolLabels: Readonly<Record<string, TranslationKey>> = {
+    local_shell: 'tool_display_run_shell_command',
+    write_stdin: 'tool_display_send_terminal_input',
+    view_image: 'tool_display_view_image',
+    apply_patch: 'tool_display_apply_patch',
+    exec: 'tool_display_execute_tool',
+    tool_search: 'tool_display_find_tools',
+    update_plan: 'tool_display_update_plan',
+    image_generation: 'tool_display_generate_image',
 };
 
 function nativeToolName(detail: ToolDetails | undefined): string | undefined {
@@ -129,8 +129,8 @@ export function chatToolKey(action: unknown, category: ToolCategory, detail?: To
 export function chatToolLabel(action: unknown, category: ToolCategory, detail?: ToolDetails): string {
     const nativeName = preciseNativeName(action, detail);
     const safeAction = normalizeToolAction(action);
-    if (nativeName) return t(...nativeToolLabels[nativeName]);
-    if (category === 'tool' && (!safeAction || safeAction === 'generic')) return t('Unidentified tool', 'Công cụ chưa xác định');
+    if (nativeName) return translate(nativeToolLabels[nativeName]);
+    if (category === 'tool' && (!safeAction || safeAction === 'generic')) return translate('tool_display_unidentified_tool');
 
     return toolActionLabel(action, category);
 }

@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import type { LayoutPanel as Panel } from './layout-settings.js';
 
 type Side = 'before' | 'after';
@@ -50,7 +50,7 @@ function marker(className: string, copy = ''): HTMLDivElement {
 export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions): () => void {
     const { panels, labels } = options;
     const line = marker('panel-drop-line');
-    const detach = marker('panel-detach-target', t('Drop to open Office in a new window', 'Thả để mở Văn phòng trong cửa sổ riêng'));
+    const detach = marker('panel-detach-target', translate('panel_drag_drop_to_open_office_in_a_new'));
     const announcement = document.createElement('div');
     announcement.className = 'panel-drag-announcement';
     announcement.setAttribute('role', 'status');
@@ -96,9 +96,9 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
     function updateHeader(header: HTMLElement, panel: Panel): void {
         header.tabIndex = canReorder() ? 0 : -1;
         if (canDetach(panel)) {
-            header.title = t('Drag Office to rearrange or open in a separate window', 'Kéo Văn phòng để đổi vị trí hoặc mở cửa sổ riêng');
+            header.title = translate('panel_drag_drag_office_to_rearrange_or_open_in');
         } else if (canReorder()) {
-            header.title = t('Drag to move ', 'Kéo để di chuyển ') + labels[panel];
+            header.title = translate('panel_drag_drag_to_move') + labels[panel];
         } else {
             header.removeAttribute('title');
         }
@@ -169,10 +169,7 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
     function move(source: Panel, slot: PanelSlot): void {
         options.move(source, slot);
         const position = visibleOrder().indexOf(source) + 1;
-        announcement.textContent = t(
-            `${labels[source]} moved to position ${position}.`,
-            `Đã chuyển ${labels[source]} sang vị trí ${position}.`,
-        );
+        announcement.textContent = translate('panel_drag_label_moved_to_position_position', { label: labels[source], position });
     }
 
     workspace.addEventListener('pointerdown', event => {

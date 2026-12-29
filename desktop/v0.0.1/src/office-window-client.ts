@@ -1,4 +1,4 @@
-import { locale, t, type Locale } from './i18n.js';
+import { locale, translate, type Locale } from './i18n.js';
 import type { OfficeAgent } from './runtime-roster.js';
 import type { SummonCommand } from './runtime-summon.js';
 import { localizeActivityLabel } from './tool-display.js';
@@ -68,7 +68,7 @@ export class OfficeWindowController {
         const native = window as NativeOffice;
         if (!this.binding || !native.runtime?.EventsOn) return;
 
-        const title = t('Open Office in a separate window', 'Mở văn phòng trong cửa sổ riêng');
+        const title = translate('office_window_client_open_office_in_a_separate_window');
         const button = document.createElement('button');
         button.id = 'detachOffice';
         button.type = 'button';
@@ -150,7 +150,7 @@ export class OfficeWindowController {
 
             this.phase = 'docked';
             this.published = null;
-            this.hooks.notice(t('Could not open the office window.', 'Không thể mở cửa sổ văn phòng.'));
+            this.hooks.notice(translate('office_window_client_could_not_open_the_office_window'));
         }
     }
 
@@ -160,7 +160,7 @@ export class OfficeWindowController {
         try {
             await this.binding.Dock();
         } catch {
-            this.hooks.notice(t('Could not dock the office window.', 'Không thể đưa văn phòng về ứng dụng.'));
+            this.hooks.notice(translate('office_window_client_could_not_dock_the_office_window'));
         }
     }
 
@@ -179,7 +179,7 @@ export class OfficeWindowController {
     private renderHeader(): void {
         const header = projectOfficeHeader(this.state.agents, this.state.team);
         const caption = document.querySelector<HTMLElement>('.office-caption');
-        const captionText = this.state.agents.length + t(this.state.agents.length === 1 ? ' agent' : ' agents', ' agent');
+        const captionText = this.state.agents.length + (this.state.agents.length === 1 ? translate('office_window_client_agent') : translate('office_window_client_agents'));
         if (caption && caption.textContent !== captionText) caption.textContent = captionText;
 
         const status = document.getElementById('officeStatus');
@@ -194,7 +194,7 @@ export class OfficeWindowController {
             ...header.running.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)),
             ...header.coordinating.map(({agent, progress}) => agent.name + ' · ' + officeCoordinationLabel(progress, this.state.locale)),
         ];
-        const detail = activities.join(', ') || t('No tasks running', 'Không có tác vụ đang chạy');
+        const detail = activities.join(', ') || translate('office_window_client_no_tasks_running');
         if (activity && activity.textContent !== detail) activity.textContent = detail;
     }
 
@@ -276,7 +276,7 @@ export class OfficeWindowController {
                 this.reconcileDocked();
                 this.hooks.change(false);
             } else if (previous === 'opening') {
-                this.hooks.notice(t('The office window did not start. Office is still docked.', 'Cửa sổ văn phòng chưa khởi động. Văn phòng vẫn nằm trong ứng dụng.'));
+                this.hooks.notice(translate('office_window_client_the_office_window_did_not_start_office'));
             }
             return;
         }

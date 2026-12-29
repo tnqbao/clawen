@@ -1,3 +1,5 @@
+import { translateFor } from './i18n.js';
+
 export type TeamTaskStatus = 'proposed' | 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted' | 'rejected' | 'waiting-approval' | 'blocked' | 'report-ready' | 'acknowledged';
 
 export interface OfficeTeamTask {
@@ -52,9 +54,7 @@ function emptyProgress(): OfficeCoordinationProgress {
 
 export function officeCoordinationLabel(progress: OfficeCoordinationProgress, language: 'en' | 'vi'): string {
     const finished = progress.completed + progress.failed;
-    return language === 'vi'
-        ? `Điều phối · ${finished}/${progress.total} đã xong`
-        : `Coordinating · ${finished}/${progress.total} finished`;
+    return translateFor(language, 'office_window_client_coordination_progress', { finished, total: progress.total });
 }
 
 export interface OfficeCue {
