@@ -87,8 +87,9 @@ export class TeamWorkspace {
         this.rail.addEventListener('click', () => this.open());
         window.addEventListener('clawen:open-team-tasks', event => {
             this.open();
-            const id = (event as CustomEvent<{ runId?: string }>).detail?.runId;
-            if (id) this.select(id);
+            const detail = (event as CustomEvent<{ runId?: string; newRun?: boolean }>).detail;
+            if (detail?.newRun) this.select(this.projectRouting ? LAUNCH : NEW);
+            else if (detail?.runId) this.select(detail.runId);
         });
         subscribeToRuns(event => {
             if (!event?.sessionId || !event.status) return;

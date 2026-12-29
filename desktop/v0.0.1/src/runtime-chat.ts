@@ -3,6 +3,7 @@ import { copyConversation, forkAvailability, forkPreview, revalidateFork, type F
 import { renderForkControls, renderForkOrigin, showForkDialog } from './chat-fork-view.js';
 import { forkLabels } from './chat-fork-labels.js';
 import { copyText } from './runtime-code.js';
+import { conversationTitle } from './conversation-title.js';
 import { allowsSelection, MODEL_EFFORT_CHANGE, modelAction, selectedModelOptions, type ModelCapabilities, type PickerState } from './runtime-model-picker.js';
 import { handleComposerKey } from './composer-keyboard.js';
 import { dispatchShortcuts, shortcutLabel, workspaceShortcutBlocked } from './shortcuts.js';
@@ -55,7 +56,7 @@ interface VisibleUpdate {
 
 const STREAM_RENDER_DELAY_MS = 64;
 const EMPTY_CONVERSATION: ChatMessage[] = [];
-const draftSidebarTitle = (value: string): string => value.trim().slice(0, 54);
+const draftSidebarTitle = (value: string): string => conversationTitle(value);
 interface ForkRenderState {
     context: ForkContext;
     transcript: Element | null;
@@ -80,7 +81,6 @@ export class RuntimeChat {
     private modelSelectionPending = new Set<string>();
     private projects: StoredProject[] = [];
     private workspaces: StoredWorkspace[] = [];
-    private folderPicking = false;
     private messages = new Map<string, ChatMessage[]>();
     private pendingSends = new Map<string, PendingSend>();
     private queuedPrompts = new Map<string, QueuedPrompt>();
@@ -115,6 +115,7 @@ export class RuntimeChat {
     ) {
         this.desk = new DeskReadiness(command => this.hooks.summon(command), () => this.refreshComposers());
         this.lead = new LeadChat(binding, () => {
+            this.renderCurrentRoster();
             for (const pane of this.workspace.panes) {
                 this.renderTranscript(pane);
                 this.renderComposer(pane);
@@ -130,7 +131,7 @@ export class RuntimeChat {
     }
 
     canChangeLanguage(): boolean {
-        return this.initialized && !this.folderPicking && !this.checkingProviders
+        return this.initialized && !this.checkingProviders
             && !this.queuedPrompts.size && !this.pendingSends.size && !this.creating.size
             && !this.picking.size && !this.cancelPending.size && !this.loading.size && !this.modelSelectionPending.size && !this.forking.size
             && !this.localTurns.size && !this.historyTimers.size
@@ -406,17 +407,23 @@ export class RuntimeChat {
             const targetButton = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
             if (!targetButton) return;
 
+            if (targetButton.dataset.action === 'project-new-chat') {
+                event.preventDefault();
+                const workspaceId = targetButton.dataset.workspaceId;
+                const agentId = this.workspace.active()?.agentId || this.agents[0]?.id;
+                if (workspaceId && agentId) {
+                    window.dispatchEvent(new CustomEvent('clawen:lead-chat-open', {detail: {agentId, workspaceId}}));
+                } else {
+                    window.dispatchEvent(new CustomEvent('clawen:manage-projects', {detail: {projectId: targetButton.dataset.project}}));
+                }
+                return;
+            }
+            if (targetButton.dataset.action === 'team-new-chat') {
+                window.dispatchEvent(new CustomEvent('clawen:open-team-tasks', {detail: {newRun: true}}));
+                return;
+            }
             if (targetButton.dataset.action === 'manage-projects') {
                 window.dispatchEvent(new CustomEvent('clawen:manage-projects'));
-                return;
-            }
-            if (targetButton.dataset.action === 'project-add-folder') {
-                void this.addWorkspaceFolder();
-                return;
-            }
-            if (targetButton.dataset.workspaceId) {
-                const workspace = this.workspaces.find(item => item.id === targetButton.dataset.workspaceId);
-                if (workspace) this.openRegisteredWorkspace(workspace);
                 return;
             }
             if (targetButton.dataset.action === 'manage-agents') {
@@ -762,12 +769,24 @@ export class RuntimeChat {
         const tabs = this.workspace.panes.flatMap(pane => pane.tabs);
         const open = new Set(tabs.flatMap(tab => tab.sessionID ? [tab.sessionID] : []));
         const active = this.workspace.active();
+        const workspaceProjects = new Map(this.workspaces.map(workspace => [workspace.id, workspace.projectId]));
+        const teamIds = this.lead.teamSessionIds();
+        const teamTab = (tab: ChatTab) => {
+            const mode = this.lead.selectedMode(tab.id, tab.agentId, tab.workspaceId);
+            return mode === 'team' || mode === 'auto';
+        };
+        for (const tab of tabs) if (tab.sessionID && teamTab(tab)) teamIds.add(tab.sessionID);
         const drafts = [...tabs, ...this.workspace.closedDrafts()]
             .filter(tab => !tab.sessionID && !tab.placeholder && tab.agentId).map(tab => ({
             id: tab.id, agentId: tab.agentId, title: draftSidebarTitle(this.workspace.draft(tab)), selected: tab.id === active?.id,
+            team: teamTab(tab), projectId: workspaceProjects.get(tab.workspaceId || ''),
         }));
-        renderSidebar(this.agents, active?.sessionID || '', active?.agentId || '', open,
-            this.allSessions(), this.providers, query, drafts, this.projects, this.workspaces, active?.workspaceId || '');
+        const sessions = this.allSessions().map(session => !session.teamSource && teamIds.has(session.id)
+            ? {...session, teamSource: true} : session);
+        const inProject = Boolean(active && (workspaceProjects.get(active.workspaceId || '') || teamTab(active)
+            || (active.sessionID && (teamIds.has(active.sessionID) || this.session(active)?.teamSource || this.session(active)?.teamManaged))));
+        renderSidebar(this.agents, active?.sessionID || '', inProject ? '' : active?.agentId || '', open,
+            sessions, this.providers, query, drafts, this.projects, this.workspaces, active?.workspaceId || '');
     }
 
     private renderCurrentRoster(): void {
@@ -888,7 +907,8 @@ export class RuntimeChat {
         const session = this.session(tab);
         return { tabId: tab.id, sessionId: session?.id || '', agent: this.agent(tab),
             workspace: this.workspaces.find(item => item.id === (session?.workspaceId || tab.workspaceId)),
-            providers: this.providers, managed: session?.teamManaged || !!tab.hostId, selectedProvider: tab.provider };
+            workingDir: session?.workingDir || tab.workingDir,
+            providers: this.providers, managed: session?.teamManaged || !!tab.hostId, selectedProvider: tab.provider, teamSource: session?.teamSource };
     }
 
     private renderTranscript(pane: ChatPane): void {
@@ -1135,31 +1155,6 @@ export class RuntimeChat {
         this.syncDesk();
     }
 
-    private openRegisteredWorkspace(workspace: StoredWorkspace): void {
-        window.dispatchEvent(new CustomEvent('clawen:workspace-open', {
-            detail: { id: workspace.id, path: workspace.path, projectId: workspace.projectId },
-        }));
-    }
-
-    private async addWorkspaceFolder(): Promise<void> {
-        if (this.folderPicking) return;
-
-        this.folderPicking = true;
-        try {
-            const path = await this.binding.PickWorkspace();
-            if (!path) return;
-
-            const existing = this.workspaces.find(workspace => !workspace.projectId && workspace.path === path);
-            const workspace = existing || await this.binding.CreateWorkspace({ name: '', projectId: '', path });
-            await this.refreshRoster();
-            this.openRegisteredWorkspace(workspace);
-        } catch (error) {
-            this.hooks.toast(errorText(error));
-        } finally {
-            this.folderPicking = false;
-        }
-    }
-
     private async chooseWorkspace(pane: ChatPane): Promise<void> {
         try {
             const registered = await this.binding.ListWorkspaces('');
@@ -1346,7 +1341,7 @@ export class RuntimeChat {
         this.renderComposer(pane);
 
         try {
-            const title = prompt.replace(/\s+/g, ' ').slice(0, 96);
+            const title = conversationTitle(prompt) || t('New chat', 'Hội thoại mới');
             const input = {
                 agentId: tab.agentId, provider: tab.provider, workingDir: tab.workingDir, workspaceId: tab.workspaceId, title,
                 model: tab.model || '', effort: tab.effort || '',

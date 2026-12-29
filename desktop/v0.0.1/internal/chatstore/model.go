@@ -56,6 +56,7 @@ type Session struct {
 	ProjectID         string    `json:"projectId"`
 	Personal          bool      `json:"personal"`
 	TeamManaged       bool      `json:"teamManaged"`
+	TeamSource        bool      `json:"teamSource"`
 	Provider          string    `json:"provider"`
 	Model             string    `json:"model"`
 	Effort            string    `json:"effort"`

@@ -89,7 +89,7 @@ func (s *Service) startPlan(ctx context.Context, request PlanRequest, prompt str
 		return PlanRequest{}, ErrTeamCapacity
 	}
 	request.ID, request.Status = freshKey(), teamdomain.Running
-	input := chatstore.SessionInput{AgentID: request.LeadAgentID, WorkspaceID: request.WorkspaceID, Title: "Team plan"}
+	input := chatstore.SessionInput{AgentID: request.LeadAgentID, WorkspaceID: request.WorkspaceID, Title: teamConversationTitle("Plan", request.Goal)}
 	var session chatstore.Session
 	var turn chatstore.Turn
 	var err error

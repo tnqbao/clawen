@@ -161,7 +161,8 @@ func sessionWorkspace(ctx context.Context, tx *sql.Tx, input SessionInput) (Work
 	return workspace, nil
 }
 
-const forkReadColumns = sessionColumns + `,COALESCE(session_forks.source_session_id,''),COALESCE(session_forks.source_message_id,''),COALESCE(session_forks.mode,''),COALESCE(session_forks.context_truncated,0),COALESCE(remote_sessions.host_id,''),COALESCE(remote_sessions.scope,''),COALESCE(NOT remote_sessions.resume_allowed,0)`
+const forkReadColumns = sessionColumns + `,COALESCE(session_forks.source_session_id,''),COALESCE(session_forks.source_message_id,''),COALESCE(session_forks.mode,''),COALESCE(session_forks.context_truncated,0),COALESCE(remote_sessions.host_id,''),COALESCE(remote_sessions.scope,''),COALESCE(NOT remote_sessions.resume_allowed,0),
+	NOT sessions.team_managed AND EXISTS(SELECT 1 FROM team_runs WHERE team_runs.source_session_id=sessions.id)`
 const forkReadJoin = sessionJoin + ` LEFT JOIN session_forks ON sessions.id=session_forks.session_id LEFT JOIN remote_sessions ON sessions.id=remote_sessions.session_id`
 
 func (s *Store) GetSession(ctx context.Context, id string) (Session, error) {
@@ -175,7 +176,8 @@ func (s *Store) GetSession(ctx context.Context, id string) (Session, error) {
 
 // ListSessions returns newest updated conversations first, optionally filtered by
 // one agent. It does not fetch transcripts; the selected conversation loads its
-// messages in one separate query.
+// messages in one separate query. Team source membership is an indexed
+// EXISTS projection of durable runs, not a separate query per session.
 func (s *Store) ListSessions(ctx context.Context, agentID string) ([]Session, error) {
 	query := "SELECT " + forkReadColumns + forkReadJoin
 	var args []any
@@ -205,7 +207,7 @@ func scanSession(row scanner) (Session, error) {
 	var created, updated int64
 	err := row.Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir,
 		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal, &session.TeamManaged, &session.Model, &session.Effort,
-		&session.ForkSourceSessionID, &session.ForkSourceMessageID, &session.ForkMode, &session.ForkContextTruncated, &session.HostID, &session.HostScope, &session.RemoteResumeBlocked)
+		&session.ForkSourceSessionID, &session.ForkSourceMessageID, &session.ForkMode, &session.ForkContextTruncated, &session.HostID, &session.HostScope, &session.RemoteResumeBlocked, &session.TeamSource)
 	if err != nil {
 		return Session{}, err
 	}

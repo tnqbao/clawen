@@ -66,6 +66,7 @@ export interface ChatSession extends SessionInput {
     providerSessionId: string;
     personal?: boolean;
     teamManaged?: boolean;
+    teamSource?: boolean;
     status: RunStatus;
     createdAt: string;
     updatedAt: string;
