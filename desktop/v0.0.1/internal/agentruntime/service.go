@@ -50,7 +50,8 @@ type Store interface {
 	GetSession(context.Context, string) (chatstore.Session, error)
 	ListSessions(context.Context, string) ([]chatstore.Session, error)
 	ListMessages(context.Context, string) ([]chatstore.Message, error)
-	StartTurn(context.Context, string, string) (chatstore.Turn, error)
+	StartTurnWithModelOptions(context.Context, string, string, string, string) (chatstore.Turn, error)
+	SetSessionModelOptions(context.Context, string, string, string) (chatstore.Session, error)
 	AppendAssistant(context.Context, string, string) error
 	SaveProviderSession(context.Context, string, string) error
 	FinishTurn(context.Context, string, chatstore.Status, string) error
@@ -227,6 +228,10 @@ func (s *Service) CreateSession(input chatstore.SessionInput) (chatstore.Session
 
 	if _, err := s.installedProvider(input.Provider); err != nil {
 		return chatstore.Session{}, err
+	}
+
+	if !s.allowsModelOptions(agentcli.ProviderID(input.Provider), input.Model, input.Effort) {
+		return chatstore.Session{}, ErrModelOptions
 	}
 
 	if len(input.Title) > maxTitleBytes || !utf8.ValidString(input.Title) {
@@ -426,7 +431,7 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 func (s *Service) prepareRun(session chatstore.Session, agent chatstore.Agent, prompt, workspace string) (agentcli.RunFunc, error) {
 	request := agentcli.Request{
 		Provider: agentcli.ProviderID(session.Provider), Prompt: configuredPrompt(agent, prompt), WorkingDirectory: workspace,
-		SessionID: session.ProviderSessionID,
+		SessionID: session.ProviderSessionID, Model: session.Model, Effort: session.Effort,
 	}
 
 	run, err := s.registry.Prepare(request)
@@ -440,7 +445,7 @@ func (s *Service) prepareRun(session chatstore.Session, agent chatstore.Agent, p
 // Caller owns runsMu. The optional callback commits team correlation before
 // any provider process can begin; an unsuccessful callback never launches it.
 func (s *Service) startPreparedTurn(ctx context.Context, session chatstore.Session, prompt string, run agentcli.RunFunc, beforeLaunch func(chatstore.Session, chatstore.Turn) error) (chatstore.Turn, error) {
-	turn, err := s.store.StartTurn(ctx, session.ID, prompt)
+	turn, err := s.store.StartTurnWithModelOptions(ctx, session.ID, prompt, session.Model, session.Effort)
 	if errors.Is(err, chatstore.ErrConflict) {
 		return chatstore.Turn{}, ErrBusy
 	}
@@ -471,6 +476,8 @@ func (s *Service) startPreparedTurn(ctx context.Context, session chatstore.Sessi
 
 func providerPreparationError(err error) error {
 	switch {
+	case errors.Is(err, agentcli.ErrModelOptions):
+		return ErrModelOptions
 	case errors.Is(err, agentcli.ErrProviderDisabled):
 		return ErrDisabled
 	case errors.Is(err, agentcli.ErrProviderNotInstalled):
