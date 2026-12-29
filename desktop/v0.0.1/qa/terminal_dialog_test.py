@@ -57,7 +57,7 @@ def run():
             assert page.evaluate("terminalTestCalls.open.length") == 0
 
             expect(terminal.locator("#terminalEmpty")).to_be_visible()
-            expect(terminal.locator("#terminalEmptyTitle")).to_have_text("No terminal session")
+            expect(terminal.locator("#terminalEmptyTitle")).to_have_text("Shell is not running")
             expect(page.locator("body")).to_have_attribute("data-terminal-active", "false")
             expect(page.locator("body")).to_have_attribute("data-terminal-busy", "false")
             assert terminal.locator("#terminalContainer").evaluate("node => getComputedStyle(node).visibility") == "hidden"
@@ -127,7 +127,8 @@ def run():
             assert page.evaluate("terminalTestCalls.close") == ["session-1"]
             expect(page.locator("body")).to_have_attribute("data-terminal-active", "false")
             expect(page.locator("body")).to_have_attribute("data-terminal-busy", "false")
-            expect(terminal.locator("#terminalEmpty")).to_be_visible()
+            expect(terminal.locator("#terminalEmpty")).not_to_be_visible()
+            expect(terminal.locator(".xterm-rows")).to_contain_text("before open response")
             assert not errors, errors
 
             browser.close()

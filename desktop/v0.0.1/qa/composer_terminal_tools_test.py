@@ -77,11 +77,12 @@ def run():
                 assert menu["x"] + menu["width"] <= pane_bounds["x"] + pane_bounds["width"] + 2
                 pane.locator("[data-action=pick-provider][data-value=codex]").click()
 
+                assert page.evaluate("themeTerminal.opened.length") == 0
                 page.locator("#railTerminal").click()
                 terminal = page.frame_locator("#terminalFrame")
-                expect(terminal.locator("#openTerminal")).to_be_enabled()
-                terminal.locator("#openTerminal").click()
                 expect(terminal.locator(".xterm-rows")).to_contain_text("Clawen QA local shell")
+                expect(terminal.locator("#openTerminal")).to_be_hidden()
+                assert page.evaluate("themeTerminal.opened.length") == 1
 
                 for theme in ["light", "dark", "dracula"]:
                     page.evaluate("(async mode => (await import('./theme.js')).setTheme(mode))", theme)

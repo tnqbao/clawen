@@ -16,6 +16,8 @@ const EXPANDED_RESERVE = 84;
 let preferredHeight = DEFAULT_HEIGHT;
 let expanded = false;
 let returnFocus: HTMLElement = toolbar;
+let startRequested = false;
+let startWorkspaceID = '';
 
 function visible(): boolean {
     return !dock.hidden && !panel.hidden;
@@ -33,6 +35,9 @@ function sendState(): void {
         theme: activeTheme(),
         workspaceID: dock.dataset.workspaceId || '',
         expanded,
+        startRequested,
+        startWorkspaceID,
+        visible: visible() && !document.body.classList.contains('settings-active'),
         embedded: true,
     }, location.origin === "null" ? "*" : location.origin);
 }
@@ -60,6 +65,10 @@ function openDock(control: HTMLElement): void {
     returnFocus = control;
     if (panel.hidden) chat.click();
 
+    if (!startRequested) {
+        startRequested = true;
+        startWorkspaceID = dock.dataset.workspaceId || '';
+    }
     if (!frame.hasAttribute('src')) frame.src = 'terminal.html';
     dock.hidden = false;
     syncHeight();
@@ -70,6 +79,7 @@ function openDock(control: HTMLElement): void {
 function hideDock(): void {
     dock.hidden = true;
     syncToggles();
+    sendState();
     if (returnFocus.getBoundingClientRect().width > 0) returnFocus.focus();
     else if (rail.getBoundingClientRect().width > 0) rail.focus();
 }
@@ -85,8 +95,10 @@ frame.addEventListener('load', sendState);
 new MutationObserver(() => {
     syncHeight();
     syncToggles();
+    sendState();
 }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
 window.addEventListener(THEME_CHANGE, sendState);
+new MutationObserver(sendState).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 new MutationObserver(sendState).observe(dock, { attributes: true, attributeFilter: ['data-workspace-id'] });
 new ResizeObserver(syncHeight).observe(panel);
 

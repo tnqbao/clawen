@@ -106,6 +106,7 @@ class TerminalView {
   private readonly openButton = element<HTMLButtonElement>("openTerminal");
   private readonly closeButton = element<HTMLButtonElement>("closeTerminal");
   private readonly pathLabel = element("workspacePath");
+  private readonly openLabel = element("openTerminalLabel");
   private readonly clearButton = element<HTMLButtonElement>("clearTerminal");
   private readonly expandButton = element<HTMLButtonElement>("expandTerminal");
   private readonly hideButton = element<HTMLButtonElement>("hideTerminal");
@@ -123,6 +124,12 @@ class TerminalView {
   private directory = "";
   private workspaceID = this.parent?.document.getElementById("terminalDock")?.dataset.workspaceId || "";
   private directoryRequest = 0;
+  private initialStartRequested = false;
+  private initialStartHandled = false;
+  private startAttempted = false;
+  private directoryFailed = false;
+  private dockVisible = false;
+  private hasOpened = false;
   private manualDirectory = false;
   private sessionID: string | null = null;
   private opening = false;
@@ -157,7 +164,10 @@ class TerminalView {
     this.terminal.loadAddon(this.fit);
     this.terminal.open(this.container);
 
-    this.observer = new ResizeObserver(() => this.fitVisible());
+    this.observer = new ResizeObserver(() => {
+      this.fitVisible();
+      this.maybeStart();
+    });
     this.observer.observe(this.container);
     this.fitVisible();
 
@@ -173,6 +183,13 @@ class TerminalView {
       this.applyDockState(parseTheme(event.data.theme), event.data.expanded === true);
       const workspaceID = event.data.workspaceID;
       if (typeof workspaceID === "string" && workspaceID.length <= 128) this.setWorkspace(workspaceID);
+      this.dockVisible = event.data.visible === true;
+      if (event.data.startRequested === true) {
+        this.initialStartRequested = true;
+        if (event.data.startWorkspaceID !== this.workspaceID || this.directoryFailed) this.initialStartHandled = true;
+      }
+      this.updateButtons();
+      this.maybeStart();
     });
     this.postToDock("clawen:terminal-dock-ready");
 
@@ -241,9 +258,18 @@ class TerminalView {
     this.chooseButton.disabled = !this.host || busy || active;
     this.openButton.disabled = !this.host || !this.directory || busy || active || this.pendingOutput > 0;
     this.closeButton.disabled = busy || !active;
-    this.openButton.hidden = active;
+    const canResolve = !!this.host?.bridge.TerminalStartDirectory && !!this.host.bridge.OpenContextTerminal;
+    const awaitingInitialStart = canResolve && this.initialStartRequested && !this.initialStartHandled;
+    this.openButton.hidden = active || this.opening || awaitingInitialStart || !this.host;
     this.closeButton.hidden = !active;
+    this.clearButton.hidden = !active;
     this.clearButton.disabled = busy || !active;
+    const openLabel = this.startAttempted ? t("Restart shell", "Mở lại shell") : t("Start shell", "Mở shell");
+    this.openButton.title = openLabel;
+    this.openButton.setAttribute("aria-label", openLabel);
+    this.openLabel.textContent = this.startAttempted ? t("Restart", "Mở lại") : t("Start", "Mở");
+    document.body.dataset.terminalRunning = String(active);
+    document.body.dataset.terminalHistory = String(this.hasOpened);
     const terminalActive = active || this.opening;
     document.body.dataset.terminalActive = String(terminalActive);
     document.body.dataset.terminalBusy = String(busy);
@@ -258,6 +284,18 @@ class TerminalView {
       }, location.origin === "null" ? "*" : location.origin);
     }
     this.terminal.options.disableStdin = !active || busy;
+  }
+
+  // Only the first explicit dock-open gesture can start a new shell automatically.
+  // Never react to app startup, workspace switches or hidden layout changes alone.
+  private maybeStart(): void {
+    if (!this.initialStartRequested || this.initialStartHandled || !this.dockVisible ||
+        !this.host?.bridge.TerminalStartDirectory || !this.host.bridge.OpenContextTerminal ||
+        !this.directory || this.opening || this.choosing || this.closing || this.sessionID || this.disposed ||
+        !this.container.clientWidth || !this.container.clientHeight) return;
+
+    this.initialStartHandled = true;
+    void this.open();
   }
 
   private setWorkspace(workspaceID: string): void {
@@ -285,6 +323,7 @@ class TerminalView {
         this.sessionID || this.choosing || this.opening || this.closing || this.disposed) return;
 
     const revision = ++this.directoryRequest;
+    this.directoryFailed = false;
     this.setDirectory("");
     this.updateButtons();
 
@@ -295,9 +334,12 @@ class TerminalView {
       this.setDirectory(path);
       this.emptyText.textContent = t("Start a shell in this directory, or choose another.",
         "Mở shell tại thư mục này, hoặc chọn thư mục khác.");
+      this.maybeStart();
     } catch {
       if (revision !== this.directoryRequest || this.disposed) return;
 
+      this.directoryFailed = true;
+      if (this.initialStartRequested) this.initialStartHandled = true;
       this.status(t("This directory is unavailable. Choose another folder.",
         "Không tìm thấy thư mục này. Hãy chọn thư mục khác."));
     } finally {
@@ -308,6 +350,7 @@ class TerminalView {
   private async choose(): Promise<void> {
     if (!this.host || this.sessionID || this.choosing || this.opening) return;
 
+    this.initialStartHandled = true;
     this.choosing = true;
     this.directoryRequest++;
     this.updateButtons();
@@ -331,8 +374,10 @@ class TerminalView {
   }
 
   private async open(): Promise<void> {
-    if (!this.host || !this.directory || this.sessionID || this.opening || this.pendingOutput > 0) return;
+    if (!this.host || !this.directory || this.sessionID || this.opening || this.choosing || this.closing || this.pendingOutput > 0) return;
 
+    this.initialStartHandled = true;
+    this.startAttempted = true;
     this.opening = true;
     this.earlyEvents = [];
     this.earlyBytes = 0;
@@ -358,6 +403,7 @@ class TerminalView {
       }
 
       this.sessionID = session.id;
+      this.hasOpened = true;
       this.status(t("Local terminal running.", "Terminal cục bộ đang chạy."), true);
       this.pathLabel.title = session.cwd;
       this.chooseButton.title = session.cwd;
