@@ -1,4 +1,5 @@
-import { t, locale } from './i18n.js';
+import { translate } from './i18n.js';
+import type { TranslationKey } from './translations.js';
 import type { Host } from './host-settings.js';
 import type { ModelCapabilities, ModelOptions } from './runtime-model-picker.js';
 import { MASCOTS, type Mascot, type RosterBinding } from './roster-client.js';
@@ -209,48 +210,60 @@ export function isTerminal(status: RunStatus | undefined): boolean {
     return status === 'completed' || status === 'failed' || status === 'cancelled' || status === 'interrupted';
 }
 
-const errorLabels: Record<string, string> = {
-    'agent runtime is closed': 'Runtime agent đã đóng.',
-    'unknown agent': 'Không tìm thấy agent.',
-    'conversation not found': 'Không tìm thấy hội thoại.',
-    'only completed, inactive ordinary conversations can be copied or branched': 'Chỉ có thể nhân bản hoặc tách hội thoại thông thường đã hoàn thành và không còn hoạt động.',
-    'select a message in a completed turn; copied history must contain only completed turns': 'Chọn tin nhắn trong lượt đã hoàn thành. Lịch sử sao chép chỉ gồm các lượt đã hoàn thành.',
-    'conversation history exceeds the local copy limit; branch from an earlier turn': 'Lịch sử hội thoại vượt giới hạn sao chép trên máy. Hãy tách từ lượt trước đó.',
-    'unknown agent provider': 'Không tìm thấy provider của agent.',
-    'agent CLI is not installed or is unavailable': 'CLI chưa được cài đặt hoặc không khả dụng.',
-    'agent provider is disabled; enable it in Settings': 'Provider đã bị tắt; hãy bật lại trong Cài đặt.',
-    'select an existing workspace directory': 'Chọn một thư mục workspace hiện có.',
-    'could not access personal chat workspace': 'Không truy cập được workspace hội thoại cá nhân.',
-    'enter a non-empty prompt of at most 64 KiB': 'Nhập yêu cầu không rỗng, tối đa 64 KiB.',
-    'this conversation already has a running turn': 'Hội thoại này đang xử lý một yêu cầu.',
-    'six conversations are already running; stop or wait for one': 'Sáu hội thoại đang chạy; hãy dừng hoặc chờ một hội thoại.',
-    'could not access conversation history': 'Không truy cập được lịch sử hội thoại.',
-    'conversation title must be at most 256 bytes': 'Tiêu đề hội thoại tối đa 256 byte.',
-    'this folder is already registered': 'Thư mục này đã được đăng ký.',
-    'agent provider is disabled': 'Provider đã bị tắt.',
-    'could not read or save local provider settings': 'Không đọc hoặc lưu được cấu hình provider trên máy.',
-    'choose the supported provider executable': 'Chọn executable của provider được hỗ trợ.',
-    'agent CLI not installed or not available on PATH': 'CLI chưa được cài đặt hoặc không có trong PATH.',
-    'invalid agent request': 'Yêu cầu agent không hợp lệ.',
-    'agent output exceeds the configured limit': 'Phản hồi agent vượt giới hạn cấu hình.',
-    'invalid or incomplete agent event stream': 'Luồng sự kiện agent không hợp lệ hoặc không đầy đủ.',
-    'agent CLI run failed': 'CLI không hoàn thành yêu cầu.',
-    'The CLI returned an incomplete or unsupported response. Check its version.': 'CLI trả về phản hồi không đầy đủ hoặc không hỗ trợ. Kiểm tra phiên bản.',
-    'Agent response exceeded the local size limit.': 'Phản hồi vượt giới hạn kích thước trên máy.',
-    'Agent reached the maximum run duration.': 'Agent đã vượt thời gian chạy tối đa.',
-    'Could not save the agent response to local history.': 'Không lưu được phản hồi vào lịch sử trên máy.',
-    'Agent CLI failed. Check its installation, authentication and configuration.': 'CLI không hoàn thành lượt chat. Kiểm tra provider hoặc thử lại.',
-    'Could not start the agent CLI. Check the configured executable and working directory.': 'Không khởi động được CLI. Kiểm tra executable và thư mục.',
-    'The agent CLI reports an authentication error. Check sign-in in Provider settings.': 'CLI báo lỗi xác thực. Kiểm tra đăng nhập trong Cài đặt provider.',
-    "The installed CLI rejected Clawen's command or configuration. Check the supported CLI version.": 'CLI từ chối tham số hoặc cấu hình. Kiểm tra phiên bản CLI.',
-    'The CLI rejected the workspace or sandbox permissions. Check the selected directory and CLI trust configuration.': 'CLI từ chối thư mục hoặc quyền sandbox. Kiểm tra thư mục và quyền.',
-    'The agent provider reports a usage or rate limit. Check quota before retrying.': 'Provider báo vượt giới hạn sử dụng. Kiểm tra quota rồi thử lại.',
-    'The CLI could not connect to its provider. Check the network and provider availability.': 'CLI không kết nối được provider. Kiểm tra mạng và provider.',
+const errorLabels: Readonly<Record<string, TranslationKey>> = {
+    "select and test a saved remote workspace host": 'runtime_client_error_remote_unavailable',
+    "remote execution host is invalid or unavailable": 'runtime_client_error_remote_host',
+    "remote provider discovery failed": 'runtime_client_error_remote_discovery',
+    "remote session belongs to another host or workspace": 'runtime_client_error_remote_resume_scope',
+    "remote stop could not be confirmed; start a new conversation": 'runtime_client_error_remote_stop_unconfirmed',
+    "Invalid team plan: return only the requested versioned JSON with valid agents, tasks and dependencies.": 'runtime_client_error_team_plan',
+    "Team runtime is closed.": 'runtime_client_error_team_closed',
+    "Select a project chat and eligible teammates with configured providers.": 'runtime_client_error_team_input',
+    "Team plan request not found. Create a new plan to continue.": 'runtime_client_error_team_request',
+    "Team run is not ready for this action.": 'runtime_client_error_team_state',
+    "Too many active team runs or pending plans.": 'runtime_client_error_team_capacity',
+    "agent runtime is closed": 'runtime_client_error_agent_runtime_is_closed',
+    "unknown agent": 'runtime_client_error_unknown_agent',
+    "conversation not found": 'runtime_client_error_conversation_not_found',
+    "only completed, inactive ordinary conversations can be copied or branched": 'runtime_client_error_only_completed_inactive_ordinary_conversations_can_be_copied_or_branched',
+    "select a message in a completed turn; copied history must contain only completed turns": 'runtime_client_error_select_a_message_in_a_completed_turn_copied_history_must_contain_only_completed_turns',
+    "conversation history exceeds the local copy limit; branch from an earlier turn": 'runtime_client_error_conversation_history_exceeds_the_local_copy_limit_branch_from_an_earlier_turn',
+    "unknown agent provider": 'runtime_client_error_unknown_agent_provider',
+    "agent CLI is not installed or is unavailable": 'runtime_client_error_agent_cli_is_not_installed_or_is_unavailable',
+    "agent provider is disabled; enable it in Settings": 'runtime_client_error_agent_provider_is_disabled_enable_it_in_settings',
+    "select an existing workspace directory": 'runtime_client_error_select_an_existing_workspace_directory',
+    "could not access personal chat workspace": 'runtime_client_error_could_not_access_personal_chat_workspace',
+    "enter a non-empty prompt of at most 64 KiB": 'runtime_client_error_enter_a_nonempty_prompt_of_at_most_64_kib',
+    "this conversation already has a running turn": 'runtime_client_error_this_conversation_already_has_a_running_turn',
+    "six conversations are already running; stop or wait for one": 'runtime_client_error_six_conversations_are_already_running_stop_or_wait_for_one',
+    "could not access conversation history": 'runtime_client_error_could_not_access_conversation_history',
+    "conversation title must be at most 256 bytes": 'runtime_client_error_conversation_title_must_be_at_most_256_bytes',
+    "this folder is already registered": 'runtime_client_error_this_folder_is_already_registered',
+    "agent provider is disabled": 'runtime_client_error_agent_provider_is_disabled',
+    "could not read or save local provider settings": 'runtime_client_error_could_not_read_or_save_local_provider_settings',
+    "choose the supported provider executable": 'runtime_client_error_choose_the_supported_provider_executable',
+    "agent CLI not installed or not available on PATH": 'runtime_client_error_agent_cli_not_installed_or_not_available_on_path',
+    "invalid agent request": 'runtime_client_error_invalid_agent_request',
+    "agent output exceeds the configured limit": 'runtime_client_error_agent_output_exceeds_the_configured_limit',
+    "invalid or incomplete agent event stream": 'runtime_client_error_invalid_or_incomplete_agent_event_stream',
+    "agent CLI run failed": 'runtime_client_error_agent_cli_run_failed',
+    "The CLI returned an incomplete or unsupported response. Check its version.": 'runtime_client_error_the_cli_returned_an_incomplete_or_unsupported_response_check_its_version',
+    "Agent response exceeded the local size limit.": 'runtime_client_error_agent_response_exceeded_the_local_size_limit',
+    "Agent reached the maximum run duration.": 'runtime_client_error_agent_reached_the_maximum_run_duration',
+    "Could not save the agent response to local history.": 'runtime_client_error_could_not_save_the_agent_response_to_local_history',
+    "Agent CLI failed. Check its installation, authentication and configuration.": 'runtime_client_error_agent_cli_failed_check_its_installation_authentication_and_configuration',
+    "Could not start the agent CLI. Check the configured executable and working directory.": 'runtime_client_error_could_not_start_the_agent_cli_check_the_configured_executable_and_working_directory',
+    "The agent CLI reports an authentication error. Check sign-in in Provider settings.": 'runtime_client_error_the_agent_cli_reports_an_authentication_error_check_signin_in_provider_settings',
+    "The installed CLI rejected Clawen's command or configuration. Check the supported CLI version.": 'runtime_client_error_the_installed_cli_rejected_clawens_command_or_configuration_check_the_supported_cli_version',
+    "The CLI rejected the workspace or sandbox permissions. Check the selected directory and CLI trust configuration.": 'runtime_client_error_the_cli_rejected_the_workspace_or_sandbox_permissions_check_the_selected_directory_and_cli_trust_configuration',
+    "The agent provider reports a usage or rate limit. Check quota before retrying.": 'runtime_client_error_the_agent_provider_reports_a_usage_or_rate_limit_check_quota_before_retrying',
+    "The CLI could not connect to its provider. Check the network and provider availability.": 'runtime_client_error_the_cli_could_not_connect_to_its_provider_check_the_network_and_provider_availability',
 };
 
 export function errorText(error: unknown): string {
     const message = error instanceof Error ? error.message
-        : typeof error === 'string' ? error : t('Unable to complete the request.', 'Không thể thực hiện yêu cầu.');
+        : typeof error === 'string' ? error : translate('runtime_client_unable_to_complete_the_request');
 
-    return locale() === 'vi' ? errorLabels[message] || message : message;
+    const key = Object.hasOwn(errorLabels, message) ? errorLabels[message] : undefined;
+    return key ? translate(key) : message;
 }

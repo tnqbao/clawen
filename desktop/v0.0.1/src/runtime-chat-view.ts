@@ -1,6 +1,6 @@
 import { APP_VERSION } from './version.js';
 import { createBranchButton } from './chat-fork-view.js';
-import { t, locale } from './i18n.js';
+import { translate, formatLocale } from './i18n.js';
 import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
 import { renderTeamInput } from './team-transcript.js';
@@ -15,12 +15,12 @@ export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
     document.getElementById(id) as T;
 
 const statusLabels: Record<RunStatus, string> = {
-    idle: t('Ready', 'Sẵn sàng'),
-    running: t('Running', 'Đang chạy'),
-    completed: t('Completed', 'Hoàn thành'),
-    failed: t('Failed', 'Có lỗi'),
-    cancelled: t('Cancelled', 'Đã hủy'),
-    interrupted: t('Interrupted', 'Bị gián đoạn'),
+    idle: translate('runtime_chat_view_ready'),
+    running: translate('runtime_chat_view_running'),
+    completed: translate('runtime_chat_view_completed'),
+    failed: translate('runtime_chat_view_failed'),
+    cancelled: translate('runtime_chat_view_cancelled'),
+    interrupted: translate('runtime_chat_view_interrupted'),
 };
 
 export function statusLabel(status: RunStatus): string {
@@ -28,7 +28,7 @@ export function statusLabel(status: RunStatus): string {
 }
 
 export function projectName(path: string): string {
-    return path.split(/[\\/]/).filter(Boolean).pop() || path || t('Workspace', 'Thư mục làm việc');
+    return path.split(/[\\/]/).filter(Boolean).pop() || path || translate('runtime_chat_view_workspace');
 }
 
 export function timeLabel(value: string): string {
@@ -36,7 +36,7 @@ export function timeLabel(value: string): string {
     if (!Number.isFinite(date.getTime())) return '';
 
     const today = new Date().toDateString() === date.toDateString();
-    return date.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US', today
+    return date.toLocaleString(formatLocale(), today
         ? { hour: '2-digit', minute: '2-digit' }
         : { day: '2-digit', month: '2-digit' });
 }
@@ -47,16 +47,16 @@ function elapsedTime(start: string, end?: string): string {
     if (!Number.isFinite(from) || !Number.isFinite(until) || until < from) return '';
 
     const seconds = Math.floor((until - from) / 1000);
-    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + t('m ', 'p ') + (seconds % 60) + 's';
+    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + translate('runtime_chat_view_m') + (seconds % 60) + 's';
 }
 
 function progressLabel(message: ChatMessage, drafting = false): string {
     const elapsed = elapsedTime(message.createdAt, message.status === 'running' ? undefined : message.updatedAt);
     if (message.status === 'running') {
-        const working = elapsed ? t('Working for ' + elapsed, 'Đang làm việc ' + elapsed) : t('Working', 'Đang làm việc');
-        return drafting ? t('Drafting response', 'Đang soạn phản hồi') + ' · ' + working : working;
+        const working = elapsed ? translate('runtime_chat_view_working_for_elapsed', { elapsed }) : translate('runtime_chat_view_working');
+        return drafting ? translate('runtime_chat_view_drafting_response') + ' · ' + working : working;
     }
-    if (message.status === 'completed' && elapsed) return t('Worked for ' + elapsed, 'Đã làm việc ' + elapsed);
+    if (message.status === 'completed' && elapsed) return translate('runtime_chat_view_worked_for_elapsed', { elapsed });
     return statusLabel(message.status) + (elapsed ? ' · ' + elapsed : '');
 }
 
@@ -77,7 +77,7 @@ function copyButton(label: string, text: string, className: string, compact = fa
     button.addEventListener('click', async () => {
         button.disabled = true;
         const copied = await copyText(text);
-        display(copied ? t('Copied', 'Đã sao chép') : t('Copy failed', 'Không thể sao chép'), copied);
+        display(copied ? translate('runtime_chat_view_copied') : translate('runtime_chat_view_copy_failed'), copied);
         window.setTimeout(() => {
             button.disabled = false;
             display(label);
@@ -87,7 +87,7 @@ function copyButton(label: string, text: string, className: string, compact = fa
 }
 
 function responseInfo(message: ChatMessage, open: boolean): { trigger: HTMLButtonElement; panel: HTMLElement } {
-    const label = t('Response info', 'Thông tin phản hồi');
+    const label = translate('runtime_chat_view_response_info');
     const trigger = create('button', 'response-icon runtime-response-info');
     trigger.type = 'button';
     trigger.dataset.messageInfo = message.id;
@@ -100,12 +100,12 @@ function responseInfo(message: ChatMessage, open: boolean): { trigger: HTMLButto
     const field = (key: string, value: string) => {
         if (value) fields.append(create('dt', '', key), create('dd', '', value));
     };
-    field(t('Model', 'Model'), message.model || t('Provider default', 'Mặc định provider'));
-    field(t('Reasoning', 'Suy luận'), message.effort || '');
-    field(t('Time worked', 'Thời gian làm'), elapsedTime(message.createdAt, message.updatedAt));
+    field(translate('runtime_chat_view_model'), message.model || translate('runtime_chat_view_provider_default'));
+    field(translate('runtime_chat_view_reasoning'), message.effort || '');
+    field(translate('runtime_chat_view_time_worked'), elapsedTime(message.createdAt, message.updatedAt));
     const date = new Date(message.createdAt);
-    if (Number.isFinite(date.getTime())) field(t('Started', 'Bắt đầu'), date.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US'));
-    field(t('Token usage', 'Token đã dùng'), usageLabel(message.tokenUsage) || t('Not reported', 'Provider chưa báo'));
+    if (Number.isFinite(date.getTime())) field(translate('runtime_chat_view_started'), date.toLocaleString(formatLocale()));
+    field(translate('runtime_chat_view_token_usage'), usageLabel(message.tokenUsage) || translate('runtime_chat_view_not_reported'));
     panel.append(fields);
     const toggle = (expanded: boolean) => {
         panel.hidden = !expanded;
@@ -165,18 +165,18 @@ function sessionRow(session: ChatSession, selected: string, openSessions: Set<st
     row.setAttribute('aria-current', String(session.id === selected));
     row.title = [
         session.title,
-        session.personal ? t('Personal', 'Cá nhân') : projectName(session.workingDir),
+        session.personal ? translate('runtime_chat_view_personal') : projectName(session.workingDir),
         statusLabel(session.status),
-        openSessions.has(session.id) ? t('Open in workspace', 'Đang mở trong workspace') : '',
-        t('Shift + click to open side by side', 'Shift + click để mở cạnh nhau'),
+        openSessions.has(session.id) ? translate('runtime_chat_view_open_in_workspace') : '',
+        translate('runtime_chat_view_shift_click_to_open_side_by_side'),
     ].filter(Boolean).join(' · ');
 
     const info = create('span', 'agent-session-info');
-    info.append(create('strong', '', session.title || t('New chat', 'Hội thoại mới')));
+    info.append(create('strong', '', session.title || translate('runtime_chat_view_new_chat')));
     if (agent) {
         info.append(create('small', '', [agent.name, projectName(session.workingDir)].filter(Boolean).join(' · ')));
         row.append(avatar(agent, 'team-chat-avatar'));
-    } else if (session.personal) info.append(create('small', '', t('Personal', 'Cá nhân')));
+    } else if (session.personal) info.append(create('small', '', translate('runtime_chat_view_personal')));
     else if (session.workingDir) info.append(create('small', '', projectName(session.workingDir)));
 
     row.append(statusDot(session.status), info, create('time', '', timeLabel(session.updatedAt)));
@@ -198,12 +198,12 @@ function draftRow(draft: SidebarDraft, agent?: AgentIdentity): HTMLElement {
     row.dataset.draftTab = draft.id;
     row.setAttribute('aria-current', String(draft.selected));
     const info = create('span', 'agent-session-info');
-    info.append(create('strong', '', draft.title || t('New chat', 'Hội thoại mới')));
+    info.append(create('strong', '', draft.title || translate('runtime_chat_view_new_chat')));
     if (agent) {
         row.append(avatar(agent, 'team-chat-avatar'));
         info.append(create('small', '', agent.name));
     }
-    row.append(create('span', 'draft-dot'), info, create('small', 'agent-draft-label', t('Draft', 'Bản nháp')));
+    row.append(create('span', 'draft-dot'), info, create('small', 'agent-draft-label', translate('runtime_chat_view_draft')));
     return row;
 }
 
@@ -230,7 +230,7 @@ function projectChatGroups(
         const existing = groups.get(id);
         if (existing) return existing;
         const project = names.get(id);
-        const name = project?.name || (id ? t('Unavailable project', 'Dự án không khả dụng') : t('Project setup', 'Thiết lập dự án'));
+        const name = project?.name || (id ? translate('runtime_chat_view_unavailable_project') : translate('runtime_chat_view_project_setup'));
         const group = {
             id, name, path: project?.rootDir || '', workspaceId: roots.get(id)?.id,
             children: [], managed: [], active: Boolean(id && workspaceMap.get(selectedWorkspace)?.projectId === id),
@@ -269,7 +269,7 @@ function projectChatGroups(
         const preference = expandedActivity.get(group.id);
         if (preference !== undefined) details.dataset.userExpanded = preference;
         details.open = !!query || internal.some(({session}) => session.id === selected) || preference === 'true';
-        const summary = create('summary', 'agent-team-summary', t('Agent activity', 'Hoạt động agent'));
+        const summary = create('summary', 'agent-team-summary', translate('runtime_chat_view_agent_activity'));
         summary.append(create('span', 'agent-team-count', String(internal.length)));
         summary.addEventListener('click', () => details.dataset.userExpanded = String(!details.open));
         if (internal.some(({session}) => session.status === 'running')) summary.append(statusDot('running'));
@@ -346,7 +346,7 @@ export function renderSidebar(
         toggle.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"/></svg>';
         toggle.type = 'button';
         toggle.dataset.agentToggle = agent.id;
-        toggle.setAttribute('aria-label', t('Expand or collapse chats for ', 'Mở hoặc thu gọn hội thoại của ') + agent.name);
+        toggle.setAttribute('aria-label', translate('runtime_chat_view_expand_or_collapse_chats_for') + agent.name);
         toggle.setAttribute('aria-expanded', String(expanded));
         toggle.disabled = !chats.length && !pending.length;
 
@@ -354,10 +354,10 @@ export function renderSidebar(
         open.type = 'button';
         open.dataset.agent = agent.id;
         open.setAttribute('aria-current', String(active));
-        open.title = [agent.name, agent.role, providerNames.get(agent.provider || ''), current ? t('Working', 'Đang làm việc') : t('Open chat', 'Mở hội thoại')].filter(Boolean).join(' · ');
+        open.title = [agent.name, agent.role, providerNames.get(agent.provider || ''), current ? translate('runtime_chat_view_working') : translate('runtime_chat_view_open_chat')].filter(Boolean).join(' · ');
         const info = create('span', 'agent-row-info');
         const providerName = providerNames.get(agent.provider || '');
-        const detail = current ? t('Working', 'Đang làm việc') : providerName || agent.role || '';
+        const detail = current ? translate('runtime_chat_view_working') : providerName || agent.role || '';
         info.append(create('strong', '', agent.name));
         if (detail) info.append(create('small', '', detail));
         open.append(avatar(agent), info, statusDot(current ? 'running' : 'idle'));
@@ -366,7 +366,7 @@ export function renderSidebar(
         add.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11m-5.5-5.5h11"/></svg>';
         add.type = 'button';
         add.dataset.newAgentChat = agent.id;
-        add.title = t('New chat with ', 'Hội thoại mới với ') + agent.name;
+        add.title = translate('runtime_chat_view_new_chat_with') + agent.name;
         add.setAttribute('aria-label', add.title);
 
         header.append(toggle, open, add);
@@ -383,10 +383,10 @@ export function renderSidebar(
     if (!groups.length && (!query || !projectGroups.length)) {
         const empty = create('div', 'sidebar-empty');
         empty.append(
-            create('strong', '', query ? t('No results', 'Không tìm thấy kết quả') : t('No AI agents yet', 'Chưa có AI agent')),
-            create('p', '', query ? t('Try another search.', 'Thử một từ khóa khác.') : t('Create your first teammate to start chatting.', 'Tạo đồng đội đầu tiên để bắt đầu hội thoại.')),
+            create('strong', '', query ? translate('runtime_chat_view_no_results') : translate('runtime_chat_view_no_ai_agents_yet')),
+            create('p', '', query ? translate('runtime_chat_view_try_another_search') : translate('runtime_chat_view_create_your_first_teammate_to_start_chatting')),
         );
-        if (!query) empty.append(actionButton('manage-agents', t('+ Create AI agent', '+ Tạo AI agent'), 'sidebar-create-agent'));
+        if (!query) empty.append(actionButton('manage-agents', translate('runtime_chat_view_create_ai_agent'), 'sidebar-create-agent'));
         groups.push(empty);
     }
 
@@ -395,12 +395,12 @@ export function renderSidebar(
 }
 
 const toolStatusLabels: Record<ToolStatus, string> = {
-    running: t('Running', 'Đang chạy'), completed: t('Done', 'Xong'), failed: t('Incomplete', 'Không hoàn tất'), cancelled: t('Stopped', 'Đã dừng'),
+    running: translate('runtime_chat_view_running'), completed: translate('runtime_chat_view_done'), failed: translate('runtime_chat_view_incomplete'), cancelled: translate('runtime_chat_view_stopped'),
 };
 
 function toolStatusLabel(tool: ToolActivity): string {
     return tool.status === 'failed' && (tool.details?.failure === 'exit' || tool.details?.failure === 'provider')
-        ? t('Failed', 'Có lỗi') : toolStatusLabels[tool.status];
+        ? translate('runtime_chat_view_failed') : toolStatusLabels[tool.status];
 }
 
 function durationLabel(startedAt?: number, updatedAt?: number): string {
@@ -411,7 +411,7 @@ function durationLabel(startedAt?: number, updatedAt?: number): string {
 
 function formatDuration(milliseconds: number): string {
     const seconds = Math.floor(milliseconds / 1000);
-    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + t('m ', 'p ') + (seconds % 60) + 's';
+    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + translate('runtime_chat_view_m') + (seconds % 60) + 's';
 }
 
 function toolDuration(tool: ToolActivity): HTMLElement {
@@ -423,7 +423,7 @@ function toolDuration(tool: ToolActivity): HTMLElement {
 
 function runningToolLabel(tool: ToolActivity): string {
     const label = chatToolLabel(tool.action, tool.category, tool.details);
-    return t('Running: ' + label, 'Đang ' + (label.startsWith('Công cụ') ? 'dùng ' : '') + label.charAt(0).toLocaleLowerCase('vi-VN') + label.slice(1));
+    return translate('runtime_chat_view_running_label', { label });
 }
 
 function hasToolDetails(tool: ToolActivity): boolean {
@@ -437,8 +437,8 @@ function hasToolDetails(tool: ToolActivity): boolean {
 
 function unavailableToolDetails(count: number): HTMLElement {
     const text = count === 1
-        ? t('No further recorded details for this call.', 'Không có thêm chi tiết đã ghi nhận cho lượt gọi này.')
-        : t('No further recorded details for ' + count + ' calls.', 'Không có thêm chi tiết đã ghi nhận cho ' + count + ' lượt gọi.');
+        ? translate('runtime_chat_view_no_further_recorded_details_for_this_call')
+        : translate('runtime_chat_view_no_further_recorded_details_for_count_calls', { count });
     return create('li', 'runtime-tool-unavailable', text);
 }
 
@@ -446,55 +446,55 @@ function renderToolDetail(tool: ToolActivity): HTMLElement {
     const body = create('div', 'runtime-tool-detail-body');
     const detail = tool.details;
     if (!detail) {
-        body.append(create('p', 'runtime-tool-note', t('Details unavailable in previous record.', 'Bản ghi cũ không có chi tiết.')));
+        body.append(create('p', 'runtime-tool-note', translate('runtime_chat_view_details_unavailable_in_previous_record')));
         return body;
     }
 
     const fields = create('dl', 'runtime-tool-detail-fields');
-    const copyLines: string[] = [chatToolLabel(tool.action, tool.category, detail), t('Status: ', 'Trạng thái: ') + toolStatusLabel(tool)];
+    const copyLines: string[] = [chatToolLabel(tool.action, tool.category, detail), translate('runtime_chat_view_status') + toolStatusLabel(tool)];
     const elapsed = durationLabel(tool.startedAt, tool.status === 'running' ? Date.now() : tool.updatedAt);
-    if (elapsed) copyLines.push((tool.status === 'running' ? t('Elapsed at snapshot: ', 'Thời gian lúc ghi nhận: ') : t('Elapsed: ', 'Thời gian: ')) + elapsed);
+    if (elapsed) copyLines.push((tool.status === 'running' ? translate('runtime_chat_view_elapsed_at_snapshot') : translate('runtime_chat_view_elapsed')) + elapsed);
     const field = (name: string, value: string, monospace = false) => {
         fields.append(create('dt', '', name), create('dd', monospace ? 'runtime-tool-mono' : '', value));
         copyLines.push(name + ': ' + value);
     };
-    if (detail.tool !== 'tool_call' && detail.tool !== 'other_tool') field(t('Tool', 'Công cụ'), detail.tool, true);
-    if (detail.command) field(t('Command preview', 'Lệnh (đã lọc)'), detail.command, true);
-    if (detail.waitSeconds !== undefined) field(t('Requested wait', 'Thời gian chờ'), detail.waitSeconds + 's');
-    if (detail.exitCode !== undefined) field(t('Exit code', 'Mã thoát'), String(detail.exitCode), true);
-    if (detail.resultCount !== undefined) field(t('Items reported', 'Số mục trả về'), String(detail.resultCount));
+    if (detail.tool !== 'tool_call' && detail.tool !== 'other_tool') field(translate('runtime_chat_view_tool'), detail.tool, true);
+    if (detail.command) field(translate('runtime_chat_view_command_preview'), detail.command, true);
+    if (detail.waitSeconds !== undefined) field(translate('runtime_chat_view_requested_wait'), detail.waitSeconds + 's');
+    if (detail.exitCode !== undefined) field(translate('runtime_chat_view_exit_code'), String(detail.exitCode), true);
+    if (detail.resultCount !== undefined) field(translate('runtime_chat_view_items_reported'), String(detail.resultCount));
     if (detail.outputBytes !== undefined) {
-        const size = detail.outputBytes.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US') + ' B';
-        const lines = detail.outputLines === undefined ? size : detail.outputLines + t(' lines · ', ' dòng · ') + size;
-        field(t('Output size', 'Dung lượng đầu ra'), lines);
+        const size = detail.outputBytes.toLocaleString(formatLocale()) + ' B';
+        const lines = detail.outputLines === undefined ? size : detail.outputLines + translate('runtime_chat_view_lines') + size;
+        field(translate('runtime_chat_view_output_size'), lines);
     }
     const reasons = {
-        exit: t('Command returned a non-zero exit code.', 'Lệnh trả về mã thoát khác 0.'),
-        provider: t('Provider reported failure.', 'Nhà cung cấp báo lỗi.'),
-        cancelled: t('Tool stopped.', 'Công cụ đã dừng.'),
-        'missing-result': t('No final tool result was received.', 'Chưa nhận được kết quả cuối của công cụ.'),
+        exit: translate('runtime_chat_view_command_returned_a_non_zero_exit_code'),
+        provider: translate('runtime_chat_view_provider_reported_failure'),
+        cancelled: translate('runtime_chat_view_tool_stopped'),
+        'missing-result': translate('runtime_chat_view_no_final_tool_result_was_received'),
     };
-    if (detail.failure) field(t('Result', 'Kết quả'), reasons[detail.failure]);
-    else if (tool.status === 'running') field(t('Result', 'Kết quả'), t('Waiting for tool result…', 'Đang chờ kết quả…'));
+    if (detail.failure) field(translate('runtime_chat_view_result'), reasons[detail.failure]);
+    else if (tool.status === 'running') field(translate('runtime_chat_view_result'), translate('runtime_chat_view_waiting_for_tool_result'));
     body.append(fields);
     if (detail.outputPreview?.length) {
-        const caption = t('Output excerpt (redacted)', 'Trích đầu ra (đã lọc)');
+        const caption = translate('runtime_chat_view_output_excerpt_redacted');
         const output = detail.outputPreview.join('\n');
         body.append(create('div', 'runtime-tool-detail-caption', caption), create('pre', 'runtime-tool-output', output));
         copyLines.push(caption + ':\n' + output);
     } else if (detail.outputBytes === 0) {
-        const note = t('No output returned.', 'Không có đầu ra.');
+        const note = translate('runtime_chat_view_no_output_returned');
         body.append(create('p', 'runtime-tool-note', note));
         copyLines.push(note);
     }
     if (detail.commandOmitted || detail.outputOmitted) {
-        const note = t('Some arguments or output omitted for safety.', 'Đã ẩn một số tham số hoặc đầu ra để bảo mật.');
+        const note = translate('runtime_chat_view_some_arguments_or_output_omitted_for_safety');
         body.append(create('p', 'runtime-tool-note', note));
         copyLines.push(note);
     }
     const header = create('div', 'runtime-tool-detail-header');
-    header.append(create('span', '', t('Recorded details', 'Chi tiết đã ghi nhận')),
-        copyButton(t('Copy details', 'Sao chép chi tiết'), copyLines.join('\n'), 'runtime-tool-copy'));
+    header.append(create('span', '', translate('runtime_chat_view_recorded_details')),
+        copyButton(translate('runtime_chat_view_copy_details'), copyLines.join('\n'), 'runtime-tool-copy'));
     body.prepend(header);
     return body;
 }
@@ -542,10 +542,10 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     const completed = ordered.filter(tool => tool.status === 'completed').length;
     const remaining = ordered.length - completed - active.length;
     const summary = create('summary', 'runtime-tool-summary');
-    const text = active.length ? runningToolLabel(active[0]) : t('Tool activity', 'Hoạt động công cụ');
-    const count = active.length > 1 ? active.length + t(' running', ' đang chạy')
-        : active.length ? ordered.length + t(ordered.length === 1 ? ' step' : ' steps', ' bước')
-            : ordered.length + t(ordered.length === 1 ? ' step' : ' steps', ' bước') + (remaining ? ' · ' + remaining + t(' incomplete', ' chưa hoàn tất') : '');
+    const text = active.length ? runningToolLabel(active[0]) : translate('runtime_chat_view_tool_activity');
+    const count = active.length > 1 ? active.length + translate('runtime_chat_view_running_alternative')
+        : active.length ? ordered.length + (ordered.length === 1 ? translate('runtime_chat_view_step') : translate('runtime_chat_view_steps'))
+            : ordered.length + (ordered.length === 1 ? translate('runtime_chat_view_step') : translate('runtime_chat_view_steps')) + (remaining ? ' · ' + remaining + translate('runtime_chat_view_incomplete_alternative') : '');
     if (active.length) summary.append(statusDot('running'));
     summary.append(create('span', 'runtime-tool-label', text), create('span', 'runtime-tool-count', count));
     if (active.length) summary.append(toolDuration(active[0]));
@@ -573,7 +573,7 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
             create('span', 'runtime-tool-state', toolStatusLabels.completed));
         if (group.totalDurationMs !== undefined) {
             const total = formatDuration(group.totalDurationMs);
-            groupSummary.append(create('span', 'runtime-tool-duration', t(total + ' total', 'Tổng ' + total)));
+            groupSummary.append(create('span', 'runtime-tool-duration', translate('runtime_chat_view_total_total', { total })));
         }
 
         const children = create('ul', 'runtime-tool-group-rows');
@@ -604,22 +604,22 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     const timestamp = create('time', '', timeLabel(message.createdAt));
     timestamp.dateTime = message.createdAt;
     const date = new Date(message.createdAt);
-    if (Number.isFinite(date.getTime())) timestamp.title = date.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US');
-    header.append(create('strong', '', user ? t('You', 'Bạn') : agent.name), timestamp);
+    if (Number.isFinite(date.getTime())) timestamp.title = date.toLocaleString(formatLocale());
+    header.append(create('strong', '', user ? translate('runtime_chat_view_you') : agent.name), timestamp);
     bubble.append(header);
 
     const content = create('div', 'runtime-content');
     if (user && teamManaged) renderTeamInput(content, message.content, message.id, teamInputOpen);
     else if (user) content.textContent = message.content;
     else if (message.content) renderMarkdown(content, message.content);
-    else if (message.status === 'running') content.append(create('p', 'message-wait', t('Waiting for response…', 'Đang chờ phản hồi…')));
+    else if (message.status === 'running') content.append(create('p', 'message-wait', translate('runtime_chat_view_waiting_for_response')));
 
     if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded, openGroups, openDetails));
     bubble.append(content);
 
     if (!user && message.error) {
         const details = create('details', 'runtime-run-details');
-        details.append(create('summary', '', t('Error details', 'Chi tiết lỗi')), create('p', 'runtime-error', errorText(message.error)));
+        details.append(create('summary', '', translate('runtime_chat_view_error_details')), create('p', 'runtime-error', errorText(message.error)));
         details.open = message.status === 'failed';
         bubble.append(details);
     }
@@ -633,14 +633,14 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
             bubble.append(status);
         } else {
             status.classList.add('response-actions');
-            if (message.content) status.append(copyButton(t('Copy response', 'Sao chép phản hồi'), message.content, 'response-icon runtime-response-copy', true));
+            if (message.content) status.append(copyButton(translate('runtime_chat_view_copy_response'), message.content, 'response-icon runtime-response-copy', true));
             const info = responseInfo(message, infoOpen);
             if (!teamManaged && message.status === 'completed' && message.content) status.append(createBranchButton(message));
             status.append(info.trigger, progress);
             bubble.append(status, info.panel);
         }
         if (message.status === 'failed' || message.status === 'interrupted') {
-            const retry = actionButton('retry-turn', t('Retry', 'Thử lại'), 'runtime-retry');
+            const retry = actionButton('retry-turn', translate('runtime_chat_view_retry'), 'runtime-retry');
             retry.dataset.turn = message.turnId;
             bubble.append(retry);
         }
@@ -667,7 +667,7 @@ export function renderMessages(
     const stickToBottom = transcript.scrollHeight - scrollTop - transcript.clientHeight < 80;
     const container = create('div', 'transcript-inner');
 
-    if (loading && !messages.length) container.append(create('p', 'runtime-empty', t('Loading conversation…', 'Đang tải hội thoại…')));
+    if (loading && !messages.length) container.append(create('p', 'runtime-empty', translate('runtime_chat_view_loading_conversation')));
 
     const opened = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-turn][open]')].map(details => details.dataset.toolTurn));
     const openGroups = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-group][open]')]
@@ -686,11 +686,11 @@ export function renderMessages(
         const welcome = create('div', 'runtime-welcome');
         if (agent.id) {
             welcome.append(avatar(agent, 'welcome-avatar'), create('h2', '', agent.name),
-                create('p', '', newSession ? t('Start a conversation', 'Bắt đầu hội thoại') : t('Send a message to continue', 'Gửi tin nhắn để tiếp tục')));
+                create('p', '', newSession ? translate('runtime_chat_view_start_a_conversation') : translate('runtime_chat_view_send_a_message_to_continue')));
         } else {
-            welcome.append(create('img', 'welcome-logo'), create('h2', '', t('Get started with Clawen', 'Bắt đầu cùng Clawen')),
-                create('p', '', t('Create an AI agent to start your workspace.', 'Tạo một AI agent để bắt đầu không gian làm việc của bạn.')),
-                actionButton('manage-agents', t('Create AI agent', 'Tạo AI agent'), 'welcome-action'));
+            welcome.append(create('img', 'welcome-logo'), create('h2', '', translate('runtime_chat_view_get_started_with_clawen')),
+                create('p', '', translate('runtime_chat_view_create_an_ai_agent_to_start_your')),
+                actionButton('manage-agents', translate('runtime_chat_view_create_ai_agent_alternative'), 'welcome-action'));
             (welcome.firstChild as HTMLImageElement).src = 'icon.png';
         }
         container.append(welcome);
@@ -707,9 +707,9 @@ export function renderMessages(
         const header = create('header', 'message-header');
         header.append(avatar(agent), create('strong', '', agent.name));
         const status = create('div', 'runtime-message-status');
-        status.append(statusDot('running'), create('span', '', t('Getting ready…', 'Đang chuẩn bị…')));
+        status.append(statusDot('running'), create('span', '', translate('runtime_chat_view_getting_ready')));
         const content = create('div', 'runtime-content');
-        content.append(create('p', 'message-wait', t('The agent is preparing a response.', 'Agent đang chuẩn bị phản hồi.')));
+        content.append(create('p', 'message-wait', translate('runtime_chat_view_the_agent_is_preparing_a_response')));
         thinking.append(header, content, status);
 
         container.append(user, thinking);
@@ -834,9 +834,9 @@ export function configureRuntimeChrome(): void {
     element('manageAgents').addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-agents')));
     element('previewChat').hidden = true;
     element('paneWorkspace').hidden = false;
-    element('officeMetaLabel').textContent = t('Workspace', 'Không gian làm việc');
-    document.querySelector<HTMLElement>('.office-caption')!.textContent = t('0 agents', '0 agent');
-    document.querySelector<HTMLElement>('.office-footer .section-label')!.textContent = t('Activity', 'Hoạt động');
+    element('officeMetaLabel').textContent = translate('runtime_chat_view_workspace_alternative');
+    document.querySelector<HTMLElement>('.office-caption')!.textContent = translate('runtime_chat_view_0_agents');
+    document.querySelector<HTMLElement>('.office-footer .section-label')!.textContent = translate('runtime_chat_view_activity');
     element('officeActivityTime').hidden = true;
 
     const sidebar = element('sidebarToggle');
