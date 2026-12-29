@@ -47,7 +47,17 @@ export interface SessionInput {
     title: string;
 }
 
+export interface ForkSessionInput {
+    sessionId: string;
+    throughMessageId?: string;
+}
+
 export interface ChatSession extends SessionInput {
+    forkSourceSessionId?: string;
+    forkSourceMessageId?: string;
+    forkMode?: 'branch' | 'duplicate';
+    forkContextMode?: 'visible-transcript';
+    forkContextTruncated?: boolean;
     id: string;
     providerSessionId: string;
     personal?: boolean;
@@ -146,6 +156,7 @@ export interface RuntimeBinding extends RosterBinding {
     ListMessages(sessionID: string): Promise<ChatMessage[]>;
     ListToolActivity?(sessionID: string): Promise<ToolActivityRecord[]>;
     CreateSession(input: SessionInput): Promise<ChatSession>;
+    ForkSession?(input: ForkSessionInput): Promise<ChatSession>;
     Send(sessionID: string, prompt: string): Promise<Turn>;
     Cancel(sessionID: string): Promise<void>;
 }
