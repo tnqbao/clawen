@@ -49,7 +49,7 @@ func (s *Service) execute(
 		case agentcli.TextDelta:
 			state.failure = s.persistDelta(base, event.Text, &state)
 		case agentcli.SessionStarted:
-			state.failure = s.persistProviderSession(turn.ID, event.SessionID)
+			state.failure = s.persistProviderSession(turn.ID, event.SessionID, session.ForkMode != "")
 		case agentcli.ToolActivity:
 			state.failure = state.forwardTool(s, base, event, true)
 		}
@@ -87,7 +87,7 @@ func (s *Service) persistDelta(base Event, delta string, state *runState) string
 	return ""
 }
 
-func (s *Service) persistProviderSession(turnID, providerSessionID string) string {
+func (s *Service) persistProviderSession(turnID, providerSessionID string, forked bool) string {
 	if providerSessionID == "" {
 		return ""
 	}
@@ -95,7 +95,11 @@ func (s *Service) persistProviderSession(turnID, providerSessionID string) strin
 	ctx, cancel := operationContext()
 	defer cancel()
 
-	if err := s.store.SaveProviderSession(ctx, turnID, providerSessionID); err != nil {
+	save := s.store.SaveProviderSession
+	if forked {
+		save = s.store.SaveForkProviderSession
+	}
+	if err := save(ctx, turnID, providerSessionID); err != nil {
 		return persistenceLost
 	}
 

@@ -38,6 +38,12 @@ type SessionInput struct {
 }
 
 type Session struct {
+	ForkSourceSessionID  string `json:"forkSourceSessionId,omitempty"`
+	ForkSourceMessageID  string `json:"forkSourceMessageId,omitempty"`
+	ForkMode             string `json:"forkMode,omitempty"`
+	ForkContextMode      string `json:"forkContextMode,omitempty"`
+	ForkContextTruncated bool   `json:"forkContextTruncated"`
+
 	ID                string    `json:"id"`
 	AgentID           string    `json:"agentId"`
 	WorkspaceID       string    `json:"workspaceId"`
