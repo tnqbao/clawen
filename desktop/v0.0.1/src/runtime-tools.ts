@@ -1,4 +1,4 @@
-import { normalizeToolAction, normalizeToolDetails, mergeToolDetails } from './tool-display.js';
+import { normalizeToolAction, normalizeToolDetails, mergeToolDetails, chatToolKey } from './tool-display.js';
 import type { RunEvent, ToolActivity, ToolActivityRecord, ToolCategory, ToolStatus, RunStatus } from './runtime-client.js';
 
 const categories = new Set<ToolCategory>(['command', 'file', 'search', 'web', 'mcp', 'tool']);
@@ -117,7 +117,7 @@ export interface ToolActivityGroup {
 function sameCompletedAction(left: ToolActivity, right: ToolActivity): boolean {
     return left.status === 'completed' && right.status === 'completed'
         && left.category === right.category
-        && (normalizeToolAction(left.action) ?? 'generic') === (normalizeToolAction(right.action) ?? 'generic');
+        && chatToolKey(left.action, left.category, left.details) === chatToolKey(right.action, right.category, right.details);
 }
 
 function measuredDuration(tool: ToolActivity): number | undefined {

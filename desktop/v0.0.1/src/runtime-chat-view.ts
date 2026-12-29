@@ -5,7 +5,7 @@ import { renderMarkdown } from './runtime-markdown.js';
 import { copyText } from './runtime-code.js';
 import { projectSidebar } from './runtime-projects-view.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
-import { toolActionLabel } from './tool-display.js';
+import { chatToolLabel } from './tool-display.js';
 import { groupToolActivity } from './runtime-tools.js';
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
@@ -282,8 +282,24 @@ function toolDuration(tool: ToolActivity): HTMLElement {
 }
 
 function runningToolLabel(tool: ToolActivity): string {
-    const label = toolActionLabel(tool.action, tool.category);
+    const label = chatToolLabel(tool.action, tool.category, tool.details);
     return t('Running: ' + label, 'Đang ' + (label.startsWith('Công cụ') ? 'dùng ' : '') + label.charAt(0).toLocaleLowerCase('vi-VN') + label.slice(1));
+}
+
+function hasToolDetails(tool: ToolActivity): boolean {
+    const detail = tool.details;
+    if (!detail) return false;
+
+    return !!detail.command || detail.waitSeconds !== undefined || detail.exitCode !== undefined
+        || detail.resultCount !== undefined || detail.outputBytes !== undefined || !!detail.outputPreview?.length
+        || !!detail.failure;
+}
+
+function unavailableToolDetails(count: number): HTMLElement {
+    const text = count === 1
+        ? t('No further recorded details for this call.', 'Không có thêm chi tiết đã ghi nhận cho lượt gọi này.')
+        : t('No further recorded details for ' + count + ' calls.', 'Không có thêm chi tiết đã ghi nhận cho ' + count + ' lượt gọi.');
+    return create('li', 'runtime-tool-unavailable', text);
 }
 
 function renderToolDetail(tool: ToolActivity): HTMLElement {
@@ -295,16 +311,15 @@ function renderToolDetail(tool: ToolActivity): HTMLElement {
     }
 
     const fields = create('dl', 'runtime-tool-detail-fields');
-    const copyLines: string[] = [t('Status: ', 'Trạng thái: ') + toolStatusLabel(tool)];
+    const copyLines: string[] = [chatToolLabel(tool.action, tool.category, detail), t('Status: ', 'Trạng thái: ') + toolStatusLabel(tool)];
     const elapsed = durationLabel(tool.startedAt, tool.status === 'running' ? Date.now() : tool.updatedAt);
     if (elapsed) copyLines.push((tool.status === 'running' ? t('Elapsed at snapshot: ', 'Thời gian lúc ghi nhận: ') : t('Elapsed: ', 'Thời gian: ')) + elapsed);
     const field = (name: string, value: string, monospace = false) => {
         fields.append(create('dt', '', name), create('dd', monospace ? 'runtime-tool-mono' : '', value));
         copyLines.push(name + ': ' + value);
     };
-    field(t('Tool', 'Công cụ'), detail.tool, true);
+    if (detail.tool !== 'tool_call' && detail.tool !== 'other_tool') field(t('Tool', 'Công cụ'), detail.tool, true);
     if (detail.command) field(t('Command preview', 'Lệnh (đã lọc)'), detail.command, true);
-    else if (detail.commandOmitted) field(t('Command', 'Lệnh'), t('Hidden or unsupported', 'Đã ẩn hoặc chưa hỗ trợ'));
     if (detail.waitSeconds !== undefined) field(t('Requested wait', 'Thời gian chờ'), detail.waitSeconds + 's');
     if (detail.exitCode !== undefined) field(t('Exit code', 'Mã thoát'), String(detail.exitCode), true);
     if (detail.resultCount !== undefined) field(t('Items reported', 'Số mục trả về'), String(detail.resultCount));
@@ -333,34 +348,43 @@ function renderToolDetail(tool: ToolActivity): HTMLElement {
         copyLines.push(note);
     }
     if (detail.commandOmitted || detail.outputOmitted) {
-        const note = t('Sensitive or unsupported arguments/output omitted. This is a safe local summary, not the full raw log.',
-            'Đã ẩn tham số/đầu ra nhạy cảm hoặc chưa hỗ trợ. Đây là bản tóm tắt an toàn, không phải log thô đầy đủ.');
+        const note = t('Some arguments or output omitted for safety.', 'Đã ẩn một số tham số hoặc đầu ra để bảo mật.');
         body.append(create('p', 'runtime-tool-note', note));
         copyLines.push(note);
     }
     const header = create('div', 'runtime-tool-detail-header');
-    header.append(create('span', '', t('Tool details', 'Chi tiết công cụ')),
-        copyButton(t('Copy log', 'Sao chép log'), copyLines.join('\n'), 'runtime-tool-copy'));
+    header.append(create('span', '', t('Recorded details', 'Chi tiết đã ghi nhận')),
+        copyButton(t('Copy details', 'Sao chép chi tiết'), copyLines.join('\n'), 'runtime-tool-copy'));
     body.prepend(header);
     return body;
 }
 
-function renderToolRow(tool: ToolActivity, turnId: string, openDetails: ReadonlySet<string>, label?: string): HTMLElement {
+function renderToolRow(tool: ToolActivity, turnId: string, openDetails: ReadonlySet<string>, index?: number): HTMLElement {
     const row = create('li', 'runtime-tool-item');
+    const expandable = hasToolDetails(tool);
+    const summary = expandable ? create('summary', 'runtime-tool-row') : create('div', 'runtime-tool-row runtime-tool-static');
+    summary.dataset.toolStatus = tool.status;
+
+    const action = chatToolLabel(tool.action, tool.category, tool.details);
+    const command = tool.details?.command;
+    const label = index === undefined ? action : '#' + index + ' · ' + action;
+    summary.title = command ? label + ' · ' + command : label;
+    const description = create('span', 'runtime-tool-label');
+    description.append(create('span', 'runtime-tool-action', label));
+    if (command) description.append(create('code', 'runtime-tool-command', command));
+
+    summary.append(statusDot(tool.status), description,
+        create('span', 'runtime-tool-state', toolStatusLabel(tool)), toolDuration(tool));
+    if (!expandable) {
+        row.append(summary);
+        return row;
+    }
+
     const details = create('details', 'runtime-tool-detail');
     const detailKey = JSON.stringify([turnId, tool.id]);
     details.dataset.toolDetail = detailKey;
     details.dataset.toolOutcome = tool.status;
     details.open = openDetails.has(detailKey);
-
-    const summary = create('summary', 'runtime-tool-row');
-    summary.dataset.toolStatus = tool.status;
-    const action = toolActionLabel(tool.action, tool.category);
-    const command = tool.details?.command;
-    const display = command ? (label ? label + ' · ' + command : command) : label ?? action;
-    summary.title = command ? action + ' · ' + command : action;
-    summary.append(statusDot(tool.status), create('span', 'runtime-tool-label' + (command ? ' runtime-tool-command' : ''), display),
-        create('span', 'runtime-tool-state', toolStatusLabel(tool)), toolDuration(tool));
     details.append(summary, renderToolDetail(tool));
     row.append(details);
     return row;
@@ -387,10 +411,12 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     if (active.length) summary.append(toolDuration(active[0]));
     const rows = create('ul', 'runtime-tool-rows');
 
+    let unavailable = 0;
     for (const group of groupToolActivity(ordered)) {
         const first = group.tools[0];
         if (group.tools.length === 1) {
             rows.append(renderToolRow(first, turnId, openDetails));
+            if (!hasToolDetails(first)) unavailable += 1;
             continue;
         }
 
@@ -400,9 +426,9 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
         repeated.dataset.toolGroup = groupKey;
         repeated.open = openGroups.has(groupKey);
         const groupSummary = create('summary', 'runtime-tool-group-summary');
-        groupSummary.title = toolActionLabel(first.action, first.category);
+        groupSummary.title = chatToolLabel(first.action, first.category, first.details);
         groupSummary.append(statusDot('completed'),
-            create('span', 'runtime-tool-label', toolActionLabel(first.action, first.category)),
+            create('span', 'runtime-tool-label', chatToolLabel(first.action, first.category, first.details)),
             create('span', 'runtime-tool-count', '×' + group.tools.length),
             create('span', 'runtime-tool-state', toolStatusLabels.completed));
         if (group.totalDurationMs !== undefined) {
@@ -411,12 +437,15 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
         }
 
         const children = create('ul', 'runtime-tool-group-rows');
-        group.tools.forEach((tool, index) => children.append(renderToolRow(tool, turnId, openDetails, t('Step ', 'Bước ') + (index + 1))));
+        group.tools.forEach((tool, index) => children.append(renderToolRow(tool, turnId, openDetails, index + 1)));
+        const missing = group.tools.filter(tool => !hasToolDetails(tool)).length;
+        if (missing) children.append(unavailableToolDetails(missing));
         repeated.append(groupSummary, children);
         row.append(repeated);
         rows.append(row);
     }
 
+    if (unavailable) rows.append(unavailableToolDetails(unavailable));
     details.append(summary, rows);
     return details;
 }
