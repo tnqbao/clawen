@@ -18,7 +18,7 @@ type teamReader interface {
 }
 
 const teamRunColumns = `id,lead_agent_id,workspace_id,COALESCE(lead_session_id,''),COALESCE(report_session_id,''),COALESCE(report_turn_id,''),goal,status,revision,created_at,updated_at,project_routed,COALESCE(source_session_id,'')`
-const teamTaskColumns = `id,run_id,worker_agent_id,goal,deliverable,position,status,result,error,created_at,updated_at,required_skill_ids_json,assignment_reason,worker_role`
+const teamTaskColumns = `id,run_id,worker_agent_id,goal,deliverable,position,status,result,error,created_at,updated_at,required_skill_ids_json,assignment_reason,worker_role,skipped,skip_reason`
 const teamAttemptColumns = `id,task_id,run_id,agent_id,provider,COALESCE(session_id,''),COALESCE(turn_id,''),permission,result,error,number,status,created_at,updated_at`
 const teamEventColumns = `sequence,run_id,COALESCE(task_id,''),COALESCE(attempt_id,''),COALESCE(approval_id,''),kind,idempotency_key,status,created_at`
 const teamApprovalColumns = `id,run_id,task_id,attempt_id,workspace_id,agent_id,mode,change_hash,review_json,canonical_root,status,expires_at,created_at,updated_at`
@@ -52,13 +52,26 @@ func scanTeamTask(row scanner) (teamdomain.Task, error) {
 	var v teamdomain.Task
 	var skillJSON string
 	var created, updated int64
-	err := row.Scan(&v.ID, &v.RunID, &v.WorkerAgentID, &v.Goal, &v.Deliverable, &v.Position, &v.Status, &v.Result, &v.Error, &created, &updated, &skillJSON, &v.AssignmentReason, &v.WorkerRole)
+	err := row.Scan(&v.ID, &v.RunID, &v.WorkerAgentID, &v.Goal, &v.Deliverable, &v.Position, &v.Status, &v.Result, &v.Error, &created, &updated, &skillJSON, &v.AssignmentReason, &v.WorkerRole, &v.Skipped, &v.SkipReason)
 	if err == nil {
 		err = json.Unmarshal([]byte(skillJSON), &v.RequiredSkillIDs)
 	}
 	v.CreatedAt, v.UpdatedAt = timestamp(created), timestamp(updated)
 	v.Dependencies = make([]string, 0)
 	return v, scanError(err)
+}
+
+func scanPlanRevision(row scanner) (teamdomain.PlanRevision, error) {
+	var value teamdomain.PlanRevision
+	var raw string
+	var created int64
+
+	err := row.Scan(&value.Revision, &value.Goal, &raw, &created)
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &value.Tasks)
+	}
+	value.CreatedAt = timestamp(created)
+	return value, scanError(err)
 }
 
 func scanTeamAttempt(row scanner) (teamdomain.Attempt, error) {
@@ -162,6 +175,10 @@ func teamSnapshot(ctx context.Context, db teamReader, runID string) (teamdomain.
 		return snap, err
 	}
 	snap.Approvals, err = teamList(ctx, db, "SELECT "+teamApprovalColumns+" FROM workspace_approvals WHERE run_id=? ORDER BY created_at,id", scanTeamApproval, runID)
+	if err != nil {
+		return snap, err
+	}
+	snap.Revisions, err = teamList(ctx, db, "SELECT revision,goal,tasks_json,created_at FROM team_plan_revisions WHERE run_id=? ORDER BY revision", scanPlanRevision, runID)
 	if err != nil {
 		return snap, err
 	}
