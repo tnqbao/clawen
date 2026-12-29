@@ -48,6 +48,11 @@ def run(base):
         office = page.locator("#panel-office")
         chat = page.locator("#panel-chat")
         expect(office.locator(".office-header-actions #detachOffice")).to_be_visible()
+        expect(office.locator("#detachOffice")).to_have_attribute("aria-label", "Open Office in a separate window")
+        assert page.locator(".panel-drag-grip").count() == 0
+        assert office.locator(".office-header").evaluate(
+            "node => getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
+        ) == "no-drag"
         expect(office.locator(".office-header-actions #maximizeOffice")).to_be_visible()
         assert office.locator(".panel-title svg").count() == 0
         assert size(office.locator("#maximizeOffice"))["x"] > size(office.locator("#detachOffice"))["x"]
@@ -55,6 +60,13 @@ def run(base):
         fits(page, office, ".office-header-actions button, .native-window-controls button")
         fits(page, chat, ".pane-actions .pane-icon, .native-window-controls button")
         page.screenshot(path=str(ROOT / "qa/workspace-header-wide.png"))
+        expect(office.locator("#detachOffice .office-window-action-label")).to_be_hidden()
+        office.locator("#maximizeOffice").click()
+        expect(office.locator("#detachOffice .office-window-action-label")).to_have_text("New window")
+        expect(office.locator("#detachOffice .office-window-action-label")).to_be_visible()
+        office.locator("#maximizeOffice").click()
+        expect(chat).to_be_visible()
+
 
         page.locator("#railChat").click()
         page.locator("#sidebarToggle").click()

@@ -1,49 +1,18 @@
-.panel-drag-grip {
-    display: none;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 22px;
-    width: 22px;
-    height: 25px;
-    padding: 0;
-    border: 0;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--muted);
+/* The title and empty tab strip are the drag surface, not another button.
+   Window-manager dragging remains on its own native chrome region. */
+.workspace[data-panel-reorder="true"] [data-drag-panel],
+html[data-office-detach-available="true"] [data-drag-panel="office"] {
+    --wails-draggable: no-drag;
     cursor: grab;
-    touch-action: none;
+    user-select: none;
 }
-
-.workspace[data-panel-reorder="true"] .panel-drag-grip,
-html[data-office-detach-available="true"] .panel-drag-grip[data-drag-panel="office"] {
-    display: inline-flex;
+.workspace[data-panel-reorder="true"] [data-drag-panel]:focus-visible {
+    outline: 2px solid var(--focus, var(--blue));
+    outline-offset: -2px;
 }
-
-.workspace[data-panel-reorder="true"] .chat-pane:not(.pane-focused) .panel-drag-grip {
-    display: none;
-}
-
-.panel-drag-grip:hover,
-.panel-drag-grip:focus-visible {
-    color: var(--text);
-    background: var(--hover);
-}
-
-.panel-drag-grip svg {
-    width: 15px;
-    height: 15px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.4;
-    stroke-linecap: round;
-}
-
-.conversation-label:has(.panel-drag-grip) {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-.conversation-label[hidden] { display: none; }
+[data-drag-panel] :is(button, summary, [role="tab"], a) { cursor: pointer; }
+[data-drag-panel] .native-window-controls { --wails-draggable: drag; cursor: default; }
+[data-drag-panel] .native-window-controls button { cursor: default; }
 
 .workspace.panel-drag-active { user-select: none; cursor: grabbing; }
 .panel-drag-active .panel-drag-grabbing { cursor: grabbing; }
