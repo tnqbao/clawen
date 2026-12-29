@@ -68,8 +68,8 @@ func (s *Store) CreateTeamApproval(ctx context.Context, input teamdomain.Approva
 	if err != nil {
 		return empty, err
 	}
-	if attempt.Status != teamdomain.WaitingApproval {
-		return empty, ErrConflict
+	if err := validateApprovalAttempt(ctx, tx, attempt); err != nil {
+		return empty, err
 	}
 	run, err := getTeamRun(ctx, tx, attempt.RunID)
 	if err != nil {
@@ -92,13 +92,22 @@ func (s *Store) CreateTeamApproval(ctx context.Context, input teamdomain.Approva
 		return empty, err
 	}
 	var active bool
-	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM workspace_approvals WHERE attempt_id=? AND status IN ('proposed','approved'))", attempt.ID).Scan(&active)
+	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM workspace_approvals WHERE attempt_id=? AND status IN ('proposed','approved','consumed'))", attempt.ID).Scan(&active)
 	if err != nil {
 		return empty, err
 	}
 	if active {
 		return empty, ErrConflict
 	}
+	var used bool
+	err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM workspace_approvals WHERE attempt_id=? AND change_hash=? AND status IN ('consumed','applied','apply-failed','recovery-required'))", attempt.ID, input.ChangeHash).Scan(&used)
+	if err != nil {
+		return empty, err
+	}
+	if used {
+		return empty, ErrConflict
+	}
+
 	id, err := newID()
 	if err != nil {
 		return empty, err
@@ -160,8 +169,8 @@ func (s *Store) transitionTeamApproval(ctx context.Context, id, key string, stat
 	if err != nil {
 		return empty, err
 	}
-	if attempt.Status != teamdomain.WaitingApproval {
-		return empty, ErrConflict
+	if err := validateApprovalAttempt(ctx, tx, attempt); err != nil {
+		return empty, err
 	}
 	approval, err = updateApproval(ctx, tx, approval.ID, status, kind, key, now)
 	if err != nil {
@@ -193,8 +202,8 @@ func (s *Store) ConsumeTeamApproval(ctx context.Context, input teamdomain.Approv
 	if err != nil {
 		return empty, err
 	}
-	if attempt.Status != teamdomain.WaitingApproval {
-		return empty, ErrConflict
+	if err := validateApprovalAttempt(ctx, tx, attempt); err != nil {
+		return empty, err
 	}
 	workspace, err := getWorkspace(ctx, tx, a.WorkspaceID)
 	if err != nil {
@@ -235,4 +244,67 @@ func revokePendingApprovals(ctx context.Context, tx *sql.Tx, attemptID string, n
 }
 func revokeExpiredApprovals(ctx context.Context, tx *sql.Tx, attemptID string, now int64) error {
 	return revokeApprovals(ctx, tx, "UPDATE workspace_approvals SET status='revoked',updated_at=? WHERE attempt_id=? AND status IN ('proposed','approved') AND expires_at<=? RETURNING "+teamApprovalColumns, []any{now, attemptID, now}, now)
+}
+
+// Only a current live wait-for-edit or immutable completed task can issue
+// a separate reviewed edit. No provider output can grant this permission.
+func validateApprovalAttempt(ctx context.Context, tx *sql.Tx, attempt teamdomain.Attempt) error {
+	if attempt.Status != teamdomain.WaitingApproval && attempt.Status != teamdomain.Completed {
+		return ErrConflict
+	}
+	var current bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM team_tasks t JOIN team_runs r ON r.id=t.run_id
+ WHERE t.id=? AND t.status=? AND r.status NOT IN ('cancelled','rejected')
+ AND ?=(SELECT MAX(number) FROM task_attempts WHERE task_id=t.id)
+ )`, attempt.TaskID, attempt.Status, attempt.Number).Scan(&current)
+	if err != nil {
+		return err
+	}
+	if !current {
+		return ErrConflict
+	}
+	return nil
+}
+
+// FinalizeTeamApproval records the engine's actual apply result. The
+// consumed grant remains single-use regardless of success or failure.
+func (s *Store) FinalizeTeamApproval(ctx context.Context, input teamdomain.ApprovalFinalize) (teamdomain.Approval, error) {
+	var empty teamdomain.Approval
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return empty, err
+	}
+	defer tx.Rollback()
+	a, err := getTeamApproval(ctx, tx, input.ApprovalID)
+	if err != nil {
+		return empty, err
+	}
+	if input.Applied && input.RecoveryRequired {
+		return empty, ErrInvalid
+	}
+	status := teamdomain.ApprovalApplyFailed
+	if input.RecoveryRequired {
+		status = teamdomain.ApprovalRecoveryRequired
+	}
+	if input.Applied {
+		status = teamdomain.ApprovalApplied
+	}
+	if a.Status == status {
+		return a, tx.Commit()
+	}
+	if a.Status != teamdomain.ApprovalConsumed {
+		return empty, ErrConflict
+	}
+	a, err = updateApproval(ctx, tx, a.ID, status, "approval-"+string(status), "", teamNow())
+	if err != nil {
+		return empty, err
+	}
+	return a, tx.Commit()
+}
+
+func teamEditInProgress(ctx context.Context, tx *sql.Tx, runID, taskID string) (bool, error) {
+	var busy bool
+	err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM workspace_approvals WHERE run_id=? AND (?='' OR task_id=?) AND status='consumed')", runID, taskID, taskID).Scan(&busy)
+	return busy, err
 }

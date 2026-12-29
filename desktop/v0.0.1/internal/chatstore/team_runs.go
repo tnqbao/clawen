@@ -3,7 +3,9 @@ package chatstore
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"gauas.local/clawen/internal/teamdomain"
@@ -102,7 +104,7 @@ func validateTeamIdentities(ctx context.Context, tx *sql.Tx, input teamdomain.Cr
 		return nil
 	}
 	var exists bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE id=? AND agent_id=? AND workspace_id=? AND personal=0)`, input.LeadSessionID, input.LeadAgentID, input.WorkspaceID).Scan(&exists)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE id=? AND agent_id=? AND workspace_id=? AND personal=0 AND status='completed')`, input.LeadSessionID, input.LeadAgentID, input.WorkspaceID).Scan(&exists)
 	if err != nil {
 		return err
 	}
@@ -123,6 +125,22 @@ func (s *Store) CreateTeamRun(ctx context.Context, input teamdomain.CreateRun) (
 	}
 	defer tx.Rollback()
 
+	if input.LeadSessionID != "" {
+		id, err := findLeadTeamRun(ctx, tx, input.LeadSessionID)
+		if err != nil {
+			return empty, err
+		}
+		if id != "" {
+			snap, err := teamSnapshot(ctx, tx, id)
+			if err != nil {
+				return empty, err
+			}
+			if !sameTeamProposal(snap, input) {
+				return empty, ErrConflict
+			}
+			return snap, tx.Commit()
+		}
+	}
 	if err := validateTeamIdentities(ctx, tx, input); err != nil {
 		return empty, err
 	}
@@ -280,4 +298,41 @@ func (s *Store) BindTeamReport(ctx context.Context, input teamdomain.BindReport)
 		return empty, err
 	}
 	return commitTeamSnapshot(ctx, tx, run.ID)
+}
+
+func findLeadTeamRun(ctx context.Context, tx *sql.Tx, sessionID string) (string, error) {
+	var id string
+	err := tx.QueryRowContext(ctx, "SELECT id FROM team_runs WHERE lead_session_id=?", sessionID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+func sameTeamProposal(snapshot teamdomain.Snapshot, input teamdomain.CreateRun) bool {
+	run := snapshot.Run
+	if run.Goal != input.Goal || run.WorkspaceID != input.WorkspaceID || run.LeadAgentID != input.LeadAgentID || run.LeadSessionID != input.LeadSessionID || len(snapshot.Tasks) != len(input.Tasks) {
+		return false
+	}
+	ids := make(map[string]string, len(input.Tasks))
+	for i, task := range input.Tasks {
+		saved := snapshot.Tasks[i]
+		if saved.WorkerAgentID != task.WorkerAgentID || saved.Goal != task.Goal || saved.Deliverable != task.Deliverable {
+			return false
+		}
+		ids[task.ID] = saved.ID
+	}
+	for i, task := range input.Tasks {
+		deps := make([]string, 0, len(task.Dependencies))
+		for _, id := range task.Dependencies {
+			deps = append(deps, ids[id])
+		}
+		slices.Sort(deps)
+		saved := slices.Clone(snapshot.Tasks[i].Dependencies)
+		slices.Sort(saved)
+		if !slices.Equal(deps, saved) {
+			return false
+		}
+	}
+	return true
 }
