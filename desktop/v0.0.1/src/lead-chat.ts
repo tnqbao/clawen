@@ -357,7 +357,7 @@ export class LeadChat {
                 this.binding!.RequestTeamReport!({ runId: run.id, key: key() })), true, busy));
         }
         if (run.reportSessionId) controls.append(action(t('Report conversation', 'Hội thoại báo cáo'), () => this.open(run.reportSessionId!)));
-        controls.append(action(t('Task details', 'Chi tiết tác vụ'), () => window.dispatchEvent(new Event('clawen:open-team-tasks'))));
+        controls.append(action(t('Task details', 'Chi tiết tác vụ'), () => window.dispatchEvent(new CustomEvent('clawen:open-team-tasks', { detail: { runId: run.id } }))));
         if (this.notice.has(run.id)) card.append(node('p', 'team-task-error', this.notice.get(run.id)!));
 
         card.append(controls);
