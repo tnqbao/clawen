@@ -1,8 +1,9 @@
 import { type AgentID, type ChatSession } from './runtime-client.js';
+import type { ModelOptions } from './runtime-model-picker.js';
 
 export type SplitDirection = 'horizontal' | 'vertical';
 
-export interface ChatTab {
+export interface ChatTab extends ModelOptions {
     id: string;
     sessionID?: string;
     agentId: AgentID;
@@ -42,6 +43,7 @@ function sessionTab(session: ChatSession): ChatTab {
         sessionID: session.id,
         agentId: session.agentId,
         provider: session.provider,
+        model: session.model, effort: session.effort,
         workingDir: session.workingDir,
         workspaceId: session.workspaceId,
         placeholder: false,
@@ -90,6 +92,8 @@ export class PaneWorkspace {
                 tab.agentId = tab.placeholder ? this.defaultAgent : '';
                 tab.placeholder = true;
                 tab.provider = '';
+                tab.model = '';
+                tab.effort = '';
                 tab.workingDir = '';
                 tab.workspaceId = undefined;
             }
@@ -146,6 +150,7 @@ export class PaneWorkspace {
             sessionID: session.id,
             agentId: session.agentId,
             provider: session.provider,
+            model: session.model, effort: session.effort,
             workingDir: session.workingDir,
             workspaceId: session.workspaceId,
             placeholder: false,
@@ -191,6 +196,8 @@ export class PaneWorkspace {
                         tabs.push({
                             ...newTab(this.agentIDs.has(tab.agentId) ? tab.agentId : this.defaultAgent, !explicit),
                             id: tab.id, provider: typeof tab.provider === 'string' ? tab.provider : '',
+                            model: typeof tab.model === 'string' ? tab.model : '',
+                            effort: typeof tab.effort === 'string' ? tab.effort : '',
                         });
                     }
 
