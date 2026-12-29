@@ -1,6 +1,8 @@
 import { locale, t, type Locale } from './i18n.js';
 import type { OfficeAgent } from './runtime-roster.js';
 import type { SummonCommand } from './runtime-summon.js';
+import { localizeActivityLabel } from './tool-display.js';
+import { normalizeOfficeTeamState, OfficeTeamProjection, type OfficeTeamState } from './team-office-state.js';
 
 export type OfficeTheme = 'light' | 'dark' | 'dracula';
 export interface OfficeState {
@@ -9,6 +11,7 @@ export interface OfficeState {
     summon: { id: string; token: number } | null;
     theme: OfficeTheme;
     locale: Locale;
+    team?: OfficeTeamState | null;
 }
 
 export interface OfficeEvent {
@@ -48,8 +51,18 @@ export class OfficeWindowController {
     private state: OfficeState = { agents: [], selected: '', summon: null, theme: theme(), locale: locale() };
     private publishing = false;
     private dirty = false;
+    private readonly teamHeader = new OfficeTeamProjection();
 
     constructor(private readonly frame: HTMLIFrameElement, private readonly hooks: Hooks) {
+        window.addEventListener('clawen:team-office-state', event => {
+            this.team((event as CustomEvent<unknown>).detail);
+        });
+        window.addEventListener('message', event => {
+            if (event.source === this.frame.contentWindow && event.data?.type === 'clawen-office-ready') {
+                this.sendTeam(true);
+            }
+        });
+
         const native = window as NativeOffice;
         if (!this.binding || !native.runtime?.EventsOn) return;
 
@@ -90,6 +103,9 @@ export class OfficeWindowController {
         this.state = { ...this.state, agents };
         this.postDocked({ type: 'clawen-runtime-presence', agents });
         this.publish();
+        // The chat roster may update its header in the same call stack.
+        // Merge durable team presence afterwards, without adding fake chats.
+        if (this.state.team) queueMicrotask(() => this.renderTeamHeader());
     }
 
     select(id: string, notifyDocked = true): void {
@@ -128,6 +144,37 @@ export class OfficeWindowController {
         } catch {
             this.hooks.notice(t('Could not dock the office window.', 'Không thể đưa văn phòng về ứng dụng.'));
         }
+    }
+
+    private team(value: unknown): void {
+        const team = normalizeOfficeTeamState(value);
+        if (!team || (this.state.team && team.sequence < this.state.team.sequence)) return;
+
+        this.state = { ...this.state, team };
+        this.teamHeader.accept(team, false);
+        this.renderTeamHeader();
+        this.sendTeam(false);
+        this.publish();
+    }
+
+    private renderTeamHeader(): void {
+        const running = this.state.agents.filter(agent => agent.status === 'running' || this.teamHeader.agent(agent.id).running);
+        const present = this.state.agents.filter(agent => agent.status === 'running' || agent.openChats > 0 || this.teamHeader.agent(agent.id).present);
+        const status = document.getElementById('officeStatus');
+        if (status) {
+            status.textContent = running.length ? running.length + t(' working', ' đang làm việc')
+                : present.length + t(' present', ' đang có mặt');
+            status.title = status.textContent;
+        }
+
+        const activity = document.getElementById('activityText');
+        if (activity) activity.textContent = running.length
+            ? running.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)).join(', ')
+            : t('No tasks running', 'Không có tác vụ đang chạy');
+    }
+
+    private sendTeam(reconcile: boolean): void {
+        if (this.state.team) this.postDocked({ type: 'clawen-team-state', team: this.state.team, reconcile });
     }
 
     private postDocked(message: object): void {
@@ -184,6 +231,7 @@ export class OfficeWindowController {
             delete document.documentElement.dataset.officeDetached;
             if (previous === 'detached') {
                 this.postDocked({ type: 'clawen-shell-select', id: this.state.selected });
+                this.sendTeam(true);
                 this.hooks.change(false);
             } else if (previous === 'opening') {
                 this.hooks.notice(t('The office window did not start. Office is still docked.', 'Cửa sổ văn phòng chưa khởi động. Văn phòng vẫn nằm trong ứng dụng.'));

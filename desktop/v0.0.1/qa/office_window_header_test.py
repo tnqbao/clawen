@@ -41,7 +41,7 @@ def verify(base):
             page.add_init_script(MOCK + "if (window === window.top) window.fixture.state = " + json.dumps(initial) + ";")
             page.route("**/office/index.html", lambda route: route.fulfill(
                 status=200, content_type="text/html",
-                body="<script>parent.postMessage({type:'clawen-office-ready'}, '*')</script>"))
+                body="<script>window.received=[];addEventListener('message', e=>received.push(e.data));parent.postMessage({type:'clawen-office-ready'}, '*')</script>"))
             page.goto(base + "/office-window.html")
             page.wait_for_function("fixture.relays.some(event => event.type === 'ready')")
             expect(page.locator("html")).to_have_attribute("data-theme", theme)
@@ -59,6 +59,19 @@ def verify(base):
             expect(page.locator("#officeWindowStatus")).to_have_text(
                 "1 present" if locale == "en" else "1 đang có mặt")
             expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+
+            # A team worker with no active chat still counts as working;
+            # the detached renderer receives an initial baseline, then live state.
+            team = {"sequence": 10, "tasks": [{"id": "task", "runId": "run", "leadId": "lead",
+                     "workerId": "a", "attemptId": "attempt", "status": "running"}], "events": []}
+            page.evaluate("state => fixture.push(state)", {**updated, "team": team})
+            expect(page.locator("#officeWindowStatus")).to_have_text(status)
+            page.wait_for_function("document.querySelector('iframe').contentWindow.received.some(e=>e.type==='clawen-team-state'&&e.reconcile&&e.team.sequence===10)")
+            team = {"sequence": 11, "tasks": [{**team["tasks"][0], "status": "cancelled"}], "events": []}
+            page.evaluate("state => fixture.push(state)", {**updated, "team": team})
+            expect(page.locator("#officeWindowStatus")).to_have_text(
+                "1 present" if locale == "en" else "1 đang có mặt")
+            page.wait_for_function("document.querySelector('iframe').contentWindow.received.some(e=>e.type==='clawen-team-state'&&!e.reconcile&&e.team.sequence===11)")
 
             page.set_viewport_size({"width": 320, "height": 600})
             expect(page.locator("#dockOffice")).to_be_visible()

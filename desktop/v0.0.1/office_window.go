@@ -39,12 +39,38 @@ type officeSummon struct {
 	Token int64  `json:"token"`
 }
 
+// Only presentation IDs, statuses and order cross the detached Office pipe.
+type officeTeamTask struct {
+	ID        string `json:"id"`
+	RunID     string `json:"runId"`
+	LeadID    string `json:"leadId"`
+	WorkerID  string `json:"workerId"`
+	Status    string `json:"status"`
+	AttemptID string `json:"attemptId"`
+}
+
+type officeTeamEvent struct {
+	Sequence  int64  `json:"sequence"`
+	RunID     string `json:"runId"`
+	TaskID    string `json:"taskId"`
+	AttemptID string `json:"attemptId"`
+	Kind      string `json:"kind"`
+	Status    string `json:"status"`
+}
+
+type officeTeamState struct {
+	Sequence int64             `json:"sequence"`
+	Tasks    []officeTeamTask  `json:"tasks"`
+	Events   []officeTeamEvent `json:"events"`
+}
+
 type officeState struct {
-	Agents   []officeAgent `json:"agents"`
-	Selected string        `json:"selected"`
-	Summon   *officeSummon `json:"summon"`
-	Theme    string        `json:"theme"`
-	Locale   string        `json:"locale"`
+	Agents   []officeAgent    `json:"agents"`
+	Selected string           `json:"selected"`
+	Summon   *officeSummon    `json:"summon"`
+	Theme    string           `json:"theme"`
+	Locale   string           `json:"locale"`
+	Team     *officeTeamState `json:"team,omitempty"`
 }
 
 type officeEvent struct {
