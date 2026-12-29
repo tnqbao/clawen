@@ -117,11 +117,19 @@ func TestInteractiveTerminal(t *testing.T) {
 	events := newRecorder()
 	manager := testManager(t, events)
 	session := openTestShell(t, manager)
+	if session.Shell != "Bash" && session.Shell != "sh" {
+		t.Fatalf("unexpected shell name: %q", session.Shell)
+	}
 
 	writeTestInput(t, manager, session.ID, "printf 'TERM_%s\\n' READY; pwd\n")
 	events.wait(t, func() bool {
 		output := events.output[session.ID]
 		return strings.Contains(output, "TERM_READY") && strings.Contains(output, session.CWD)
+	})
+
+	writeTestInput(t, manager, session.ID, "printf '\\033[32mCOLOR_%s\\033[0m\\n' READY\n")
+	events.wait(t, func() bool {
+		return strings.Contains(events.output[session.ID], "\x1b[32mCOLOR_READY\x1b[0m")
 	})
 
 	if err := manager.ResizeTerminal(session.ID, 103, 37); err != nil {

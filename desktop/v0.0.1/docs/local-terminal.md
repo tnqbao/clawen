@@ -17,7 +17,7 @@ Expose the following methods on the native `main.Runtime` binding:
 | Method | Result |
 | --- | --- |
 | `PickWorkspace()` | Selected absolute directory, or empty on cancellation |
-| `OpenTerminal(cwd, cols, rows)` | `{id, cwd}` |
+| `OpenTerminal(cwd, cols, rows)` | `{id, cwd, shell}` |
 | `WriteTerminal(id, data)` | Queues user keyboard/paste input |
 | `ResizeTerminal(id, cols, rows)` | Resizes the PTY |
 | `CloseTerminal(id)` | Stops and cleans up the terminal |
@@ -52,8 +52,13 @@ No CDN or external runtime fetch is used. Run the frontend build before building
 the Go desktop binary.
 
 On Linux the service starts Bash (without user's startup scripts) or POSIX sh.
-Windows uses the system command shell with AutoRun disabled and Windows ConPTY
-(via go-pty v0.2.3). Native Linux PTY tests verify input, output, UTF-8, resize,
+Windows prefers an installed Git Bash (providing GNU commands such as
+`ls -l`), then PowerShell (standard installation or an absolute executable
+on PATH), Windows PowerShell, and Command Prompt with AutoRun disabled.
+Bash and PowerShell start without profile scripts. All use Windows ConPTY
+(via go-pty v0.2.3). The shell name is reported by the native session. ANSI
+colors are rendered using the selected xterm theme; shell-specific commands
+remain native (`ls` in PowerShell, `dir` in Command Prompt). Native Linux PTY tests verify input, output, UTF-8, resize,
 exit, cancellation, background session job cleanup, bounded sessions and
 concurrent shutdown. The Windows target is cross-compiled; a native Windows
 ConPTY run is still required before claiming Windows runtime validation.

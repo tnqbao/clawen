@@ -40,6 +40,10 @@ body {
 }
 
 .terminal-title svg { color: var(--muted); }
+#terminalShellName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 450px) {
+    .terminal-title { min-width: 0; flex: 0 1 auto; max-width: 44%; }
+}
 body[data-terminal-running="true"] .terminal-title {
     border-bottom-color: var(--accent);
 }

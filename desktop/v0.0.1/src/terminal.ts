@@ -7,6 +7,7 @@ import { terminalTheme } from "./terminal-theme.js";
 interface TerminalSession {
   id: string;
   cwd: string;
+  shell?: string;
 }
 
 interface TerminalEvent {
@@ -106,6 +107,7 @@ class TerminalView {
   private readonly openButton = element<HTMLButtonElement>("openTerminal");
   private readonly closeButton = element<HTMLButtonElement>("closeTerminal");
   private readonly pathLabel = element("workspacePath");
+  private readonly shellLabel = element("terminalShellName");
   private readonly openLabel = element("openTerminalLabel");
   private readonly clearButton = element<HTMLButtonElement>("clearTerminal");
   private readonly expandButton = element<HTMLButtonElement>("expandTerminal");
@@ -404,6 +406,9 @@ class TerminalView {
 
       this.sessionID = session.id;
       this.hasOpened = true;
+      const shell = session.shell || "Shell";
+      this.shellLabel.textContent = shell;
+      this.shellLabel.title = shell;
       this.status(t("Local terminal running.", "Terminal cục bộ đang chạy."), true);
       this.pathLabel.title = session.cwd;
       this.chooseButton.title = session.cwd;
