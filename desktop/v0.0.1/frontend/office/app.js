@@ -49,7 +49,7 @@ const STATION_LAYOUT=Object.freeze({
  pc_compact:{"size":[160,245],"foot":[79.5,233],"worldWidth":36},
 });
 // Independent default work modes, matching Marvis' six roles and five native screen clips.
-const theme=[{id:'black',label:'Minh',initial:0,work:'work-main',phase:0},{id:'orange',label:'Cam',initial:1,work:'work-app',phase:.12},{id:'calico',label:'Tam thể',initial:2,work:'work-windows',phase:.24},{id:'cat4',label:'Mướp',initial:3,work:'work-browser',phase:.05},{id:'cat5',label:'Siamese',initial:4,work:'work-file',phase:.4},{id:'cat6',label:'Trắng',initial:5,work:'work-browser',phase:.55}];
+const theme=[{id:'black',label:t('Black','Đen'),initial:0,work:'work-main',phase:0},{id:'orange',label:'Cam',initial:1,work:'work-app',phase:.12},{id:'calico',label:'Tam thể',initial:2,work:'work-windows',phase:.24},{id:'cat4',label:'Mướp',initial:3,work:'work-browser',phase:.05},{id:'cat5',label:'Siamese',initial:4,work:'work-file',phase:.4},{id:'cat6',label:'Trắng',initial:5,work:'work-browser',phase:.55}];
 const deskTemplates=[
  {id:0,x:480,y:102,desk:'desk_boss',chair:'chair_boss',screen:'screen',pc:'pc_boss'},
  {id:1,x:840,y:102,desk:'desk',chair:'ergonomic_chair',screen:'screen',pc:'pc'},
