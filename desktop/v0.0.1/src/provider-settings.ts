@@ -15,9 +15,9 @@ type SettingsSection = 'general' | 'appearance' | 'agents' | 'providers' | 'proj
 const SECTIONS: Record<SettingsSection, { title: string; description: string; icon: string; group: string }> = {
     general: { title: t("General", 'Tổng quan'), description: t("General workspace preferences.", 'Thiết lập chung cho không gian làm việc.'), icon: 'M3 9l7-6 7 6v8H3zM8 17v-5h4v5', group: t("Application", 'Ứng dụng') },
     appearance: { title: t("Appearance", 'Giao diện'), description: t("Workspace theme and layout.", 'Màu sắc và bố cục workspace.'), icon: 'M10 3a7 7 0 1 0 7 7h-7zM13 3v4h4', group: t("Application", 'Ứng dụng') },
-    agents: { title: 'AI agents', description: t("Manage your AI agents, personas and permissions.", 'Quản lý đội ngũ AI, persona và quyền hạn.'), icon: 'M4 6h12v11H4zM8 10h.1m4 0h.1M7 14h6M10 3v3', group: 'Agents' },
+    agents: { title: 'AI agents', description: t("Create agents and configure their roles, skills, AI providers and permissions.", 'Tạo agent và cấu hình vai trò, kỹ năng, provider AI và quyền hạn.'), icon: 'M4 6h12v11H4zM8 10h.1m4 0h.1M7 14h6M10 3v3', group: 'Agents' },
     providers: { title: 'Providers', description: t("Manage agent CLIs and local authentication.", 'Quản lý CLI agent và xác thực trên máy.'), icon: 'M7 3v5m6-5v5M5 8h10v3a5 5 0 0 1-10 0zm5 8v3', group: 'Agents' },
-    projects: { title: t("Projects & workspaces", 'Dự án & workspace'), description: t("Manage local working directories.", 'Quản lý các thư mục làm việc cục bộ.'), icon: 'M3 6h5l2 2h7v9H3z', group: 'Workspace' },
+    projects: { title: t("Projects & workspaces", 'Dự án & workspace'), description: t("Manage project teams and local working directories.", 'Quản lý đội ngũ dự án và thư mục làm việc cục bộ.'), icon: 'M3 6h5l2 2h7v9H3z', group: 'Workspace' },
     about: { title: t("About", 'Giới thiệu'), description: t("About Clawen and local-first data.", 'Thông tin về Clawen và dữ liệu local-first.'), icon: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 6v5m0-7h.01', group: t("Information", 'Thông tin') },
 };
 
@@ -99,6 +99,7 @@ export class ProviderSettings {
     private draft?: ProviderConfiguration;
     private operation?: Operation;
     private selectedAgent?: string;
+    private selectedProject?: string;
     private revision = 0;
     private opener?: HTMLElement;
     private message = '';
@@ -169,9 +170,9 @@ export class ProviderSettings {
         (document.getElementById('workspace') || document.body).append(this.page);
 
         window.addEventListener(OPEN_SETTINGS, event => {
-            const detail = (event as CustomEvent<{ section?: string; agentId?: string }>).detail;
+            const detail = (event as CustomEvent<{ section?: string; agentId?: string; projectId?: string }>).detail;
             const requested = detail?.section;
-            this.open(isSection(requested) ? requested : 'general', detail?.agentId);
+            this.open(isSection(requested) ? requested : 'general', detail?.agentId, detail?.projectId);
         });
         window.addEventListener('clawen:close-settings', () => this.close());
         window.addEventListener('clawen:language-change-blocked', event => {
@@ -191,7 +192,7 @@ export class ProviderSettings {
 
     get connected(): boolean { return !!binding(); }
 
-    open(section: SettingsSection = 'general', agentId?: string): void {
+    open(section: SettingsSection = 'general', agentId?: string, projectId?: string): void {
         if (this.page.hidden) {
             this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
             this.page.hidden = false;
@@ -202,7 +203,7 @@ export class ProviderSettings {
             window.dispatchEvent(new CustomEvent('clawen:settings-visibility'));
         }
 
-        this.selectSection(section, agentId);
+        this.selectSection(section, agentId, projectId);
         this.nav.get(section)?.focus();
     }
 
@@ -230,11 +231,12 @@ export class ProviderSettings {
         for (const group of this.groups.values()) group.hidden = !group.querySelector('button:not([hidden])');
     }
 
-    private selectSection(section: SettingsSection, agentId?: string): void {
+    private selectSection(section: SettingsSection, agentId?: string, projectId?: string): void {
         if (this.operation) return;
 
         this.section = section;
         this.selectedAgent = section === 'agents' ? agentId : undefined;
+        this.selectedProject = section === 'projects' ? projectId : undefined;
         this.draft = undefined;
         this.setNotice('');
         this.page.querySelector('.settings-scroll')?.scrollTo(0, 0);
@@ -310,7 +312,10 @@ export class ProviderSettings {
                 mountRosterSettings(this.body, 'agents', () => this.close(), this.selectedAgent);
                 this.selectedAgent = undefined;
                 return;
-            case 'projects': mountRosterSettings(this.body, 'projects', () => this.close()); return;
+            case 'projects':
+                mountRosterSettings(this.body, 'projects', () => this.close(), undefined, this.selectedProject);
+                this.selectedProject = undefined;
+                return;
             case 'about': this.renderAbout(); return;
         }
 

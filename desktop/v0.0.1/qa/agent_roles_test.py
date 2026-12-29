@@ -87,7 +87,7 @@ def test(page, language, screenshot_dir):
     assert page.evaluate("rosterFixture.agents[0].skillIds") == ["planning"]
 
     page.evaluate("openSettings('projects')")
-    dialog.get_by_role("button", name=label("Team","Đội ngũ"), exact=True).click()
+    dialog.get_by_role("button", name=label("Manage team","Quản lý đội ngũ"), exact=True).click()
     expect(dialog.get_by_text(label("0 selected","Đã chọn 0"))).to_be_visible()
     dialog.get_by_role("checkbox", name="Lead cat").check()
     dialog.get_by_role("checkbox", name="Code cat").check()
@@ -95,10 +95,10 @@ def test(page, language, screenshot_dir):
     if screenshot_dir:
         dialog.screenshot(path=str(screenshot_dir / f"project-team-{language}.png"))
     assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
-    dialog.get_by_role("button", name=label("Save","Lưu"), exact=True).click()
+    dialog.get_by_role("button", name=label("Save team","Lưu đội ngũ"), exact=True).click()
     expect(dialog.get_by_text("Clawen", exact=True)).to_be_visible()
     assert page.evaluate("rosterFixture.memberships.p1") == ["a1","a2"]
-    dialog.get_by_role("button", name=label("Team","Đội ngũ"), exact=True).click()
+    dialog.get_by_role("button", name=label("Manage team","Quản lý đội ngũ"), exact=True).click()
     expect(dialog.get_by_role("checkbox", name="Lead cat")).to_be_checked()
     expect(dialog.get_by_role("checkbox", name="Other cat")).not_to_be_checked()
 
