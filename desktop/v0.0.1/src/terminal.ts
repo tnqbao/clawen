@@ -1,6 +1,6 @@
 import type { Terminal as Xterm, ITerminalOptions } from "@xterm/xterm";
 import type { FitAddon as Fit } from "@xterm/addon-fit";
-import { t } from "./i18n.js";
+import { translate } from "./i18n.js";
 import { activeTheme, applyTheme, parseTheme, readTheme, type Theme } from "./theme.js";
 import { terminalTheme } from "./terminal-theme.js";
 
@@ -238,9 +238,9 @@ class TerminalView {
       void this.refreshDirectory();
       void this.refreshRemoteTargets();
     } else {
-      this.emptyTitle.textContent = t("Local terminal", "Terminal cục bộ");
-      this.emptyText.textContent = t("Open Clawen desktop to use the terminal.", "Mở Clawen desktop để sử dụng terminal.");
-      this.status(t("The terminal is available only in the Clawen desktop app.", "Terminal chỉ khả dụng trong ứng dụng desktop Clawen."));
+      this.emptyTitle.textContent = translate("native_terminal_local_terminal");
+      this.emptyText.textContent = translate("native_terminal_open_clawen_desktop_to_use_the_terminal");
+      this.status(translate("native_terminal_desktop_required"));
     }
 
     this.updateButtons();
@@ -264,7 +264,7 @@ class TerminalView {
 
     this.hideButton.hidden = false;
     this.expandButton.hidden = false;
-    const label = expanded ? t("Restore terminal size", "Thu nhỏ terminal") : t("Expand terminal", "Mở rộng terminal");
+    const label = expanded ? translate("native_terminal_restore_terminal_size") : translate("native_terminal_expand_terminal");
     this.expandButton.title = label;
     this.expandButton.setAttribute("aria-label", label);
     this.expandButton.setAttribute("aria-pressed", String(expanded));
@@ -283,8 +283,8 @@ class TerminalView {
     this.chooseButton.disabled = !this.host || busy || active || !!this.remoteTarget;
     this.openButton.disabled = !this.host || !this.directoryReady() || busy || active || this.pendingOutput > 0;
     this.closeButton.disabled = busy || !active;
-    const closeLabel = this.activeRemote ? t("Disconnect remote terminal", "Ngắt kết nối terminal từ xa")
-      : t("Stop terminal session (ends the shell)", "Dừng phiên terminal (kết thúc shell)");
+    const closeLabel = this.activeRemote ? translate("native_terminal_disconnect_remote_terminal")
+      : translate("native_terminal_stop_terminal_session_ends_the_shell");
     this.closeButton.title = closeLabel;
     this.closeButton.setAttribute("aria-label", closeLabel);
     const canResolve = !!this.host?.bridge.TerminalStartDirectory && !!this.host.bridge.OpenContextTerminal;
@@ -293,10 +293,10 @@ class TerminalView {
     this.closeButton.hidden = !active;
     this.clearButton.hidden = !active;
     this.clearButton.disabled = busy || !active;
-    const openLabel = this.startAttempted ? t("Restart shell", "Mở lại shell") : t("Start shell", "Mở shell");
+    const openLabel = this.startAttempted ? translate("native_terminal_restart_shell") : translate("native_terminal_start_shell");
     this.openButton.title = openLabel;
     this.openButton.setAttribute("aria-label", openLabel);
-    this.openLabel.textContent = this.startAttempted ? t("Restart", "Mở lại") : t("Start", "Mở");
+    this.openLabel.textContent = this.startAttempted ? translate("native_terminal_restart") : translate("native_terminal_start");
     document.body.dataset.terminalRunning = String(active);
     document.body.dataset.terminalHistory = String(this.hasOpened);
     const terminalActive = active || this.opening;
@@ -354,10 +354,10 @@ class TerminalView {
     const home = !manual && !workspaceID;
     const leaf = path.split(/[\\/]/).filter(Boolean).at(-1) || path;
     const shortened = path.length > 34 ? "… / " + leaf : path;
-    const label = home && path ? t("Home", "Thư mục cá nhân") : shortened;
-    this.pathLabel.textContent = label || t("Choose directory", "Chọn thư mục");
+    const label = home && path ? translate("native_terminal_home") : shortened;
+    this.pathLabel.textContent = label || translate("native_terminal_choose_directory");
     this.pathLabel.title = path;
-    this.chooseButton.title = path || t("Choose working directory", "Chọn thư mục làm việc");
+    this.chooseButton.title = path || translate("native_terminal_choose_working_directory");
   }
 
   private async refreshRemoteTargets(): Promise<void> {
@@ -371,17 +371,17 @@ class TerminalView {
 
       const previous = this.remoteTarget;
       this.remoteTargets = new Map(targets.map(target => [target.id, target]));
-      this.hostSelect.replaceChildren(new Option(t("Local", "Cục bộ"), ""));
+      this.hostSelect.replaceChildren(new Option(translate("native_terminal_local"), ""));
 
       for (const target of targets) {
         const label = target.kind.toUpperCase() + " · " + target.name;
-        this.hostSelect.add(new Option(target.available ? label : label + t(" (Unavailable)", " (Không khả dụng)"), target.id));
+        this.hostSelect.add(new Option(target.available ? label : label + translate("native_terminal_unavailable_suffix"), target.id));
       }
 
       if (previous && !this.remoteTargets.has(previous.id)) {
         const missing = {...previous, available: false, scope: ""};
         this.remoteTargets.set(missing.id, missing);
-        this.hostSelect.add(new Option(previous.name + t(" (Unavailable)", " (Không khả dụng)"), missing.id));
+        this.hostSelect.add(new Option(previous.name + translate("native_terminal_unavailable_suffix"), missing.id));
       }
 
       this.hostSelect.hidden = this.remoteTargets.size === 0;
@@ -395,8 +395,7 @@ class TerminalView {
     } catch {
       if (revision !== this.targetRequest || !this.remoteTarget) return;
       this.remoteTarget = {...this.remoteTarget, available: false, scope: ""};
-      this.status(t("Could not refresh remote terminal hosts. Select Local or reopen the panel.",
-        "Không thể cập nhật máy chủ terminal. Chọn Cục bộ hoặc mở lại khung."));
+      this.status(translate("native_terminal_host_refresh_failed"));
       this.updateButtons();
     }
   }
@@ -411,9 +410,9 @@ class TerminalView {
     this.setDirectory("");
 
     if (!this.remoteTarget) {
-      this.shellLabel.textContent = "Shell";
+      this.shellLabel.textContent = translate("native_terminal_shell");
       this.shellLabel.title = "";
-      this.status(t("Select a local directory and Start.", "Chọn thư mục cục bộ và nhấn Mở."));
+      this.status(translate("native_terminal_select_a_local_directory_and_start"));
       void this.refreshDirectory();
       return;
     }
@@ -424,8 +423,8 @@ class TerminalView {
     this.shellLabel.title = label;
     this.setDirectory(target.directory, "", true);
     this.emptyText.textContent = target.available
-      ? t("Select Start to connect to this saved host.", "Nhấn Mở để kết nối máy chủ đã lưu.")
-      : t("Host unavailable. Check its profile and installed helper in Settings.", "Máy chủ không khả dụng. Kiểm tra cấu hình và công cụ trong Cài đặt.");
+      ? translate("native_terminal_select_start_to_connect_to_this_saved_host")
+      : translate("native_terminal_host_unavailable");
     this.status(this.emptyText.textContent || "");
     this.updateButtons();
   }
@@ -446,16 +445,14 @@ class TerminalView {
       if (revision !== this.directoryRequest || this.disposed) return;
 
       this.setDirectory(path);
-      this.emptyText.textContent = t("Start a shell in this directory, or choose another.",
-        "Mở shell tại thư mục này, hoặc chọn thư mục khác.");
+      this.emptyText.textContent = translate("native_terminal_start_or_choose_directory");
       this.maybeStart();
     } catch {
       if (revision !== this.directoryRequest || this.disposed) return;
 
       this.directoryFailed = true;
       if (this.initialStartRequested) this.initialStartHandled = true;
-      this.status(t("This directory is unavailable. Choose another folder.",
-        "Không tìm thấy thư mục này. Hãy chọn thư mục khác."));
+      this.status(translate("native_terminal_directory_unavailable"));
     } finally {
       if (revision === this.directoryRequest) this.updateButtons();
     }
@@ -475,8 +472,8 @@ class TerminalView {
       if (directory && revision === this.directoryRequest && !this.disposed) {
         this.manualDirectory = true;
         this.setDirectory(directory);
-        this.emptyText.textContent = t("Directory selected. Select Start to open the shell.", "Workspace đã chọn. Nhấn Mở để bắt đầu phiên.");
-        this.status(t("Directory selected. Select Start when ready.", "Workspace đã chọn. Nhấn Mở terminal để bắt đầu."));
+        this.emptyText.textContent = translate("native_terminal_directory_selected_open");
+        this.status(translate("native_terminal_directory_selected_select_start_when_ready"));
       }
     } catch (error) {
       if (revision === this.directoryRequest && !this.disposed) this.status(errorText(error));
@@ -505,8 +502,8 @@ class TerminalView {
     this.terminal.reset();
     this.fitVisible();
     this.status(remote
-      ? t("Connecting to remote host…", "Đang kết nối máy chủ…")
-      : t("Opening local terminal…", "Đang mở terminal cục bộ…"));
+      ? translate("native_terminal_connecting_to_remote_host")
+      : translate("native_terminal_opening_local_terminal"));
 
     try {
       const bridge = this.host.bridge;
@@ -514,7 +511,7 @@ class TerminalView {
       const rows = dimension(this.terminal.rows);
       let session: TerminalSession;
       if (remote) {
-        if (!bridge.OpenRemoteTerminal) throw new Error(t("Remote terminal is unavailable.", "Terminal từ xa không khả dụng."));
+        if (!bridge.OpenRemoteTerminal) throw new Error(translate("native_terminal_remote_terminal_is_unavailable"));
         session = await bridge.OpenRemoteTerminal(remote.id, remote.scope, cols, rows);
       } else {
         session = !manual && bridge.OpenContextTerminal
@@ -524,7 +521,7 @@ class TerminalView {
 
       if (this.disposed || this.earlyOverflow) {
         await this.host.bridge.CloseTerminal(session.id);
-        this.status(t("Terminal output exceeded the startup limit.", "Đầu ra terminal vượt giới hạn lúc khởi động."));
+        this.status(translate("native_terminal_terminal_output_exceeded_the_startup_limit"));
         return;
       }
 
@@ -535,8 +532,8 @@ class TerminalView {
       this.shellLabel.textContent = shell;
       this.shellLabel.title = remote ? remote.kind.toUpperCase() + " · " + remote.name : shell;
       this.status(this.activeRemote
-        ? t("Remote transport started. Check its output for connection status.", "Đã khởi động kết nối từ xa. Xem đầu ra để biết trạng thái kết nối.")
-        : t("Local terminal running.", "Terminal cục bộ đang chạy."), true);
+        ? translate("native_terminal_remote_started_notice")
+        : translate("native_terminal_local_terminal_running"), true);
       this.setDirectory(session.cwd, workspaceID, !!remote || manual);
 
       for (const event of this.earlyEvents) {
@@ -584,8 +581,8 @@ class TerminalView {
       this.sessionID = null;
       const exit = event.exitCode ?? "?";
       this.status(this.activeRemote
-        ? t(`Remote transport ended (${exit}). Detached remote jobs may continue.`, `Kết nối từ xa đã kết thúc (${exit}). Tiến trình tách rời có thể vẫn chạy.`)
-        : t(`Terminal ended (exit code ${exit}).`, `Terminal đã kết thúc (mã ${exit}).`));
+        ? translate("native_terminal_remote_ended_with_exit", { exit })
+        : translate("native_terminal_terminal_ended_exit_code_exit", { exit }));
       this.activeRemote = false;
       this.updateButtons();
       if (!this.opening) {
@@ -603,7 +600,7 @@ class TerminalView {
 
       if (this.pendingOutput > MAX_PENDING_OUTPUT_BYTES) {
         this.pendingOutput -= output.length;
-        void this.close(t("Terminal closed because output exceeded the buffer limit.", "Đã đóng terminal vì đầu ra quá nhanh."));
+        void this.close(translate("native_terminal_output_buffer_exceeded"));
         return;
       }
 
@@ -622,7 +619,7 @@ class TerminalView {
 
     const size = this.encoder.encode(data).length;
     if (size > MAX_INPUT_BYTES || this.pendingInput + size > MAX_PENDING_INPUT_BYTES) {
-      this.status(t("Input is too large or the terminal is busy. Try smaller chunks.", "Dữ liệu nhập quá lớn hoặc terminal đang bận. Thử lại từng phần nhỏ."));
+      this.status(translate("native_terminal_input_too_large_or_busy"));
       return;
     }
 
@@ -666,7 +663,7 @@ class TerminalView {
     }
   }
 
-  private async close(message = t("Terminal closed.", "Terminal đã đóng.")): Promise<void> {
+  private async close(message = translate("native_terminal_terminal_closed")): Promise<void> {
     const id = this.sessionID;
     if (!this.host || !id || this.closing) return;
 
@@ -678,7 +675,7 @@ class TerminalView {
       await this.host.bridge.CloseTerminal(id);
       this.sessionID = null;
       this.status(wasRemote
-        ? message + t(" Remote transport closed; detached jobs may continue.", " Đã ngắt kết nối từ xa; tiến trình tách rời có thể vẫn chạy.")
+        ? message + translate("native_terminal_remote_closed_notice_suffix")
         : message);
       this.activeRemote = false;
     } catch (error) {
