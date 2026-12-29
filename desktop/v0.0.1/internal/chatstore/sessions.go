@@ -9,11 +9,11 @@ import (
 )
 
 const sessionColumns = `sessions.id, agent_id, provider, working_dir, title, provider_session_id,
-	sessions.status, sessions.created_at, sessions.updated_at, COALESCE(workspace_id,''), COALESCE(workspaces.project_id,''), sessions.personal`
+	sessions.status, sessions.created_at, sessions.updated_at, COALESCE(workspace_id,''), COALESCE(workspaces.project_id,''), sessions.personal, sessions.team_managed`
 const sessionJoin = ` FROM sessions LEFT JOIN workspaces ON sessions.workspace_id = workspaces.id`
 
 func (s *Store) CreateSession(ctx context.Context, input SessionInput) (Session, error) {
-	return s.createSession(ctx, input, "")
+	return s.createSession(ctx, input, "", false)
 }
 
 // CreatePersonalSession is used only by the runtime after it provisions an
@@ -23,10 +23,19 @@ func (s *Store) CreatePersonalSession(ctx context.Context, input SessionInput, f
 		return Session{}, fmt.Errorf("%w: personal chat cannot select a workspace", ErrInvalid)
 	}
 
-	return s.createSession(ctx, input, folder)
+	return s.createSession(ctx, input, folder, false)
 }
 
-func (s *Store) createSession(ctx context.Context, input SessionInput, personalFolder string) (Session, error) {
+// CreateTeamSession reserves a separate transcript for one team operation.
+// It must never be routed to ordinary user-facing Send/Retry/Resume.
+func (s *Store) CreateTeamSession(ctx context.Context, input SessionInput) (Session, error) {
+	if input.WorkspaceID == "" {
+		return Session{}, fmt.Errorf("%w: select a registered project workspace", ErrInvalid)
+	}
+	return s.createSession(ctx, input, "", true)
+}
+
+func (s *Store) createSession(ctx context.Context, input SessionInput, personalFolder string, teamManaged bool) (Session, error) {
 	input.AgentID = strings.TrimSpace(input.AgentID)
 	input.Provider = strings.TrimSpace(input.Provider)
 	if input.AgentID == "" || input.Provider == "" {
@@ -48,6 +57,10 @@ func (s *Store) createSession(ctx context.Context, input SessionInput, personalF
 		return Session{}, err
 	}
 
+	if teamManaged && (workspace.ProjectID == "" || workspace.Legacy) {
+		return Session{}, fmt.Errorf("%w: team session requires a registered project", ErrInvalid)
+	}
+
 	id, err := newID()
 	if err != nil {
 		return Session{}, err
@@ -62,6 +75,7 @@ func (s *Store) createSession(ctx context.Context, input SessionInput, personalF
 		WorkspaceID: workspace.ID,
 		ProjectID:   workspace.ProjectID,
 		Personal:    personalFolder != "",
+		TeamManaged: teamManaged,
 		Title:       strings.TrimSpace(input.Title),
 		Status:      StatusIdle,
 		CreatedAt:   now,
@@ -74,10 +88,10 @@ func (s *Store) createSession(ctx context.Context, input SessionInput, personalF
 	}
 
 	_, err = tx.ExecContext(ctx, `INSERT INTO sessions (
-		id, agent_id, provider, working_dir, title, status, created_at, updated_at, workspace_id, personal
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, agent_id, provider, working_dir, title, status, created_at, updated_at, workspace_id, personal, team_managed
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		session.ID, session.AgentID, session.Provider, session.WorkingDir,
-		session.Title, session.Status, now.UnixNano(), now.UnixNano(), workspaceID, session.Personal)
+		session.Title, session.Status, now.UnixNano(), now.UnixNano(), workspaceID, session.Personal, session.TeamManaged)
 	if err != nil {
 		return Session{}, fmt.Errorf("create session: %w", err)
 	}
@@ -177,7 +191,7 @@ func scanSession(row scanner) (Session, error) {
 	var session Session
 	var created, updated int64
 	err := row.Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir,
-		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal)
+		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal, &session.TeamManaged)
 	if err != nil {
 		return Session{}, err
 	}
