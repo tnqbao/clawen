@@ -813,7 +813,8 @@ export class RuntimeChat {
             messages: planTranscript ? EMPTY_CONVERSATION : this.messages.get(id) || EMPTY_CONVERSATION,
             supported: typeof this.binding.ForkSession === 'function',
             busy: this.loading.has(id) || this.forking.has(id) || this.pendingSends.has(id)
-                || this.queuedPrompts.has(tab.id) || this.picking.has(tab.id) || this.lead.planning(id),
+                || this.queuedPrompts.has(tab.id) || this.picking.has(tab.id) || this.lead.planning(id)
+                || this.modelSelectionPending.has(tab.id),
             unfinishedTeam: this.lead.hasUnfinishedRun(id),
         };
     }
@@ -1233,7 +1234,7 @@ export class RuntimeChat {
         const pending = this.queuedPrompts.has(tab.id) || this.creating.has(tab.id)
             || this.picking.has(tab.id) || this.modelSelectionPending.has(tab.id);
         const running = session?.status === 'running' || this.pendingSends.has(id)
-            || this.loading.has(id) || this.lead.planning(id);
+            || this.loading.has(id) || this.lead.planning(id) || this.forking.has(id);
 
         return {
             tabId: tab.id,
