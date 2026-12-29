@@ -34,7 +34,7 @@ var (
 type Store interface {
 	GetAgent(context.Context, string) (chatstore.Agent, error)
 	GetWorkspace(context.Context, string) (chatstore.Workspace, error)
-	GetSession(context.Context, string) (chatstore.Session, error)
+	ReadForkContext(context.Context, string) (chatstore.ForkContext, error)
 	ProjectPlanRoster(context.Context, string, string, string) ([]chatstore.Agent, error)
 	CreateTeamRun(context.Context, teamdomain.CreateRun) (teamdomain.Snapshot, error)
 	DecideTeamRun(context.Context, teamdomain.RunDecision) (teamdomain.Snapshot, error)
@@ -66,6 +66,7 @@ type Store interface {
 // correlation gate; no process is invoked before it succeeds.
 type Runner interface {
 	StartTeamTurn(context.Context, chatstore.SessionInput, string, func(chatstore.Session, chatstore.Turn) error) (chatstore.Session, chatstore.Turn, error)
+	StartCoordinatorTurn(context.Context, chatstore.SessionInput, chatstore.CoordinatorSource, string, func(chatstore.Session, chatstore.Turn) error) (chatstore.Session, chatstore.Turn, error)
 	TeamTurn(context.Context, string, string) (chatstore.Message, error)
 	Cancel(string) error
 }
@@ -87,6 +88,7 @@ type ProjectPlanRequestInput struct {
 }
 
 type PlanRequest struct {
+	RunID                string `json:"runId,omitempty"`
 	NoDelegation         bool   `json:"noDelegation,omitempty"`
 	AutoDispatchReadOnly bool   `json:"autoDispatchReadOnly,omitempty"`
 	ProjectRouted        bool   `json:"projectRouted"`
@@ -107,7 +109,6 @@ type ProposalResult struct {
 type pendingPlan struct {
 	request PlanRequest
 	roster  []chatstore.Agent
-	runID   string
 }
 
 type liveAttempt struct {
@@ -178,7 +179,7 @@ func (s *Service) Close() {
 			_ = s.runner.Cancel(live.attempt.SessionID)
 		}
 		for _, plan := range s.plans {
-			if plan.request.Status == teamdomain.Running {
+			if plan.request.RunID == "" && plan.request.Status == teamdomain.Running {
 				_ = s.runner.Cancel(plan.request.SessionID)
 			}
 		}

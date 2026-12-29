@@ -81,7 +81,10 @@ func validateTeamIdentities(ctx context.Context, tx *sql.Tx, input teamdomain.Cr
 	if workspace.ProjectID == "" || workspace.Legacy {
 		return fmt.Errorf("%w: select a registered project workspace", ErrInvalid)
 	}
-	agents := map[string]bool{input.LeadAgentID: true}
+	agents := make(map[string]bool, len(input.Tasks)+1)
+	if !input.ProjectRouted || input.SourceSessionID == "" {
+		agents[input.LeadAgentID] = true
+	}
 	for _, task := range input.Tasks {
 		agents[task.WorkerAgentID] = true
 	}
