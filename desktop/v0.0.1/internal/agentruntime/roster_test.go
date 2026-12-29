@@ -78,3 +78,17 @@ func TestAgentConfigurationAppliedWithoutChangingStoredPrompt(t *testing.T) {
 		t.Fatalf("stored original requests changed: %+v %v", history, err)
 	}
 }
+
+func TestConfiguredRoleSkillsGuidance(t *testing.T) {
+	agent := chatstore.Agent{AgentInput: chatstore.AgentInput{Role: "design", SkillIDs: []string{"ui-design"}, PermissionMode: chatstore.PermissionReadOnly}}
+	got := configuredPrompt(agent, "design a UI")
+	if !strings.Contains(got, "Role: Design") || !strings.Contains(got, "Design clear, accessible interfaces.") || strings.Contains(got, "Compose coherent visual assets.") || !strings.Contains(got, "do not grant additional tools or permissions") || !strings.HasSuffix(got, "User request:\ndesign a UI") {
+		t.Fatalf("unexpected configured guidance: %q", got)
+	}
+
+	agent.SkillIDs = []string{}
+	got = configuredPrompt(agent, "design a UI")
+	if !strings.Contains(got, "Role: Design") || strings.Contains(got, "Skill —") || agent.PermissionMode != chatstore.PermissionReadOnly {
+		t.Fatal("disabled skills should not be applied or change permissions")
+	}
+}

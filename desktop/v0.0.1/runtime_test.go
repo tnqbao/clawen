@@ -29,7 +29,7 @@ func TestRuntimeBindingWithFakeCLI(t *testing.T) {
 
 	fixture := `#!/bin/sh
 set -eu
-prompt="$(/bin/cat)"
+prompt="$(/bin/cat | /usr/bin/tail -n 1)"
 case "$*" in
   *"exec --color never resume"*"550e8400-e29b-41d4-a716-446655440000"*)
     test "$prompt" = 'follow-up'
