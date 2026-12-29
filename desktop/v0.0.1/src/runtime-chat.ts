@@ -12,7 +12,7 @@ import {
 } from './runtime-client.js';
 import {
     configureRuntimeChrome, element, renderMessages, renderSidebar, statusLabel,
-    updateVisibleMessage, updateRunningDuration,
+    updateVisibleMessage, updateVisibleTools, updateRunningDuration,
 } from './runtime-chat-view.js';
 import { ToolActivityIndex } from './runtime-tools.js';
 import { localizeActivityLabel, officeToolDisplay } from './tool-display.js';
@@ -21,7 +21,7 @@ import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
 import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent, type OfficeWork } from './runtime-roster.js';
 import { LeadChat } from './lead-chat.js';
-import { createPaneView, renderPaneContext, renderTabs, updateComposer, type PaneView } from './runtime-pane-view.js';
+import { createPaneView, renderPaneContext, renderTabs, updateComposer, updateComposerDraft, type PaneView } from './runtime-pane-view.js';
 
 interface ChatHooks {
     toast(message: string): void;
@@ -46,10 +46,13 @@ interface PendingSend {
 
 interface VisibleUpdate {
     timer: number;
-    message: ChatMessage;
+    message?: ChatMessage;
+    toolTurns: Set<string>;
 }
 
+const STREAM_RENDER_DELAY_MS = 64;
 const EMPTY_CONVERSATION: ChatMessage[] = [];
+const draftSidebarTitle = (value: string): string => value.trim().slice(0, 54);
 interface ForkRenderState {
     context: ForkContext;
     transcript: Element | null;
@@ -64,6 +67,7 @@ export class RuntimeChat {
     private readonly workspace = new PaneWorkspace();
     private readonly views = new Map<string, PaneView>();
     private sidebarTimer?: number;
+    private readonly draftCanSend = new WeakMap<PaneView, boolean>();
     private readonly toolActivity = new ToolActivityIndex();
     private readonly scrollPositions = new Map<string, number>();
     private sessions = new Map<string, ChatSession>();
@@ -234,12 +238,7 @@ export class RuntimeChat {
             const pane = this.paneFromEvent(event);
             if (!pane) return;
 
-            this.workspace.setDraft(this.workspace.active(pane), target.value);
-            this.renderComposer(pane);
-            window.clearTimeout(this.sidebarTimer);
-            this.sidebarTimer = window.setTimeout(() => this.renderCurrentRoster(), 120);
-            this.syncOffice();
-            this.touchDesk(pane);
+            this.onDraftInput(pane, target.value);
         });
 
         host.addEventListener('keydown', event => {
@@ -455,6 +454,7 @@ export class RuntimeChat {
         });
 
         document.addEventListener('pointerdown', event => this.closeMenus(event.target as Node));
+        window.addEventListener('pagehide', () => this.workspace.flushDrafts());
         window.addEventListener('clawen:providers-changed', () => void this.checkProviders());
         window.addEventListener('clawen:agent-open', event => {
             const selected = (event as CustomEvent<{id: string}>).detail;
@@ -514,6 +514,23 @@ export class RuntimeChat {
                 updateRunningDuration(view.transcript, running);
             }
         }, 1000);
+    }
+
+    private onDraftInput(pane: ChatPane, value: string): void {
+        const tab = this.workspace.active(pane);
+        const wasPlaceholder = tab.placeholder;
+        const previousTitle = tab.sessionID ? '' : draftSidebarTitle(this.workspace.draft(tab));
+        this.workspace.setDraft(tab, value);
+        const view = this.views.get(pane.id);
+        if (view) updateComposerDraft(view, this.draftCanSend.get(view) || false);
+
+        if (!tab.sessionID && (wasPlaceholder !== tab.placeholder || previousTitle !== draftSidebarTitle(value))) {
+            window.clearTimeout(this.sidebarTimer);
+            this.sidebarTimer = window.setTimeout(() => this.renderCurrentRoster(), 120);
+        }
+
+        if (wasPlaceholder !== tab.placeholder) this.syncOffice();
+        this.touchDesk(pane);
     }
 
     private paneFromEvent(event: Event): ChatPane | undefined {
@@ -633,7 +650,7 @@ export class RuntimeChat {
         const open = new Set(tabs.flatMap(tab => tab.sessionID ? [tab.sessionID] : []));
         const active = this.workspace.active();
         const drafts = tabs.filter(tab => !tab.sessionID && !tab.placeholder && tab.agentId).map(tab => ({
-            id: tab.id, agentId: tab.agentId, title: this.workspace.draft(tab).trim().slice(0, 54), selected: tab.id === active.id,
+            id: tab.id, agentId: tab.agentId, title: draftSidebarTitle(this.workspace.draft(tab)), selected: tab.id === active.id,
         }));
         renderSidebar(this.agents, active.sessionID || '', active.agentId, open,
             this.allSessions(), this.providers, query, drafts, this.projects, this.workspaces, this.workspace.active().workspaceId || '');
@@ -777,8 +794,10 @@ export class RuntimeChat {
         const sendLabel = teamPrompt ? t('Ask lead for a plan', 'Yêu cầu trưởng nhóm lập kế hoạch') : t('Send request', 'Gửi yêu cầu');
         view.send.title = sendLabel + ' (Ctrl/⌘+Enter)';
         view.send.setAttribute('aria-label', sendLabel);
-        const enabled = (mode.mode !== 'team' || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
-            && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
+        const canSend = (mode.mode !== 'team' || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
+            && !!this.agent(tab).id && !this.loading.has(id) && available;
+        this.draftCanSend.set(view, canSend);
+        const enabled = canSend && !!this.workspace.draft(tab).trim();
 
         let status = t('Ready', 'Sẵn sàng');
         if (!this.initialized) status = t('Connecting to runtime…', 'Đang kết nối runtime…');
@@ -1099,6 +1118,7 @@ export class RuntimeChat {
         const mode = this.lead.mode(this.leadContext(tab));
         const teamPlan = retryPrompt === undefined && mode.mode === 'team';
         if (this.lead.planning(session?.id || '') || (teamPlan && !mode.eligible)) return;
+        this.workspace.flushDrafts();
         const queued = { pane, tab, prompt, retry: retryPrompt !== undefined, dispatching: false, teamPlan };
         this.queuedPrompts.set(tab.id, queued);
         this.renderPane(pane);
@@ -1128,6 +1148,7 @@ export class RuntimeChat {
             try {
                 await this.lead.request(this.leadContext(tab), prompt);
                 this.workspace.setDraft(tab, '');
+                this.workspace.flushDrafts();
             } catch (failure) {
                 this.hooks.toast(errorText(failure));
             }
@@ -1142,7 +1163,10 @@ export class RuntimeChat {
 
         try {
             const turn = await this.binding.Send(session.id, prompt);
-            if (!retry) this.workspace.setDraft(tab, '');
+            if (!retry) {
+                this.workspace.setDraft(tab, '');
+                this.workspace.flushDrafts();
+            }
             const visible = this.workspace.visibleSession(session.id);
             const view = visible && this.views.get(visible.id);
             if (view && !retry) view.draft.value = '';
@@ -1441,26 +1465,60 @@ export class RuntimeChat {
         this.historyTimers.set(sessionID, timer);
     }
 
-    private queueVisibleMessage(sessionID: string, message: ChatMessage): void {
+    private queueVisibleUpdate(sessionID: string): VisibleUpdate {
         const pending = this.visibleUpdates.get(sessionID);
+        if (pending) return pending;
 
-        if (pending) {
-            pending.message = message;
+        const update: VisibleUpdate = {
+            timer: window.setTimeout(() => this.flushVisibleUpdate(sessionID), STREAM_RENDER_DELAY_MS),
+            toolTurns: new Set<string>(),
+        };
+        this.visibleUpdates.set(sessionID, update);
+
+        return update;
+    }
+
+    private queueVisibleMessage(sessionID: string, message: ChatMessage): void {
+        this.queueVisibleUpdate(sessionID).message = message;
+    }
+
+    private queueVisibleTools(sessionID: string, turnId: string): void {
+        this.queueVisibleUpdate(sessionID).toolTurns.add(turnId);
+    }
+
+    private flushVisibleUpdate(sessionID: string): void {
+        const queued = this.visibleUpdates.get(sessionID);
+        if (!queued) return;
+
+        this.visibleUpdates.delete(sessionID);
+        if (queued.toolTurns.size) this.syncOffice();
+
+        const pane = this.workspace.visibleSession(sessionID);
+        const view = pane && this.views.get(pane.id);
+        if (!pane || !view) return;
+
+        const managed = this.session(this.workspace.active(pane))?.teamManaged;
+        if (this.lead.isPlanTranscript(sessionID, managed)) return;
+
+        const history = this.messages.get(sessionID) || [];
+        const drafting = this.draftingTurns.get(sessionID);
+        if (queued.message && this.localTurns.get(sessionID) === queued.message.turnId
+            && !updateVisibleMessage(view.transcript, queued.message, drafting === queued.message.turnId)) {
+            this.renderTranscript(pane);
             return;
         }
 
-        const timer = window.setTimeout(() => {
-            const queued = this.visibleUpdates.get(sessionID);
-            this.visibleUpdates.delete(sessionID);
-            const pane = this.workspace.visibleSession(sessionID);
-            const view = pane && this.views.get(pane.id);
+        for (const turnId of queued.toolTurns) {
+            const message = history.find(message => message.turnId === turnId && message.role === 'assistant');
+            // The Send acknowledgement may not have attached this turn yet.
+            // When it does, its ordinary transcript render includes accepted tools.
+            if (!message) continue;
 
-            if (!queued || !pane || !view || this.localTurns.get(sessionID) !== queued.message.turnId) return;
-
-            if (!updateVisibleMessage(view.transcript, queued.message, this.draftingTurns.get(sessionID) === queued.message.turnId)) this.renderTranscript(pane);
-        }, 64);
-
-        this.visibleUpdates.set(sessionID, { timer, message });
+            if (!updateVisibleTools(view.transcript, turnId, this.toolActivity.forTurn(sessionID, turnId), message, drafting === turnId)) {
+                this.renderTranscript(pane);
+                break;
+            }
+        }
     }
 
     private cancelVisibleUpdate(sessionID: string): void {
@@ -1469,6 +1527,7 @@ export class RuntimeChat {
 
         window.clearTimeout(queued.timer);
         this.visibleUpdates.delete(sessionID);
+        if (queued.toolTurns.size) this.syncOffice();
     }
 
     private onRunEvent(event: RunEvent): void {
@@ -1482,8 +1541,7 @@ export class RuntimeChat {
         if (event.kind === 'tool') {
             if (this.toolActivity.accept(event)) {
                 if (this.draftingTurns.get(event.sessionId) === event.turnId) this.draftingTurns.delete(event.sessionId);
-                this.renderIfVisible(event.sessionId);
-                this.syncOffice();
+                this.queueVisibleTools(event.sessionId, event.turnId);
             }
 
             return;

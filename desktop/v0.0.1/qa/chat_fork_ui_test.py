@@ -78,6 +78,7 @@ def run():
             page.wait_for_function("window.__ready?.ready")
             if page.locator("#onboardingDialog[open]").is_visible():
                 page.locator("#onboardingSkip").click()
+            page.locator('[data-agent="black"]').click()
             page.locator('[data-session="minh-1"]').click()
             pane=page.locator(".pane-focused")
             transcript=pane.locator(".pane-transcript")
