@@ -256,7 +256,18 @@
             'not reading the fixture local model catalog');
         await click('.pane-model-menu summary');
         await click('[data-action=select-model][data-value=fixture-model]');
-        await click('[data-action=select-effort][data-value=high]');
+        const slider = await until(() => {
+            const input = picker()?.querySelector('input[type=range].model-effort-slider');
+            return input && !input.disabled && input.getBoundingClientRect().width > 0 && input;
+        }, 'reasoning slider');
+        assert(slider.min === '0' && slider.max === '2' && slider.step === '1'
+            && slider.value === '0', 'fixture catalog should expose Default, Medium, High');
+        slider.focus();
+        slider.value = slider.max;
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+        assert(slider.getAttribute('aria-valuetext') === 'High'
+            && qs('.model-effort-value')?.innerText === 'High', 'slider preview not exposed');
+        slider.dispatchEvent(new Event('change', { bubbles: true }));
         await until(() => picker()?.querySelector('summary')?.innerText.includes('High'), 'selected effort');
         report('SCREEN v004-model');
         if (picker()?.open) await click('.pane-model-menu summary');
@@ -266,7 +277,8 @@
         assert(source.model === model && source.effort === effort && source.providerSessionId === sourceProvider,
             'native model selection not persisted');
         await click('.pane-model-menu summary');
-        await until(() => qs('[data-action=select-model][data-value=""]')?.disabled, 'started model lock');
+        await until(() => qs('[data-action=select-model][data-value=""]')?.disabled
+            && qs('.model-effort-slider')?.disabled, 'started model and effort lock');
         assert(qs('.model-note').innerText.includes('This session has started'), 'missing started model explanation');
         let rejected = false;
         try { await native.SetSessionModelOptions(source.id, '', ''); } catch { rejected = true; }
