@@ -32,6 +32,7 @@ def run(base):
         page.add_init_script("window.addEventListener('clawen:runtime-ready',e=>window.__ready=e.detail);" + FIXTURE + """
             if (window === window.top) {
                 Object.assign(window.runtime, {
+                        Environment: async () => ({platform: 'linux'}),
                     WindowMinimise(){}, WindowToggleMaximise(){},
                     WindowIsMaximised:async()=>false, Quit(){},
                 });

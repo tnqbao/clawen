@@ -1,4 +1,5 @@
 """A called agent leaves real leisure quickly, without skipping physical arrival."""
+import argparse
 import functools
 import http.server
 import math
@@ -50,7 +51,7 @@ def observe_return(page, until, token=None):
     raise AssertionError((token, modes, actor(page), snapshot(page)))
 
 
-def verify(base):
+def verify(base, scenario="all"):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
         page = browser.new_page(viewport={"width": 550, "height": 700})
@@ -65,7 +66,11 @@ def verify(base):
         summon(page, "agent-0", "initial")
         wait_for(page, lambda s: s["summon"] and s["summon"]["ready"])
         previous_token = "initial"
-        for zone in ("run", "rest", "toilet", "coffee"):
+        zones = ("run", "rest", "toilet", "coffee")
+        selected_zones = zones
+        if scenario != "all":
+            selected_zones = (scenario,) if scenario in zones else ()
+        for zone in selected_zones:
             # Drive only the existing authored leisure action, not actor
             # coordinates, so the fixture traverses the real navigation mesh.
             release(page, "agent-0", previous_token)
@@ -85,33 +90,39 @@ def verify(base):
             print(f"{zone}: called -> seated {seconds:.2f}s, peak {peak:.0f}px/s, {sorted(modes)}", flush=True)
             previous_token = token
 
-        # An approved/assigned worker also rushes home without a focused chat.
-        release(page, "agent-0", previous_token)
-        page.evaluate(f"{API}.toZone('toilet')")
-        wait_for(page, lambda s: s["agents"][0]["mode"] == "toilet", 80)
-        records[0].update(openChats=0, assigned=True)
-        update(page, records)
-        modes, seconds, peak = observe_return(page, lambda: actor(page)["mode"] == "typing")
-        assert "toiletRise" in modes
-        assert snapshot(page)["summon"] is None
-        print(f"delegated worker: {seconds:.2f}s, peak {peak:.0f}px/s", flush=True)
+        if scenario in ("all", "delegated", "outside"):
+            # An approved/assigned worker also rushes home without a focused chat.
+            release(page, "agent-0", previous_token)
+            page.evaluate(f"{API}.toZone('toilet')")
+            wait_for(page, lambda s: s["agents"][0]["mode"] == "toilet", 80)
+            records[0].update(openChats=0, assigned=True)
+            update(page, records)
+            modes, seconds, peak = observe_return(page, lambda: actor(page)["mode"] == "typing")
+            assert "toiletRise" in modes
+            assert snapshot(page)["summon"] is None
+            print(f"delegated worker: {seconds:.2f}s, peak {peak:.0f}px/s", flush=True)
 
-        records[0].update(assigned=False)
-        update(page, records)
-        wait_for(page, lambda s: s["agents"][0]["mode"] == "offstage", 80)
-        summon(page, "agent-0", "outside-call")
-        modes, seconds, peak = observe_return(page, lambda: snapshot(page)["summon"]["ready"], "outside-call")
-        assert "returning" in modes
-        print(f"outside: {seconds:.2f}s, peak {peak:.0f}px/s", flush=True)
+        if scenario in ("all", "outside"):
+            records[0].update(assigned=False)
+            update(page, records)
+            wait_for(page, lambda s: s["agents"][0]["mode"] == "offstage", 80)
+            summon(page, "agent-0", "outside-call")
+            modes, seconds, peak = observe_return(page, lambda: snapshot(page)["summon"]["ready"], "outside-call")
+            assert "returning" in modes
+            print(f"outside: {seconds:.2f}s, peak {peak:.0f}px/s", flush=True)
         assert not errors, errors
         browser.close()
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scenario", default="all", choices=("all", "run", "rest", "toilet", "coffee", "delegated", "outside"),
+                        help="Run a bounded independent case with unchanged movement assertions; outside includes delegated setup.")
+    args = parser.parse_args()
     handler = functools.partial(Handler, directory=FRONTEND)
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            verify(f"http://127.0.0.1:{server.server_port}")
+            verify(f"http://127.0.0.1:{server.server_port}", args.scenario)
         finally:
             server.shutdown()

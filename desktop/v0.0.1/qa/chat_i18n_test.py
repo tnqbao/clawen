@@ -30,7 +30,11 @@ def run():
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.goto(f'http://127.0.0.1:{server.server_port}/', wait_until='domcontentloaded')
                 page.wait_for_function('window.__ready?.ready')
-                current = page.locator('.chat-pane').first
+                session = page.locator('[data-session=minh-1]')
+                if not session.is_visible():
+                    page.locator('[data-agent-toggle=black]').click()
+                session.click()
+                current = page.locator('.pane-focused')
                 expect(current.locator('[data-action=new-tab]')).to_have_attribute('aria-label', new_chat)
                 expect(current.locator('[data-part=draft]')).to_have_attribute('placeholder', prompt)
                 expect(current.locator('.pane-permission')).to_have_text(read_only)

@@ -125,7 +125,7 @@ def run():
                 page.set_viewport_size({"width":570,"height":860})
                 review = page.locator(".team-edit-review")
                 assert review.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
-                review.screenshot(path=f"/tmp/clawen-multi-review-{mode}-narrow.png")
+                review.screenshot(path=str(ROOT / "qa" / f"clawen-multi-review-{mode}-narrow.png"))
                 page.set_viewport_size({"width":1440,"height":860})
             expect(page.locator(".team-edit-review")).to_contain_text("2 changed files")
             expect(page.locator(".team-diff-file")).to_have_count(2)
