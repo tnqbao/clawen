@@ -814,6 +814,8 @@ export class RuntimeChat {
     private forkUnavailable(tab: ChatTab): string {
         const session = this.session(tab);
         const id = session?.id || '';
+        if (this.lead.hasUnfinishedRun(id)) return t('Finish the team run before branching or duplicating this chat.', 'Hoàn tất lần chạy nhóm trước khi tách hoặc nhân bản hội thoại.');
+
         return forkReason(session, this.loading.has(id) || this.forking.has(id) || this.pendingSends.has(id)
             || this.queuedPrompts.has(tab.id) || this.lead.planning(id), !!this.binding.ForkSession);
     }

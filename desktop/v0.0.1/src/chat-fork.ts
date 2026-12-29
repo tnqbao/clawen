@@ -75,8 +75,10 @@ export function showForkDialog(
         : t('No earlier messages. The new chat starts empty.', 'Không có tin nhắn trước đó. Hội thoại mới bắt đầu trống.'));
     const summary = textNode('div', 'fork-dialog-preview', '');
     summary.append(count, sample);
-    const scope = textNode('p', 'fork-dialog-detail', t('The original stays unchanged. Your first new request includes bounded recent chat context, not a cloned provider session. Team approvals and tool history are not copied.',
-        'Hội thoại gốc không thay đổi. Yêu cầu mới đầu tiên chỉ dùng ngữ cảnh trò chuyện gần đây trong giới hạn, không sao chép phiên provider. Quyền phê duyệt nhóm và lịch sử công cụ không được sao chép.'));
+    const scope = textNode('p', 'fork-dialog-detail', preview.length ? t('The original stays unchanged. Your first new request includes bounded recent chat context, not a cloned provider session. Team approvals and tool history are not copied.',
+        'Hội thoại gốc không thay đổi. Yêu cầu mới đầu tiên chỉ dùng ngữ cảnh trò chuyện gần đây trong giới hạn, không sao chép phiên provider. Quyền phê duyệt nhóm và lịch sử công cụ không được sao chép.')
+        : t('The original stays unchanged. No provider session, team approvals or tool history are copied.',
+            'Hội thoại gốc không thay đổi. Không sao chép phiên provider, quyền phê duyệt nhóm hoặc lịch sử công cụ.'));
     const notice = textNode('p', 'fork-dialog-error', '');
     notice.setAttribute('role', 'alert');
     notice.hidden = true;

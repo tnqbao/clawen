@@ -12,6 +12,7 @@ FORK_FIXTURE = FIXTURE.replace(
     seed.sessions[0].providerSessionId='private-source-provider';
     seed.sessions[2].teamManaged=true;
     seed.sessions[2].status='completed';
+    seed.sessions.push({...session('running-chat','cat4','Running fixture'),status:'running'});
     seed.messages['minh-1'].push(message('minh-1','next','user','Later question',3),
         message('minh-1','next','assistant','Later **answer**',4));
     const data = JSON.parse""",
@@ -92,7 +93,7 @@ def run():
             for theme in ("dark","dracula","light"):
                 page.evaluate("theme=>document.documentElement.dataset.theme=theme",theme)
                 assert dialog.evaluate("n=>n.getBoundingClientRect().left>=0&&n.getBoundingClientRect().right<=innerWidth+1")
-                page.screenshot(path="/tmp/clawen-fork-"+theme+".png")
+                with open("/tmp/clawen-fork-"+theme+".png","wb") as shot: shot.write(page.screenshot())
             page.keyboard.press("Escape")
             expect(dialog).to_have_count(0)
             assert page.evaluate("window.__forks.length")==0
@@ -146,6 +147,16 @@ def run():
             menu.locator("summary").click()
             expect(menu.locator('[data-action="duplicate-conversation"]')).to_be_disabled()
             expect(menu.locator(".chat-fork-unavailable")).to_contain_text("Only completed conversations")
+            page.locator('[data-agent="cat4"]').click()
+            menu.locator("summary").click()
+            expect(menu.locator('[data-action="duplicate-conversation"]')).to_be_disabled()
+            expect(menu.locator(".chat-fork-unavailable")).to_contain_text("Wait for the current work")
+            page.evaluate("localStorage.setItem('clawen.ui.language.v1','vi')")
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function("window.__ready?.ready")
+            page.locator('[data-agent="black"]').click()
+            menu.locator("summary").click()
+            expect(menu.locator('[data-action="duplicate-conversation"]')).to_have_text("Nhân bản hội thoại")
             assert not errors,errors
             browser.close()
             print("PASS real browser UI branch before/after, duplicate, error/cancel, source unchanged, reload, copy without tool payload, no provider sends, narrow three themes")
