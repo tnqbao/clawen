@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import type { ModelCapabilities } from './runtime-model-picker.js';
+import { allowsSelection, modelAction, selectedModelOptions, type ModelCapabilities, type PickerState } from './runtime-model-picker.js';
 import { copyConversation, forkAvailability, forkPreview, revalidateFork, type ForkContext, type ForkPreview } from './chat-fork.js';
 import { renderForkControls, renderForkOrigin, showForkDialog } from './chat-fork-view.js';
 import { forkLabels } from './chat-fork-labels.js';
@@ -288,7 +288,7 @@ export class RuntimeChat {
                     this.activatePane(this.workspace.panes[(index + 1) % this.workspace.panes.length]);
                     break;
                 }
-                case 'new-model-chat':
+                case modelAction.newChat:
                     this.closeMenus();
                     this.openNewSession(tab.agentId, pane);
                     break;
@@ -333,11 +333,15 @@ export class RuntimeChat {
                     this.closeMenus();
                     this.renderComposer(pane);
                     break;
-                case 'select-model':
-                    void this.selectModelOptions(pane, button.dataset.value || '', '');
+                case modelAction.model: {
+                    const model = button.dataset.value || '';
+                    const previous = selectedModelOptions(tab, this.session(tab));
+                    const effort = previous.model === model ? previous.effort : '';
+                    void this.selectModelOptions(pane, model, effort);
                     break;
-                case 'select-effort':
-                    void this.selectModelOptions(pane, this.session(tab)?.model || tab.model || '', button.dataset.value || '');
+                }
+                case modelAction.effort:
+                    void this.selectModelOptions(pane, selectedModelOptions(tab, this.session(tab)).model, button.dataset.value || '');
                     break;
                 case 'pick-workspace':
                     if (this.queuedPrompts.has(tab.id)) break;
@@ -767,16 +771,7 @@ export class RuntimeChat {
         const desk = this.desk.state(this.agent(tab).id);
         const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
         const teamPrompt = mode.visible && mode.mode === 'team';
-        view.modelPicker.update({
-            tabId: tab.id, provider, capabilities: this.modelCatalogs.get(tab.provider),
-            model: session ? session.model : tab.model, effort: session ? session.effort : tab.effort,
-            loading: !this.initialized || this.checkingProviders,
-            unavailable: this.catalogFailures.has(tab.provider),
-            locked: !!session?.providerSessionId || (!!session && !this.binding.SetSessionModelOptions),
-            busy: pending || picking || !!working || this.lead.planning(id),
-            teamManaged: !!session?.teamManaged || teamPrompt,
-            supported: !!this.binding.ListProviderModelCapabilities,
-        });
+        view.modelPicker.update(this.modelPickerState(tab, teamPrompt));
         view.draft.placeholder = teamPrompt ? t('Describe the work you want the team to do…', 'Mô tả công việc bạn muốn nhóm thực hiện…')
             : t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…');
         const sendLabel = teamPrompt ? t('Ask lead for a plan', 'Yêu cầu trưởng nhóm lập kế hoạch') : t('Send request', 'Gửi yêu cầu');
@@ -1232,17 +1227,36 @@ export class RuntimeChat {
         }
     }
 
+    private modelPickerState(tab: ChatTab, teamPrompt = false): PickerState {
+        const session = this.session(tab);
+        const id = session?.id ?? '';
+        const pending = this.queuedPrompts.has(tab.id) || this.creating.has(tab.id)
+            || this.picking.has(tab.id) || this.modelSelectionPending.has(tab.id);
+        const running = session?.status === 'running' || this.pendingSends.has(id)
+            || this.loading.has(id) || this.lead.planning(id);
+
+        return {
+            tabId: tab.id,
+            provider: this.provider(tab),
+            capabilities: this.modelCatalogs.get(tab.provider),
+            ...selectedModelOptions(tab, session),
+            loading: !this.initialized || this.checkingProviders,
+            unavailable: this.catalogFailures.has(tab.provider),
+            locked: !!session?.providerSessionId || (!!session && !this.binding.SetSessionModelOptions),
+            busy: pending || running,
+            teamManaged: !!session?.teamManaged || teamPrompt,
+            supported: !!this.binding.ListProviderModelCapabilities,
+        };
+    }
+
     private async selectModelOptions(pane: ChatPane, model: string, effort: string): Promise<void> {
         const tab = this.workspace.active(pane);
         const session = this.session(tab);
-        if (!providerAvailable(this.provider(tab)) || this.checkingProviders || this.modelSelectionPending.has(tab.id)
-            || this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id)
-            || session?.teamManaged || session?.providerSessionId || session?.status === 'running'
-            || (!!session && (this.pendingSends.has(session.id) || this.loading.has(session.id) || this.lead.planning(session.id)))) return;
+        const mode = this.lead.mode(this.leadContext(tab));
+        const state = this.modelPickerState(tab, mode.visible && mode.mode === 'team');
 
-        const selected = this.modelCatalogs.get(tab.provider)?.models.find(item => item.id === model);
-        if ((model && !selected) || (effort && !selected?.efforts.includes(effort))) return;
-        if (model === (session ? session.model || '' : tab.model || '') && effort === (session ? session.effort || '' : tab.effort || '')) return;
+        if (!allowsSelection(state, model, effort)) return;
+        if (state.model === model && state.effort === effort) return;
 
         if (!session) {
             tab.model = model;
@@ -1275,12 +1289,17 @@ export class RuntimeChat {
         this.providers = await this.binding.ListProviders() || [];
         const catalogs = new Map<string, ModelCapabilities>();
         const failures = new Set<string>();
-        if (this.binding.ListProviderModelCapabilities) {
+        const listCapabilities = this.binding.ListProviderModelCapabilities?.bind(this.binding);
+        if (listCapabilities) {
             await Promise.all(this.providers.filter(providerAvailable).map(async provider => {
                 try {
-                    const catalog = await this.binding.ListProviderModelCapabilities!(provider.id);
-                    if (catalog.provider !== provider.id || !Array.isArray(catalog.models)) throw new Error('Invalid model catalog');
-                    catalogs.set(provider.id, catalog);
+                    const catalog = await listCapabilities(provider.id);
+                    if (catalog.provider === provider.id && Array.isArray(catalog.models)) {
+                        catalogs.set(provider.id, catalog);
+                        return;
+                    }
+
+                    failures.add(provider.id);
                 } catch {
                     failures.add(provider.id);
                 }
