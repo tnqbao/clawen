@@ -11,17 +11,18 @@ from workspace_ux_test import POPULATED, SECOND, LIFECYCLE
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = """
 if (window === window.top) {
+    const started = Date.now()-16000;
     const step = (id, category, action, status, detail, order) => ({
         sessionId:'qa-review', turnId:'qa-turn', toolId:id, toolCategory:category,
         toolAction:action, toolStatus:status, toolDetails:detail,
-        startedAt:10000+order*3000, updatedAt:12000+order*3000
+        startedAt:started+order*3000, updatedAt:started+order*3000+400
     });
     window.go.main.Runtime.ListToolActivity = async id => id==='qa-review' ? [
         step('call-1','tool','generic','completed',{tool:'exec',outputOmitted:true},1),
         step('search','command','search-code','completed',{tool:'command_execution',
             commandSteps:['cd','rg'],commandOmitted:true,exitCode:0,outputBytes:473,outputLines:23,outputOmitted:true},2),
         step('call-2','tool','generic','completed',{tool:'exec',outputOmitted:true},3),
-        step('failed','command','generic','failed',{tool:'command_execution',
+        step('failed','command','git-status','failed',{tool:'command_execution',
             commandSteps:['cd','git status'],commandOmitted:true,exitCode:1,failure:'exit',
             outputPreview:['Permission denied','password=secret'],outputOmitted:true},4),
         step('live','tool','generic','running',{tool:'exec',outputOmitted:true},5)

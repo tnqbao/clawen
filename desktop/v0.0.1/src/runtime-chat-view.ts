@@ -406,7 +406,8 @@ function toolStatusLabel(tool: ToolActivity): string {
 function durationLabel(startedAt?: number, updatedAt?: number): string {
     if (!Number.isFinite(startedAt) || !Number.isFinite(updatedAt)) return '';
 
-    return formatDuration(Math.max(0, updatedAt! - startedAt!));
+    const elapsed = Math.max(0, updatedAt! - startedAt!);
+    return elapsed < 1000 ? '<1s' : formatDuration(elapsed);
 }
 
 function formatDuration(milliseconds: number): string {
