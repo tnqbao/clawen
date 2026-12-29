@@ -25,11 +25,18 @@ def run():
                 page.wait_for_function('providerTest.calls.ready > 0')
                 expect(page.locator('html')).to_have_attribute('lang', 'en')
                 expect(page.locator('#settingsBottom')).to_have_attribute('aria-label', 'Settings')
+                for button_id, label in [('railChat', 'Chat'), ('sidebarToggle', 'Agents'), ('railOffice', 'Office'), ('railTerminal', 'Terminal'), ('themeButton', 'Theme'), ('settingsBottom', 'Settings')]:
+                    expect(page.locator(f'#{button_id} .rail-label')).to_have_text(label)
+                    expect(page.locator(f'#{button_id} .rail-label')).to_be_visible()
+                assert page.evaluate('document.querySelector("#workspace").scrollWidth <= innerWidth')
                 draft = page.locator('[data-part=draft]').first
                 draft.fill('Bảo muốn giữ nguyên this draft')
                 page.locator('#settingsBottom').click()
                 settings = page.locator('#providerSettingsPage')
                 expect(settings.locator('h1')).to_have_text('General')
+                expect(page.locator('#settingsBottom')).to_have_attribute('aria-pressed', 'true')
+                expect(page.locator('#railChat')).to_have_attribute('aria-pressed', 'false')
+                expect(page.locator('#railOffice')).to_have_attribute('aria-pressed', 'false')
                 expect(settings.get_by_label('Language')).to_have_value('en')
                 settings.locator('[data-section=appearance]').click()
                 expect(settings.locator('[data-layout-settings]')).to_be_visible()

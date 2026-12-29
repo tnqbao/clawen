@@ -417,11 +417,11 @@ export function configureRuntimeChrome(): void {
     document.querySelector<HTMLElement>('.office-footer .section-label')!.textContent = t('Activity', 'Hoạt động');
     element('officeActivityTime').hidden = true;
 
-    element('railPrimary').prepend(element('sidebarToggle'));
-    element('railUtilities').append(element('themeButton'), element('settingsBottom'));
+    const sidebar = element('sidebarToggle');
+    const theme = element('themeButton');
+    const settings = element('settingsBottom');
+    for (const button of [sidebar, theme, settings]) button.classList.add('rail-button');
 
-    for (const button of document.querySelectorAll<HTMLButtonElement>('.workspace-rail button')) {
-        button.classList.add('rail-button');
-        button.title ||= button.getAttribute('aria-label') || '';
-    }
+    element('railChat').after(sidebar);
+    element('railUtilities').append(theme, settings);
 }
