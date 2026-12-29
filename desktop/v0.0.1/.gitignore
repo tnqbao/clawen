@@ -54,3 +54,6 @@ frontend/composer-keyboard.js
 /frontend/panel-drag.js
 /frontend/office-window-client.js
 /frontend/office-window.js
+
+/frontend/theme.js
+/frontend/terminal-theme.js
