@@ -6,6 +6,7 @@ import { installProviderSettings } from './provider-settings.js';
 import type { LayoutSettingsController } from './layout-settings.js';
 import { installOnboarding } from './onboarding.js';
 import { installRosterControls } from './roster-dialog.js';
+import { mountPanelDrag, placePanel } from './panel-drag.js';
 
 type Panel='conversations'|'office'|'chat';
 type Skin=AgentID;
@@ -88,6 +89,16 @@ let layout=loadLayout(),selected:Skin='black',drafts:Partial<Record<Skin,string>
 const panels:Record<Panel,HTMLElement>={conversations:$('panel-conversations'),office:$('panel-office'),chat:$('panel-chat')};
 const splitters=[0,1].map(i=>{const d=document.createElement('div');d.className='splitter';d.setAttribute('role','separator');d.setAttribute('aria-orientation','vertical');d.setAttribute('aria-label',t("Resize panel", 'Đổi kích thước panel'));d.tabIndex=0;d.id='splitter-'+i;$('workspace').append(d);return d});
 const frame=$<HTMLIFrameElement>('officeFrame');
+const syncPanelDrag = mountPanelDrag(elementWorkspace(), {
+    panels,
+    labels: names,
+    order: () => layout.order,
+    move(source, slot) {
+        layout.order = placePanel(layout.order, source, slot);
+        restorable = null;
+        applyLayout();
+    },
+});
 
 const narrowWindow = window.matchMedia('(max-width: 949px)');
 let narrowSidebar = false;
@@ -155,6 +166,7 @@ function applyLayout(persist = true): void {
         splitter.setAttribute('aria-label', names[v[index]] + ' / ' + names[v[index + 1]]);
     });
 
+    syncPanelDrag();
     if (persist) saveLayout();
     $('maximizeOffice').setAttribute('aria-label', v.length === 1 ? t("Restore layout", 'Khôi phục bố cục') : t("Expand office", 'Mở rộng văn phòng'));
     updatePanelControls();
