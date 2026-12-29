@@ -15,6 +15,7 @@ html,body.desktop-office{width:100%;height:100%;min-height:0;overflow:hidden;bac
 html[data-theme=dark] .runtime-office-empty{color:#aaa}
 
 .runtime-controlled #stationOverlay{display:none!important}
+html[data-theme=dark] body.desktop-office,
 html[data-theme=dark] .desktop-office .app,
 html[data-theme=dark] .desktop-office .room-card,
 html[data-theme=dark] .desktop-office .stage-wrap{background:#292b2b}
@@ -36,3 +37,7 @@ html[data-theme=dark] .compact-office-summary{color:#b8c2bc}
 .compact-office .runtime-office-empty{padding:0 24px 40px}
 
 .desktop-office #office:focus-visible{outline:2px solid #718bb0;outline-offset:-2px}
+
+html[data-shell-theme=dracula] body.desktop-office,
+html[data-shell-theme=dracula] .desktop-office :is(.app,.room-card,.stage-wrap,.load-cover){background:#282a36}
+html[data-shell-theme=dracula] :is(.compact-office-summary,.runtime-office-empty){color:#b7b9cd}

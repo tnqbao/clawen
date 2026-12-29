@@ -8,6 +8,7 @@ import { installOnboarding } from './onboarding.js';
 import { installRosterControls } from './roster-dialog.js';
 import { mountPanelDrag, placePanel } from './panel-drag.js';
 import { OfficeWindowController } from './office-window-client.js';
+import { activeTheme, applyTheme, nextTheme, readTheme, setTheme, themeLabel, THEME_CHANGE } from './theme.js';
 
 type Panel='conversations'|'office'|'chat';
 type Skin=AgentID;
@@ -434,19 +435,21 @@ $('chatOptions').addEventListener('click',()=>{
     openDialog(t("Conversations", 'Hội thoại'),'<p>'+esc(t('Chat management is planned for a later version.', 'Quản lý hội thoại sẽ được kết nối với dữ liệu thực ở phiên bản sau.'))+'</p>');
 });
 $('closeDialog').addEventListener('click',()=>$<HTMLDialogElement>('settingsDialog').close());
-function toggleTheme() {
-    const dark = document.body.classList.toggle('dark');
-    if (binding) {
-        try { localStorage.setItem('clawen.ui.theme', dark ? 'dark' : 'light'); } catch {}
-    }
-
-    frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark},'*');
+function syncTheme(): void {
+    const mode = activeTheme();
+    const next = themeLabel(nextTheme(mode));
+    const label = t(`Switch to ${next} theme`, `Đổi chủ đề: ${next}`);
+    const button = $('themeButton');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    frame.contentWindow?.postMessage({ type: 'clawen-shell-theme', dark: mode !== 'light', mode }, '*');
 }
 
-$('themeButton').addEventListener('click', toggleTheme);
-if (binding) {
-    try { document.body.classList.toggle('dark', localStorage.getItem('clawen.ui.theme') === 'dark'); } catch {}
-}
+applyTheme(readTheme());
+$('themeButton').addEventListener('click', () => setTheme(nextTheme(activeTheme())));
+window.addEventListener(THEME_CHANGE, syncTheme);
+syncTheme();
+
 $('sidebarToggle').addEventListener('click',()=>setVisible('conversations',!displayedPanels().conversations));
 $('maximizeOffice').addEventListener('click',()=>{
  if (isNarrow()) { narrowPrimary = 'chat'; applyLayout(false); return; }
@@ -468,11 +471,11 @@ window.addEventListener('message',e=>{
  }
  if(e.data.type==='clawen-office-ready'){
     officeReady=true;
+    syncTheme();
     if (liveChat) {
         liveChat.syncOffice();
         frame.contentWindow?.postMessage({type:'clawen-office-visibility',visible:displayedPanels().office && !document.body.classList.contains('settings-active')},'*');
         liveChat.officeAvailable();
-        frame.contentWindow?.postMessage({type:'clawen-shell-theme',dark:document.body.classList.contains('dark')},'*');
     }
     else {
         // The disconnected mock is explicitly simulated; native rosters always
