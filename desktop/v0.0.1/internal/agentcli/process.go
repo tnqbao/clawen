@@ -10,6 +10,10 @@ import (
 const processWaitDelay = 2 * time.Second
 
 func runProcess(ctx context.Context, executable string, args []string, req Request, parser eventParser, state *streamState) error {
+	return runProcessIn(ctx, executable, args, req.WorkingDirectory, req.Prompt, parser, state)
+}
+
+func runProcessIn(ctx context.Context, executable string, args []string, workingDirectory, prompt string, parser eventParser, state *streamState) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -18,8 +22,8 @@ func runProcess(ctx context.Context, executable string, args []string, req Reque
 	defer cancel()
 
 	cmd := exec.CommandContext(runCtx, executable, args...)
-	cmd.Dir = req.WorkingDirectory
-	cmd.Stdin = strings.NewReader(req.Prompt)
+	cmd.Dir = workingDirectory
+	cmd.Stdin = strings.NewReader(prompt)
 	diagnostics := &diagnosticBuffer{}
 	cmd.Stderr = diagnostics
 	cmd.WaitDelay = processWaitDelay
