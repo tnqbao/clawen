@@ -34,6 +34,7 @@ var (
 type Store interface {
 	GetAgent(context.Context, string) (chatstore.Agent, error)
 	GetWorkspace(context.Context, string) (chatstore.Workspace, error)
+	ProjectPlanRoster(context.Context, string, string, string) ([]chatstore.Agent, error)
 	CreateTeamRun(context.Context, teamdomain.CreateRun) (teamdomain.Snapshot, error)
 	DecideTeamRun(context.Context, teamdomain.RunDecision) (teamdomain.Snapshot, error)
 	ListTeamRuns(context.Context, string) ([]teamdomain.Run, error)
@@ -68,8 +69,17 @@ type PlanRequestInput struct {
 	Goal           string   `json:"goal"`
 }
 
+type ProjectPlanRequestInput struct {
+	LeadAgentID     string `json:"leadAgentId"`
+	WorkspaceID     string `json:"workspaceId"`
+	Goal            string `json:"goal"`
+	SourceSessionID string `json:"sourceSessionId,omitempty"`
+}
+
 type PlanRequest struct {
-	ID string `json:"id"`
+	ProjectRouted   bool   `json:"projectRouted"`
+	SourceSessionID string `json:"sourceSessionId,omitempty"`
+	ID              string `json:"id"`
 	PlanRequestInput
 	SessionID string            `json:"sessionId"`
 	TurnID    string            `json:"turnId"`
@@ -84,6 +94,7 @@ type ProposalResult struct {
 
 type pendingPlan struct {
 	request PlanRequest
+	roster  []chatstore.Agent
 	runID   string
 }
 
