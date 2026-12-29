@@ -113,14 +113,14 @@ export class RuntimeChat {
 
     private syncDesk(): void {
         const tab = this.workspace.active();
-        this.desk.focus(this.firstQueued()?.tab.agentId || (this.chatVisible && !tab.placeholder ? this.agent(tab).id : ''));
+        this.desk.focus(this.firstQueued()?.tab.agentId || (this.chatVisible && !tab.placeholder && !this.session(tab)?.teamManaged ? this.agent(tab).id : ''));
     }
 
     private touchDesk(pane: ChatPane): void {
         if (this.firstQueued()) return;
 
         const tab = this.workspace.active(pane);
-        if (this.chatVisible && !tab.placeholder && this.workspace.focusedPaneID === pane.id) {
+        if (this.chatVisible && !tab.placeholder && !this.session(tab)?.teamManaged && this.workspace.focusedPaneID === pane.id) {
             this.desk.touch(this.agent(tab).id);
         }
     }
@@ -307,6 +307,9 @@ export class RuntimeChat {
                     window.dispatchEvent(new CustomEvent('clawen:open-settings', {
                         detail: { section: 'agents', agentId: button.dataset.permissionAgent },
                     }));
+                    break;
+                case 'open-team-tasks':
+                    window.dispatchEvent(new Event('clawen:open-team-tasks'));
                     break;
                 case 'provider-settings':
                     this.showProviders();
@@ -663,7 +666,7 @@ export class RuntimeChat {
         const provider = this.provider(tab);
         const available = providerAvailable(provider);
         const desk = this.desk.state(this.agent(tab).id);
-        const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working
+        const enabled = !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
             && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
 
         let status = t('Ready', 'Sẵn sàng');
@@ -682,7 +685,7 @@ export class RuntimeChat {
         updateComposer(view, {
             session, provider, pending, working, enabled, picking, refreshing: this.checkingProviders,
             cancelling: this.cancelPending.has(id) || !!queued?.dispatching, queued: !!queued,
-            canCallAgent: !!this.agent(tab).id && available && !working && !queued && (desk === 'away' || desk === 'inactive' || desk === 'unconfirmed'), status, installedAny: this.providers.some(providerAvailable),
+            canCallAgent: !session?.teamManaged && !!this.agent(tab).id && available && !working && !queued && (desk === 'away' || desk === 'inactive' || desk === 'unconfirmed'), status, installedAny: this.providers.some(providerAvailable),
         });
 
         if (!this.initialized) view.availability.hidden = true;
@@ -903,7 +906,7 @@ export class RuntimeChat {
         if (this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id)) return;
 
         const session = this.session(tab);
-        if (session && (session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id))) return;
+        if (session && (session.teamManaged || session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id))) return;
 
         this.focusPane(pane);
         this.workspace.markOpen(tab);
@@ -930,7 +933,7 @@ export class RuntimeChat {
             if (!session) return;
         }
 
-        if (session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id)) return;
+        if (session.teamManaged || session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id)) return;
 
         const pending: PendingSend = { events: [] };
         this.pendingSends.set(session.id, pending);
@@ -1008,7 +1011,7 @@ export class RuntimeChat {
         }
 
         const session = this.session(tab);
-        if (session?.status !== 'running' || this.cancelPending.has(session.id)) return;
+        if (session?.status !== 'running' || session.teamManaged || this.cancelPending.has(session.id)) return;
 
         this.cancelPending.add(session.id);
         this.renderComposer(pane);
