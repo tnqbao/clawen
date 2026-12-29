@@ -42,7 +42,7 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -mod=mod -modfile="$stage/go.wi
 
 artifacts=("$portable")
 if [[ "${1:-}" == "--installer" ]]; then
-    cp packaging/installer.nsi "$stage/installer.nsi"
+    cp packaging/installer.nsi packaging/webview2-preflight.nsh "$stage/"
     (cd "$stage" && "${MAKENSIS:-makensis}" -V2 "-DAPP_VERSION=$version" installer.nsi)
     artifacts+=("$installer")
 fi

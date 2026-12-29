@@ -3,6 +3,7 @@ Unicode true
 !include "x64.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
+!include "webview2-preflight.nsh"
 !ifndef APP_VERSION
   !error "APP_VERSION must be supplied by the release build"
 !endif
@@ -32,30 +33,36 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Gauas"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Vietnamese"
+
+LangString RequiresX64 ${LANG_ENGLISH} "Clawen requires 64-bit Windows."
+LangString RequiresX64 ${LANG_VIETNAMESE} "Clawen yêu cầu Windows 64-bit."
+LangString RequiresWebView2 ${LANG_ENGLISH} "Clawen needs Microsoft Edge WebView2 Runtime. Installation has stopped.$\r$\n$\r$\nInstall the Evergreen Runtime for your Windows architecture from https://developer.microsoft.com/microsoft-edge/webview2/ and then run Clawen Setup again."
+LangString RequiresWebView2 ${LANG_VIETNAMESE} "Clawen cần Microsoft Edge WebView2 Runtime. Quá trình cài đặt đã dừng.$\r$\n$\r$\nHãy cài Evergreen Runtime phù hợp với kiến trúc Windows từ https://developer.microsoft.com/microsoft-edge/webview2/ rồi chạy lại bộ cài Clawen."
 
 Function .onInit
+    !insertmacro MUI_LANGDLL_DISPLAY
+
     ${IfNot} ${RunningX64}
-      MessageBox MB_ICONSTOP "Clawen requires 64-bit Windows."
+      MessageBox MB_ICONSTOP|MB_OK "$(RequiresX64)" /SD IDOK
+      SetErrorLevel 2
       Abort
     ${EndIf}
+
     SetShellVarContext current
+    ; Microsoft documents HKLM in the 32-bit registry view on 64-bit Windows;
+    ; HKCU\Software is shared between views.
     SetRegView 32
-    ReadRegStr $0 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-    ${If} $0 == ""
-      ReadRegStr $0 HKCU "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-    ${EndIf}
-    ${If} $0 == ""
-      SetRegView 64
-      ReadRegStr $0 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-    ${EndIf}
-    ${If} $0 == ""
-      ReadRegStr $0 HKCU "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
-    ${EndIf}
-    ${If} $0 == ""
-    ${OrIf} $0 == "0.0.0.0"
-      MessageBox MB_ICONINFORMATION|MB_OK "Microsoft Edge WebView2 Runtime is required to launch Clawen.$\r$\nDownload it from https://developer.microsoft.com/microsoft-edge/webview2/ before running Clawen."
-    ${EndIf}
+    ReadRegStr $0 HKLM "${WEBVIEW2_CLIENT_KEY}" "pv"
+    ReadRegStr $1 HKCU "${WEBVIEW2_CLIENT_KEY}" "pv"
     SetRegView 64
+    !insertmacro WebView2RegistrationAvailable $0 $1 $2
+
+    ${If} $2 != 1
+      MessageBox MB_ICONSTOP|MB_OK "$(RequiresWebView2)" /SD IDOK
+      SetErrorLevel 2
+      Abort
+    ${EndIf}
 FunctionEnd
 
 Section "Clawen"

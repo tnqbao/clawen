@@ -199,7 +199,133 @@
         report('PASS team-first');
     }
 
+    async function nativeV004() {
+        await until(() => document.body.classList.contains('runtime-live'), 'V004 shell');
+        await until(async () => (await api().ListProviders()).length === 2, 'V004 providers');
+        const providers = await api().ListProviderSettings();
+        for (const provider of providers) {
+            assert(provider.executablePath === fixture.root + '/bin/' + provider.id, 'non-fixture provider');
+        }
+        await completeOnboarding();
+        const native = api();
+        const picker = () => qs('.pane-focused .pane-model-menu');
+        await until(picker, 'native model picker');
+        const model = 'fixture-model';
+        const effort = 'high';
+        const sourceProvider = '550e8400-e29b-41d4-a716-446655440001';
+        const branchProvider = '550e8400-e29b-41d4-a716-446655440002';
+        const hosts = () => native.ListWorkspaceHosts();
+        const verifyStored = async () => {
+            const sessions = await getSessions();
+            assert(sessions.length === 2, 'expected exactly source and branch');
+            const source = sessions.find(session => session.providerSessionId === sourceProvider);
+            const branch = sessions.find(session => session.providerSessionId === branchProvider);
+            assert(source && branch && branch.forkSourceSessionId === source.id && branch.forkContextTruncated,
+                'fork source, bounded context or provider identity missing');
+            for (const session of [source, branch]) {
+                assert(session.model === model && session.effort === effort && session.status === 'completed',
+                    'durable session options or status missing');
+                const messages = await native.ListMessages(session.id);
+                assert(messages.length === 6 && messages.every(message => message.model === model && message.effort === effort),
+                    'durable model/effort snapshots missing');
+            }
+            assert((await native.ListMessages(source.id)).at(-2).content === 'v004-later', 'source mutated');
+            assert((await native.ListMessages(branch.id)).at(-2).content === 'v004-branch', 'wrapper stored as new user message');
+            const profiles = await hosts();
+            assert(profiles.length === 2 && profiles.some(host => host.kind === 'local' && host.canExecute)
+                && profiles.some(host => host.kind === 'ssh' && host.name === 'Renamed native SSH' && !host.canExecute),
+                'host persistence or execution boundary incorrect');
+        };
+        if (fixture.phase === 'v004-restart') {
+            await verifyStored();
+            report('SCREEN v004-restored');
+            report('PASS v004-restart');
+            return;
+        }
+
+        assert((await getSessions()).length === 0, 'not a fresh V004 profile');
+        const agent = await native.CreateAgent({
+            name: 'Native V004', avatar: 'black', provider: 'codex',
+            purpose: 'Native V004 fixture', persona: '', permissionMode: 'read-only'
+        });
+        window.dispatchEvent(new CustomEvent('clawen:roster-changed'));
+        await click('[data-agent="' + agent.id + '"]');
+        await until(() => qs('[data-part=agent-choice]')?.innerText.includes('Native V004'), 'V004 selected agent');
+        const catalog = await native.ListProviderModelCapabilities('codex');
+        assert(catalog.source === 'local-cache' && catalog.models.length === 1 && catalog.models[0].id === model,
+            'not reading the fixture local model catalog');
+        await click('.pane-model-menu summary');
+        await click('[data-action=select-model][data-value=fixture-model]');
+        await click('[data-action=select-effort][data-value=high]');
+        await until(() => picker()?.querySelector('summary')?.innerText.includes('High'), 'selected effort');
+        report('SCREEN v004-model');
+        if (picker()?.open) await click('.pane-model-menu summary');
+        await send('v004-large');
+        const source = await until(async () => (await getSessions()).find(session => session.status === 'completed'),
+            'V004 first model turn', 35000);
+        assert(source.model === model && source.effort === effort && source.providerSessionId === sourceProvider,
+            'native model selection not persisted');
+        await click('.pane-model-menu summary');
+        await until(() => qs('[data-action=select-model][data-value=""]')?.disabled, 'started model lock');
+        assert(qs('.model-note').innerText.includes('This session has started'), 'missing started model explanation');
+        let rejected = false;
+        try { await native.SetSessionModelOptions(source.id, '', ''); } catch { rejected = true; }
+        assert(rejected, 'native binding accepted model reset on started session');
+        await click('.pane-model-menu summary');
+
+        await send('v004-anchor');
+        const anchorHistory = await assertMessages(source.id, 'v004-anchor-result');
+        await status(source.id, 'completed');
+        const anchor = anchorHistory.find(message => message.content === 'v004-anchor-result');
+        assert(anchor, 'missing branch boundary');
+        await send('v004-later');
+        await assertMessages(source.id, 'v004-later-result');
+        await status(source.id, 'completed');
+        const boundary = '[data-message-id="' + anchor.id + '"] [data-action=branch-message]';
+        await click(boundary);
+        await until(() => qs('.chat-fork-dialog[open]')?.innerText.includes('4 messages'), 'bounded branch preview');
+        await click('.fork-dialog-submit');
+        const branch = await until(async () => (await getSessions()).find(session => session.forkSourceSessionId === source.id),
+            'native fork persisted');
+        assert(!branch.providerSessionId && branch.forkMode === 'branch' && branch.forkContextTruncated,
+            'fork reused provider or lost bounded context flag');
+        assert((await native.ListMessages(branch.id)).length === 4, 'incorrect branch boundary');
+        await until(() => qs('.fork-origin')?.innerText.includes('Branched chat'), 'native branch opened');
+        report('SCREEN v004-branch');
+        await send('v004-branch');
+        await assertMessages(branch.id, 'v004-branch-result');
+        await status(branch.id, 'completed');
+
+        const initialHosts = await hosts();
+        assert(initialHosts.length === 1 && initialHosts[0].id === 'local' && initialHosts[0].canExecute,
+            'local built-in host missing');
+        const wsl = await native.SaveWorkspaceHost({
+            name: 'Native WSL', kind: 'wsl', distribution: 'Fixture distro', projectPath: '/home/fixture'
+        });
+        const ssh = await native.SaveWorkspaceHost({
+            name: 'Native SSH', kind: 'ssh', host: 'fixture.invalid', user: 'fixture', port: 2222, projectPath: '/srv/fixture'
+        });
+        assert(!wsl.canExecute && !ssh.canExecute && (await hosts()).length === 3, 'remote host execution enabled');
+        const edited = await native.SaveWorkspaceHost({
+            id: ssh.id, name: 'Renamed native SSH', kind: 'ssh', host: 'fixture.invalid',
+            user: 'fixture', port: 2222, projectPath: '/srv/fixture'
+        });
+        assert(edited.id === ssh.id, 'host edit duplicated profile');
+        rejected = false;
+        try { await native.DeleteWorkspaceHost('local'); } catch { rejected = true; }
+        assert(rejected, 'built-in local host can be removed');
+        await native.DeleteWorkspaceHost(wsl.id);
+        await click('#settingsBottom');
+        await click('[data-section=hosts]');
+        await until(() => qs('#providerSettingsPage')?.innerText.includes('Renamed native SSH'), 'render persisted host');
+        assert(qs('#providerSettingsPage').innerText.includes('remote execution unavailable'), 'missing remote limitation');
+        report('SCREEN v004-hosts');
+        await verifyStored();
+        report('PASS v004-first');
+    }
+
     async function start() {
+        if (fixture.phase.startsWith("v004-")) return nativeV004();
         if (fixture.phase.startsWith("team-")) return nativeTeam();
         if (fixture.phase === 'terminal-input') {
             await until(() => typeof api()?.OpenTerminal === 'function' && qs('#railTerminal'), 'native terminal binding');
