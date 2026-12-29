@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package workspaceedit
 
@@ -11,5 +11,9 @@ func inspect(Scope, Proposal) (Review, error) {
 }
 
 func applyReviewed(context.Context, Review, Grant, ConsumeGrant) error {
+	return ErrUnsupported
+}
+
+func applyBatchReviewed(context.Context, BatchReview, Grant, ConsumeGrant) error {
 	return ErrUnsupported
 }

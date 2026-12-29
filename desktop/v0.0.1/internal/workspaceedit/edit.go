@@ -55,11 +55,12 @@ type Proposal struct {
 
 // Identity contains filesystem identity and metadata bound into the approval.
 type Identity struct {
-	Device uint64
-	Inode  uint64
-	Mode   uint32
-	UID    uint32
-	GID    uint32
+	Device         uint64
+	Inode          uint64
+	Mode           uint32
+	UID            uint32
+	GID            uint32
+	SecuritySHA256 string `json:",omitempty"`
 }
 
 // Review is persistable. Apply re-derives its hash rather than trusting fields
@@ -242,11 +243,26 @@ func validatePath(value string) error {
 		return ErrPath
 	}
 	for _, part := range strings.Split(value, "/") {
-		if part == "" || protectedPart(part) || strings.TrimSpace(part) != part {
+		if part == "" || protectedPart(part) || strings.TrimSpace(part) != part || strings.HasSuffix(part, ".") || strings.ContainsAny(part, "<>\"|?*") || reservedDOSName(part) {
 			return ErrPath
 		}
 	}
 	return nil
+}
+
+// DOS aliases do not identify regular project files (even with an extension).
+func reservedDOSName(part string) bool {
+	name := strings.ToUpper(strings.SplitN(part, ".", 2)[0])
+	switch name {
+	case "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$":
+		return true
+	}
+	for _, prefix := range []string{"COM", "LPT"} {
+		if strings.HasPrefix(name, prefix) && strings.Contains("123456789¹²³", strings.TrimPrefix(name, prefix)) && len([]rune(strings.TrimPrefix(name, prefix))) == 1 {
+			return true
+		}
+	}
+	return false
 }
 
 func protectedPart(part string) bool {

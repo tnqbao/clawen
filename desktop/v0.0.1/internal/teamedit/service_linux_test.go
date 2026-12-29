@@ -2,6 +2,7 @@ package teamedit
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,10 +15,11 @@ import (
 )
 
 type fixture struct {
-	store    *chatstore.Store
-	service  *Service
-	request  Request
-	filename string
+	store     *chatstore.Store
+	service   *Service
+	request   Request
+	filename  string
+	storePath string
 }
 
 func must[T any](t *testing.T, value T, err error) T {
@@ -36,7 +38,8 @@ func completeFixture(t *testing.T, withQueuedTask bool) fixture {
 	if err := os.WriteFile(filename, []byte("before\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	store, err := chatstore.Open(ctx, filepath.Join(t.TempDir(), "history.sqlite"))
+	storePath := filepath.Join(t.TempDir(), "history.sqlite")
+	store, err := chatstore.Open(ctx, storePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +87,7 @@ func completeFixture(t *testing.T, withQueuedTask bool) fixture {
 	attempt = must(t, attempt, err)
 	return fixture{store: store, service: New(store), request: Request{
 		RunID: snapshot.Run.ID, TaskID: task.ID, AttemptID: attempt.ID, Path: "test.txt", Replacement: "after\n", Key: "request-edit",
-	}, filename: filename}
+	}, filename: filename, storePath: storePath}
 }
 
 func read(t *testing.T, path string) string {
@@ -291,5 +294,111 @@ func TestPostConsumeConflictFinalizesWithoutReplay(t *testing.T) {
 	}
 	if _, err := service.Apply(ctx, ApplyRequest{Lookup: lookup(d), ChangeHash: d.ChangeHash}); !errors.Is(err, ErrApproval) {
 		t.Fatalf("spent grant replay accepted: %v", err)
+	}
+}
+
+func multiFixture(t *testing.T) fixture {
+	f := completeFixture(t, false)
+	path := filepath.Join(filepath.Dir(f.filename), "other.txt")
+	if err := os.WriteFile(path, []byte("second\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.request.Path = ""
+	f.request.Replacement = ""
+	f.request.Files = []FileProposal{{Path: "test.txt", Replacement: "first edited\n"}, {Path: "other.txt", Replacement: "second edited\r\n"}}
+	return f
+}
+
+func TestBatchApprovalAndRevocation(t *testing.T) {
+	ctx := context.Background()
+	f := multiFixture(t)
+	d := requestReview(t, f)
+	if len(d.Files) != 2 || d.Files[0].BeforeSHA256 != workspaceedit.SHA256("before\n") || d.Files[1].AfterSHA256 != workspaceedit.SHA256("second edited\r\n") {
+		t.Fatalf("wrong review hashes: %+v", d)
+	}
+
+	d = approve(t, f, d)
+	revoked, err := f.service.Revoke(ctx, RevokeRequest{Lookup: lookup(d), ChangeHash: d.ChangeHash, Key: "revoke-edit"})
+	revoked = must(t, revoked, err)
+	if revoked.Status != string(teamdomain.ApprovalRevoked) {
+		t.Fatal("not revoked")
+	}
+	if _, err := f.service.Apply(ctx, ApplyRequest{Lookup: lookup(d), ChangeHash: d.ChangeHash}); !errors.Is(err, ErrApproval) {
+		t.Fatal(err)
+	}
+	if read(t, f.filename) != "before\n" || read(t, filepath.Join(filepath.Dir(f.filename), "other.txt")) != "second\n" {
+		t.Fatal("revocation changed files")
+	}
+
+	f.request.Key = "new-review"
+	d = requestReview(t, f)
+	decision, err := f.service.Decide(ctx, Decision{Lookup: lookup(d), ChangeHash: d.ChangeHash, Approve: true, Key: "new-approval"})
+	d = must(t, decision, err)
+	applied, err := f.service.Apply(ctx, ApplyRequest{Lookup: lookup(d), ChangeHash: d.ChangeHash})
+	applied = must(t, applied, err)
+	if applied.Status != string(teamdomain.ApprovalApplied) || read(t, f.filename) != "first edited\n" ||
+		read(t, filepath.Join(filepath.Dir(f.filename), "other.txt")) != "second edited\r\n" {
+		t.Fatal("batch did not apply exact bytes")
+	}
+}
+
+func TestLegacyDurableReviewRemainsApplicable(t *testing.T) {
+	ctx := context.Background()
+	f := completeFixture(t, false)
+	snapshot, err := f.store.TeamSnapshot(ctx, f.request.RunID)
+	snapshot = must(t, snapshot, err)
+	scope, err := f.service.scope(ctx, snapshot, f.request.TaskID, f.request.AttemptID)
+	scope = must(t, scope, err)
+	review, err := workspaceedit.Prepare(ctx, scope, workspaceedit.Proposal{Path: f.request.Path, Replacement: f.request.Replacement})
+	review = must(t, review, err)
+	data, err := json.Marshal(review)
+	data = must(t, data, err)
+	approval, err := f.store.CreateTeamApproval(ctx, teamdomain.ApprovalRequest{AttemptID: scope.AttemptID, CanonicalRoot: scope.RootPath, ChangeHash: review.ChangeHash, ReviewJSON: string(data), Key: "legacy", ExpiresAt: time.Now().Add(time.Minute)})
+	approval = must(t, approval, err)
+	d, err := f.service.Get(ctx, Lookup{RunID: approval.RunID, ApprovalID: approval.ID})
+	d = must(t, d, err)
+	if d.ChangeHash != review.ChangeHash || len(d.Files) != 1 {
+		t.Fatal("legacy review changed")
+	}
+	d = approve(t, f, d)
+	_, err = f.service.Apply(ctx, ApplyRequest{Lookup: lookup(d), ChangeHash: d.ChangeHash})
+	if err != nil || read(t, f.filename) != "after\n" {
+		t.Fatalf("legacy apply failed: %v", err)
+	}
+}
+
+func TestBatchRestartCannotReplayConsumedReview(t *testing.T) {
+	ctx := context.Background()
+	f := multiFixture(t)
+	d := approve(t, f, requestReview(t, f))
+	// Simulate a process interruption after a durable consume but before any
+	// filesystem write. Recovery may not automatically apply the old grant.
+	snap, err := f.store.TeamSnapshot(ctx, d.RunID)
+	snap = must(t, snap, err)
+	a := snap.Approvals[0]
+	_, err = f.store.ConsumeTeamApproval(ctx, teamdomain.ApprovalConsume{ApprovalID: a.ID, WorkspaceID: a.WorkspaceID,
+		AgentID: a.AgentID, TaskID: a.TaskID, AttemptID: a.AttemptID, CanonicalRoot: a.CanonicalRoot, ChangeHash: a.ChangeHash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := chatstore.Open(ctx, f.storePath)
+	reopened = must(t, reopened, err)
+	defer reopened.Close()
+	if _, err := reopened.RecoverTeamInterrupted(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, err = New(reopened).Get(ctx, lookup(d))
+	d = must(t, d, err)
+	if d.Status != string(teamdomain.ApprovalRecoveryRequired) {
+		t.Fatalf("wrong recovery status: %s", d.Status)
+	}
+	if _, err := New(reopened).Apply(ctx, ApplyRequest{Lookup: lookup(d), ChangeHash: d.ChangeHash}); !errors.Is(err, ErrApproval) {
+		t.Fatal(err)
+	}
+	if read(t, f.filename) != "before\n" || read(t, filepath.Join(filepath.Dir(f.filename), "other.txt")) != "second\n" {
+		t.Fatal("recovery wrote files")
 	}
 }
