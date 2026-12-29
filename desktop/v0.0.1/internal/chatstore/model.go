@@ -31,6 +31,8 @@ type SessionInput struct {
 	AgentID     string `json:"agentId"`
 	WorkspaceID string `json:"workspaceId"`
 	Provider    string `json:"provider"`
+	Model       string `json:"model"`
+	Effort      string `json:"effort"`
 	WorkingDir  string `json:"workingDir"`
 	Title       string `json:"title"`
 }
@@ -43,6 +45,8 @@ type Session struct {
 	Personal          bool      `json:"personal"`
 	TeamManaged       bool      `json:"teamManaged"`
 	Provider          string    `json:"provider"`
+	Model             string    `json:"model"`
+	Effort            string    `json:"effort"`
 	WorkingDir        string    `json:"workingDir"`
 	Title             string    `json:"title"`
 	ProviderSessionID string    `json:"providerSessionId"`
@@ -55,6 +59,8 @@ type Message struct {
 	ID        string    `json:"id"`
 	SessionID string    `json:"sessionId"`
 	TurnID    string    `json:"turnId"`
+	Model     string    `json:"model"`
+	Effort    string    `json:"effort"`
 	Role      string    `json:"role"`
 	Content   string    `json:"content"`
 	Error     string    `json:"error"`
