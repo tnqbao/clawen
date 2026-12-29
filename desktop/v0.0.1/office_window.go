@@ -130,6 +130,7 @@ func (o *OfficeWindow) Open(state officeState) error {
 	}
 
 	command := exec.Command(exe, officeChildArg)
+	command.Stderr = os.Stderr
 	input, err := command.StdinPipe()
 	if err != nil {
 		return errors.New("cannot create office window input")
@@ -244,7 +245,9 @@ func (o *OfficeWindow) readChild(p *officeProcess, output io.ReadCloser) {
 	})
 
 	p.close()
-	_ = p.command.Wait()
+	if err := p.command.Wait(); err != nil {
+		log.Print("Clawen detached office process exited unexpectedly")
+	}
 	close(p.finished)
 
 	o.mu.Lock()
@@ -342,10 +345,4 @@ func officeWindowHasPipe(pipe *os.File) bool {
 
 	info, err := pipe.Stat()
 	return err == nil && info.Mode()&os.ModeNamedPipe != 0
-}
-
-func logOfficeWindowError(err error) {
-	if err != nil {
-		log.Printf("Clawen office window: %v", err)
-	}
 }

@@ -42,7 +42,9 @@ func main() {
 		log.Fatal(err)
 	}
 	if len(os.Args) == 2 && os.Args[1] == officeChildArg {
-		logOfficeWindowError(runOfficeWindow(assets))
+		if err := runOfficeWindow(assets); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
 
