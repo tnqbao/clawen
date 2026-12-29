@@ -174,17 +174,37 @@
 
 .team-edit-form, .team-edit-unavailable { margin: 0 0 0 38px; font-size: 12px; color: var(--muted); }
 .team-edit-form summary { cursor: pointer; }
-.team-edit-form-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 0 3px; }
-.team-edit-form-body .team-action { align-self: flex-end; }
-.team-edit-review { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-.team-edit-review > strong { overflow-wrap: anywhere; }
-.team-edit-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-.team-edit-columns > section { min-width: 0; display: grid; gap: 4px; }
-.team-edit-columns pre { margin: 0; background: var(--code-bg); color: var(--code-text); overflow: auto;
-    max-height: 260px; padding: 8px; border-radius: 5px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; }
-@container (max-width: 620px) {
-    .team-edit-columns { grid-template-columns: 1fr; }
+.team-edit-form-body, .team-edit-draft-files { display: grid; gap: 10px; min-width: 0; }
+.team-edit-form-body { padding: 12px 0 3px; }
+.team-edit-draft-file { display: grid; gap: 7px; padding-bottom: 10px; border-bottom: 1px solid var(--line); min-width: 0; }
+.team-edit-draft-header, .team-edit-draft-controls, .team-diff-summary, .team-diff-file-header {
+    display: flex; align-items: center; gap: 8px; min-width: 0;
 }
+.team-edit-draft-header .team-action { margin-left: auto; min-height: 27px; }
+.team-edit-draft-controls { flex-wrap: wrap; }
+.team-edit-draft-controls .team-action:last-child { margin-left: auto; }
+.team-edit-review { flex-basis: 100%; min-width: 0; display: grid; gap: 9px; }
+.team-diff-summary { justify-content: space-between; font-size: 13px; }
+.team-diff-stats { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.team-diff-added { color: var(--status); }
+.team-diff-removed { color: var(--danger); }
+.team-diff-scope, .team-diff-hash { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.team-diff-scope code { color: var(--text); font: inherit; }
+.team-diff-file { border: 1px solid var(--line); border-radius: 7px; overflow: hidden; min-width: 0; }
+.team-diff-file-header { background: var(--card); justify-content: space-between; padding: 7px 9px; }
+.team-diff-file-header strong { font-size: 12px; font-weight: 550; min-width: 0; overflow-wrap: anywhere; }
+.team-unified-diff {
+    margin: 0; padding: 0; background: var(--code-bg); color: var(--code-text);
+    overflow: auto; max-height: 260px; font: 11px/1.55 "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    white-space: pre; tab-size: 4;
+}
+.team-unified-diff > span { display: block; min-width: 100%; width: max-content; padding-inline: 9px; min-height: 1.55em; }
+.team-diff-hunk { color: var(--muted); background: var(--card); }
+.team-diff-add { background: color-mix(in srgb, var(--status) 16%, var(--code-bg)); color: var(--code-text); }
+.team-diff-remove { background: color-mix(in srgb, var(--danger) 16%, var(--code-bg)); color: var(--code-text); }
+.team-edit-ack { flex-basis: 100%; display: flex; gap: 7px; align-items: center; font-size: 12px; cursor: pointer; }
+.team-edit-ack input { width: 15px; height: 15px; accent-color: var(--accent); flex: none; }
+.team-edit-review-actions { flex-basis: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 @container (max-width: 360px) {
     .team-edit-form, .team-edit-unavailable { margin-left: 0; }
 }

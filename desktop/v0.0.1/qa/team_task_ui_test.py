@@ -109,20 +109,92 @@ def run():
             edit.locator("summary").click()
             edit.get_by_role("textbox", name="Relative file path").fill("docs/readme.md")
             edit.get_by_role("textbox", name="Replacement").fill("New content <script id='injected-edit'>unsafe</script>")
+            edit.get_by_role("button", name="Add file").click()
+            edit.get_by_role("textbox", name="Relative file path").last.fill("docs/note.txt")
+            edit.get_by_role("textbox", name="Replacement").last.fill("Second file\n")
             edit.get_by_role("button", name="Create review").click()
-            expect(page.get_by_role("button", name="Review change")).to_be_visible()
-            expect(page.get_by_role("button", name="Apply approved edit")).to_have_count(0)
+            expect(page.get_by_role("button", name="Review changes")).to_be_visible()
+            expect(page.get_by_role("button", name="Apply approved edits")).to_have_count(0)
             assert page.evaluate("window.__teamFixture.calls.apply") == 0
-            page.get_by_role("button", name="Review change").click()
+            page.get_by_role("button", name="Review changes").click()
             expect(page.locator(".team-edit-review")).to_contain_text("Old contents")
             expect(page.locator(".team-edit-review")).to_contain_text("New content <script")
             assert page.locator("#injected-edit").count() == 0
-            page.get_by_role("button", name="Approve change").click()
-            expect(page.get_by_role("button", name="Apply approved edit")).to_be_visible()
+            for mode in ("light", "dark", "dracula"):
+                page.evaluate("mode=>document.documentElement.dataset.theme=mode", mode)
+                page.set_viewport_size({"width":570,"height":860})
+                review = page.locator(".team-edit-review")
+                assert review.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+                review.screenshot(path=f"/tmp/clawen-multi-review-{mode}-narrow.png")
+                page.set_viewport_size({"width":1440,"height":860})
+            expect(page.locator(".team-edit-review")).to_contain_text("2 changed files")
+            expect(page.locator(".team-diff-file")).to_have_count(2)
+            expect(page.get_by_role("button", name="Approve changes")).to_be_disabled()
+            page.get_by_role("checkbox", name="I reviewed all changed files and the project scope.").check()
+            page.get_by_role("button", name="Approve changes").click()
+            expect(page.get_by_role("button", name="Apply approved edits")).to_be_visible()
             assert page.evaluate("window.__teamFixture.calls.apply") == 0
-            page.get_by_role("button", name="Apply approved edit").click()
+            page.get_by_role("button", name="Apply approved edits").click()
             expect(page.locator(".team-approval-row")).to_contain_text("Applied")
             assert page.evaluate("window.__teamFixture.calls.apply") == 1
+            # Full reviewed scope remains explicit; rejection/revocation never writes.
+            def create_change(path, replacement):
+                form = page.locator(".team-task").first.locator(".team-edit-form")
+                form.locator("summary").click()
+                form.get_by_role("textbox", name="Relative file path").fill(path)
+                form.get_by_role("textbox", name="Replacement").fill(replacement)
+                form.get_by_role("button", name="Create review").click()
+                return page.locator(".team-approval-row").last
+
+            row = create_change("docs/reject.md", "Rejected replacement")
+            row.get_by_role("button", name="Review changes").click()
+            row.get_by_role("button", name="Reject changes").click()
+            expect(row).to_contain_text("Rejected")
+            assert page.evaluate("window.__teamFixture.calls.apply") == 1
+
+            row = create_change("docs/cancel.md", "Cancelled replacement")
+            row.get_by_role("button", name="Review changes").click()
+            row.get_by_role("checkbox").check()
+            row.get_by_role("button", name="Approve changes").click()
+            row.get_by_role("button", name="Cancel approval").click()
+            expect(row).to_contain_text("Revoked")
+            assert page.evaluate("window.__teamFixture.calls.apply") == 1
+
+            row = create_change("docs/conflict.md", "Conflicting replacement")
+            row.get_by_role("button", name="Review changes").click()
+            row.get_by_role("checkbox").check()
+            row.get_by_role("button", name="Approve changes").click()
+            page.evaluate("window.__teamEditConflict=true")
+            row.get_by_role("button", name="Apply approved edits").click()
+            expect(row).to_contain_text("Apply was not confirmed.")
+            expect(row.get_by_role("button", name="Apply approved edits")).to_have_count(0)
+            assert page.evaluate("window.__teamFixture.calls.apply") == 1
+            row.get_by_role("button", name="Cancel approval").click()
+            expect(row).to_contain_text("Revoked")
+            page.evaluate("window.__teamEditConflict=false")
+
+            row = create_change("docs/stale.md", "Stale scope")
+            page.evaluate("window.__teamEditMismatch=true")
+            row.get_by_role("button", name="Review changes").click()
+            expect(page.locator(".team-notice")).to_contain_text("does not match")
+            expect(row.get_by_role("button", name="Approve changes")).to_have_count(0)
+            page.evaluate("window.__teamEditMismatch=false")
+            row.get_by_role("button", name="Review changes").click()
+            row.get_by_role("button", name="Reject changes").click()
+            expect(row).to_contain_text("Rejected")
+
+            page.evaluate("window.__teamEditExpired=true")
+            row = create_change("docs/expired.md", "Expired change")
+            expect(row).to_contain_text("review has expired")
+            expect(row.get_by_role("button", name="Review changes")).to_have_count(0)
+            assert page.evaluate("window.__teamFixture.calls.apply") == 1
+            page.evaluate("window.__teamEditExpired=false")
+
+            count = page.locator(".team-approval-row").count()
+            create_change("docs/no-op.md", "Old contents")
+            expect(page.locator(".team-notice")).to_contain_text("No changes")
+            assert page.locator(".team-approval-row").count() == count
+            expect(page.locator(".team-task").first.locator(".team-edit-form").get_by_role("textbox", name="Replacement")).to_have_value("Old contents")
             page.evaluate("(id)=>window.__teamFixture.finishTask(id)", run_id)
             expect(page.get_by_role("button", name="Generate report")).to_be_visible()
             page.get_by_role("button", name="Generate report").click()
