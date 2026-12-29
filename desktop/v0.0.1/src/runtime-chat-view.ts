@@ -1,0 +1,437 @@
+import { t, locale } from './i18n.js';
+import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
+import { renderMarkdown } from './runtime-markdown.js';
+import { projectSidebar } from './runtime-projects-view.js';
+import type { StoredProject, StoredWorkspace } from './roster-client.js';
+import { toolActionLabel } from './tool-display.js';
+
+export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
+    document.getElementById(id) as T;
+
+const statusLabels: Record<RunStatus, string> = {
+    idle: t('Ready', 'Sẵn sàng'),
+    running: t('Running', 'Đang chạy'),
+    completed: t('Completed', 'Hoàn thành'),
+    failed: t('Failed', 'Có lỗi'),
+    cancelled: t('Cancelled', 'Đã hủy'),
+    interrupted: t('Interrupted', 'Bị gián đoạn'),
+};
+
+export function statusLabel(status: RunStatus): string {
+    return statusLabels[status];
+}
+
+export function projectName(path: string): string {
+    return path.split(/[\\/]/).filter(Boolean).pop() || path || t('Workspace', 'Thư mục làm việc');
+}
+
+export function timeLabel(value: string): string {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return '';
+
+    const today = new Date().toDateString() === date.toDateString();
+    return date.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US', today
+        ? { hour: '2-digit', minute: '2-digit' }
+        : { day: '2-digit', month: '2-digit' });
+}
+
+function elapsedTime(start: string, end?: string): string {
+    const from = Date.parse(start);
+    const until = end ? Date.parse(end) : Date.now();
+    if (!Number.isFinite(from) || !Number.isFinite(until)) return '';
+
+    const seconds = Math.max(0, Math.floor((until - from) / 1000));
+    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + t('m ', 'p ') + (seconds % 60) + 's';
+}
+
+export function create<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className = '',
+    text = '',
+): HTMLElementTagNameMap[K] {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+}
+
+export function avatar(agent: AgentIdentity, className = ''): HTMLImageElement {
+    const image = create('img', className);
+    const skin = agent.avatar || agent.id;
+    if (AGENT_IDS.some(id => id === skin)) image.src = 'avatars/' + skin + '.png';
+    else image.hidden = true;
+    image.alt = '';
+    return image;
+}
+
+export function statusDot(status: RunStatus): HTMLElement {
+    const dot = create('span', 'session-dot status-' + status);
+    dot.title = statusLabel(status);
+    dot.setAttribute('aria-label', statusLabel(status));
+    return dot;
+}
+
+export function actionButton(action: string, label: string, className = ''): HTMLButtonElement {
+    const button = create('button', className, label);
+    button.type = 'button';
+    button.dataset.action = action;
+    return button;
+}
+
+function sessionRow(session: ChatSession, selected: string, openSessions: Set<string>): HTMLElement {
+    const row = create('button', 'agent-session-row');
+    row.type = 'button';
+    row.dataset.session = session.id;
+    row.classList.toggle('selected', session.id === selected);
+    row.classList.toggle('session-open', openSessions.has(session.id));
+    row.setAttribute('aria-current', String(session.id === selected));
+    row.title = [
+        session.title,
+        session.personal ? t('Personal', 'Cá nhân') : projectName(session.workingDir),
+        statusLabel(session.status),
+        openSessions.has(session.id) ? t('Open in workspace', 'Đang mở trong workspace') : '',
+        t('Shift + click to open side by side', 'Shift + click để mở cạnh nhau'),
+    ].filter(Boolean).join(' · ');
+
+    const info = create('span', 'agent-session-info');
+    info.append(create('strong', '', session.title || t('New chat', 'Hội thoại mới')));
+    if ('personal' in session && session.personal) info.append(create('small', '', t('Personal', 'Cá nhân')));
+    else if (session.workingDir) info.append(create('small', '', projectName(session.workingDir)));
+
+    row.append(statusDot(session.status), info, create('time', '', timeLabel(session.updatedAt)));
+    return row;
+}
+
+export interface SidebarDraft {
+    id: string;
+    agentId: string;
+    title: string;
+    selected: boolean;
+}
+
+function draftRow(draft: SidebarDraft): HTMLElement {
+    const row = create('button', 'agent-session-row agent-draft-row' + (draft.selected ? ' selected' : ''));
+    row.type = 'button';
+    row.dataset.draftTab = draft.id;
+    row.setAttribute('aria-current', String(draft.selected));
+    const info = create('span', 'agent-session-info');
+    info.append(create('strong', '', draft.title || t('New chat', 'Hội thoại mới')));
+    row.append(create('span', 'draft-dot'), info, create('small', 'agent-draft-label', t('Draft', 'Bản nháp')));
+    return row;
+}
+
+export function renderSidebar(
+    agents: AgentIdentity[],
+    selected: string,
+    selectedAgent: string,
+    openSessions: Set<string>,
+    sessions: ChatSession[],
+    providers: Provider[],
+    query: string,
+    drafts: SidebarDraft[],
+    projects: StoredProject[] = [],
+    workspaces: StoredWorkspace[] = [],
+    selectedWorkspace = '',
+): void {
+    const list = element('conversationList');
+    const previous = new Map([...list.querySelectorAll<HTMLElement>('[data-agent-group]')].map(group => [
+        group.dataset.agentGroup, group.dataset.userCollapsed,
+    ]));
+    const providerNames = new Map(providers.map(provider => [provider.id, provider.name]));
+    const byAgent = new Map<string, ChatSession[]>();
+    const draftsByAgent = new Map<string, SidebarDraft[]>();
+
+    for (const draft of drafts) {
+        const related = draftsByAgent.get(draft.agentId) || [];
+        related.push(draft);
+        draftsByAgent.set(draft.agentId, related);
+    }
+
+    for (const session of sessions) {
+        const related = byAgent.get(session.agentId) || [];
+        related.push(session);
+        byAgent.set(session.agentId, related);
+    }
+
+    const groups: HTMLElement[] = [];
+
+    for (const agent of agents) {
+        const allChats = byAgent.get(agent.id) || [];
+        const identityMatches = [agent.name, agent.role, providerNames.get(agent.provider || '')].join(' ').toLocaleLowerCase().includes(query);
+        const chats = query && !identityMatches
+            ? allChats.filter(session => [session.title, session.workingDir, providerNames.get(session.provider)]
+                .join(' ').toLocaleLowerCase().includes(query))
+            : allChats;
+
+        const pending = (draftsByAgent.get(agent.id) || []).filter(draft => !query || identityMatches || draft.title.toLocaleLowerCase().includes(query));
+        if (query && !identityMatches && !chats.length && !pending.length) continue;
+
+        const group = create('section', 'agent-group');
+        group.dataset.agentGroup = agent.id;
+        const active = agent.id === selectedAgent;
+        const preference = previous.get(agent.id);
+        if (preference !== undefined) group.dataset.userCollapsed = preference;
+        const expanded = !!query || preference === 'false' || (preference !== 'true'
+            && (active || pending.length > 0 || chats.some(chat => openSessions.has(chat.id))));
+        const current = allChats.find(session => session.status === 'running');
+        const header = create('div', 'agent-group-header' + (active ? ' agent-current' : '') + (current ? ' agent-running' : ''));
+        const toggle = create('button', 'agent-fold');
+        toggle.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"/></svg>';
+        toggle.type = 'button';
+        toggle.dataset.agentToggle = agent.id;
+        toggle.setAttribute('aria-label', t('Expand or collapse chats for ', 'Mở hoặc thu gọn hội thoại của ') + agent.name);
+        toggle.setAttribute('aria-expanded', String(expanded));
+        toggle.disabled = !chats.length && !pending.length;
+
+        const open = create('button', 'agent-row');
+        open.type = 'button';
+        open.dataset.agent = agent.id;
+        open.setAttribute('aria-current', String(active));
+        open.title = [agent.name, agent.role, providerNames.get(agent.provider || ''), current ? t('Working', 'Đang làm việc') : t('Open chat', 'Mở hội thoại')].filter(Boolean).join(' · ');
+        const info = create('span', 'agent-row-info');
+        const providerName = providerNames.get(agent.provider || '');
+        const detail = current ? t('Working', 'Đang làm việc') : providerName || agent.role || '';
+        info.append(create('strong', '', agent.name));
+        if (detail) info.append(create('small', '', detail));
+        open.append(avatar(agent), info, statusDot(current ? 'running' : 'idle'));
+
+        const add = create('button', 'agent-new-chat');
+        add.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11m-5.5-5.5h11"/></svg>';
+        add.type = 'button';
+        add.dataset.newAgentChat = agent.id;
+        add.title = t('New chat with ', 'Hội thoại mới với ') + agent.name;
+        add.setAttribute('aria-label', add.title);
+
+        header.append(toggle, open, add);
+        const children = create('div', 'agent-session-list');
+        children.hidden = !expanded;
+        for (const draft of pending) children.append(draftRow(draft));
+        for (const session of chats) children.append(sessionRow(session, selected, openSessions));
+        group.append(header, children);
+        groups.push(group);
+    }
+
+    if (!groups.length) {
+        const empty = create('div', 'sidebar-empty');
+        empty.append(
+            create('strong', '', query ? t('No results', 'Không tìm thấy kết quả') : t('No AI agents yet', 'Chưa có AI agent')),
+            create('p', '', query ? t('Try another search.', 'Thử một từ khóa khác.') : t('Create your first teammate to start chatting.', 'Tạo đồng đội đầu tiên để bắt đầu hội thoại.')),
+        );
+        if (!query) empty.append(actionButton('manage-agents', t('+ Create AI agent', '+ Tạo AI agent'), 'sidebar-create-agent'));
+        groups.push(empty);
+    }
+
+    const projectPreferences = new Map([...list.querySelectorAll<HTMLDetailsElement>('[data-project-id]')].map(group => [group.dataset.projectId || '', group.open]));
+    list.replaceChildren(...groups, projectSidebar({
+        projects, workspaces, selectedWorkspace, query, previous: projectPreferences,
+    }));
+}
+
+const toolStatusLabels: Record<ToolStatus, string> = {
+    running: t('Running', 'Đang chạy'), completed: t('Done', 'Xong'), failed: t('Incomplete', 'Không hoàn tất'), cancelled: t('Stopped', 'Đã dừng'),
+};
+
+function durationLabel(startedAt?: number, updatedAt?: number): string {
+    if (!Number.isFinite(startedAt) || !Number.isFinite(updatedAt)) return '';
+
+    const seconds = Math.max(0, Math.floor((updatedAt! - startedAt!) / 1000));
+    return seconds < 60 ? seconds + 's' : Math.floor(seconds / 60) + t('m ', 'p ') + (seconds % 60) + 's';
+}
+
+function toolDuration(tool: ToolActivity): HTMLElement {
+    const duration = create('span', 'runtime-tool-duration',
+        durationLabel(tool.startedAt, tool.status === 'running' ? Date.now() : tool.updatedAt));
+    if (tool.status === 'running' && Number.isFinite(tool.startedAt)) duration.dataset.toolStarted = String(tool.startedAt);
+    return duration;
+}
+
+function runningToolLabel(tool: ToolActivity): string {
+    const label = toolActionLabel(tool.action, tool.category);
+    return t('Running: ' + label, 'Đang ' + (label.startsWith('Công cụ') ? 'dùng ' : '') + label.charAt(0).toLocaleLowerCase('vi-VN') + label.slice(1));
+}
+
+function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean): HTMLElement {
+    const details = create('details', 'runtime-tools');
+    details.dataset.toolTurn = turnId;
+    details.open = open;
+
+    // The runtime provides normalized start order, not exact transcript interleaving.
+    const ordered = tools.every(tool => Number.isFinite(tool.startedAt))
+        ? [...tools].sort((left, right) => left.startedAt! - right.startedAt!) : tools;
+    const active = ordered.filter(tool => tool.status === 'running');
+    const completed = ordered.filter(tool => tool.status === 'completed').length;
+    const remaining = ordered.length - completed - active.length;
+    const summary = create('summary', 'runtime-tool-summary');
+    const text = active.length ? runningToolLabel(active[0]) : t('Tool activity', 'Hoạt động công cụ');
+    const count = active.length > 1 ? active.length + t(' running', ' đang chạy')
+        : active.length ? ordered.length + t(ordered.length === 1 ? ' step' : ' steps', ' bước')
+            : ordered.length + t(ordered.length === 1 ? ' step' : ' steps', ' bước') + (remaining ? ' · ' + remaining + t(' incomplete', ' chưa hoàn tất') : '');
+    if (active.length) summary.append(statusDot('running'));
+    summary.append(create('span', 'runtime-tool-label', text), create('span', 'runtime-tool-count', count));
+    if (active.length) summary.append(toolDuration(active[0]));
+    const rows = create('ul', 'runtime-tool-rows');
+
+    for (const tool of ordered) {
+        const row = create('li', 'runtime-tool-row');
+        row.dataset.toolStatus = tool.status;
+        row.append(statusDot(tool.status), create('span', 'runtime-tool-label', toolActionLabel(tool.action, tool.category)),
+            create('span', 'runtime-tool-state', toolStatusLabels[tool.status]), toolDuration(tool));
+        rows.append(row);
+    }
+
+    details.append(summary, rows);
+    return details;
+}
+
+function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean): HTMLElement {
+    const user = message.role === 'user';
+    const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
+    bubble.dataset.messageId = message.id;
+    bubble.dataset.role = message.role;
+    bubble.title = timeLabel(message.createdAt);
+
+    const header = create('header', 'message-header');
+    if (!user) header.append(avatar(agent));
+
+    header.append(create('strong', '', user ? t('You', 'Bạn') : agent.name), create('time', '', timeLabel(message.createdAt)));
+    bubble.append(header);
+
+    const content = create('div', 'runtime-content');
+    if (user) content.textContent = message.content;
+    else if (message.content) renderMarkdown(content, message.content);
+    else if (message.status === 'running') content.append(create('p', 'message-wait', t('Waiting for response…', 'Đang chờ phản hồi…')));
+
+    if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded));
+    bubble.append(content);
+
+    if (!user && message.error) {
+        const details = create('details', 'runtime-run-details');
+        details.append(create('summary', '', t('Error details', 'Chi tiết lỗi')), create('p', 'runtime-error', errorText(message.error)));
+        details.open = message.status === 'failed';
+        bubble.append(details);
+    }
+
+    if (!user && message.status !== 'idle') {
+        const status = create('div', 'runtime-message-status');
+        const elapsed = elapsedTime(message.createdAt, message.status === 'running' ? undefined : message.updatedAt);
+        status.append(statusDot(message.status), create('span', '', statusLabel(message.status) + (elapsed ? ' · ' + elapsed : '')));
+        bubble.append(status);
+        if (message.status === 'failed' || message.status === 'interrupted') {
+            const retry = actionButton('retry-turn', t('Retry', 'Thử lại'), 'runtime-retry');
+            retry.dataset.turn = message.turnId;
+            bubble.append(retry);
+        }
+    }
+
+    return bubble;
+}
+
+export function renderMessages(
+    transcript: HTMLElement,
+    messages: ChatMessage[],
+    agent: AgentIdentity,
+    loading: boolean,
+    error: string,
+    newSession: boolean,
+    tools: ReadonlyMap<string, ToolActivity[]> = new Map(),
+    queuedPrompt?: string,
+): void {
+    const scrollTop = transcript.scrollTop;
+    const stickToBottom = transcript.scrollHeight - scrollTop - transcript.clientHeight < 80;
+    const container = create('div', 'transcript-inner');
+
+    if (loading && !messages.length) container.append(create('p', 'runtime-empty', t('Loading conversation…', 'Đang tải hội thoại…')));
+
+    const opened = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-turn][open]')].map(details => details.dataset.toolTurn));
+    for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [], opened.has(message.turnId)));
+
+    if (!loading && !messages.length && !error && !queuedPrompt) {
+        const welcome = create('div', 'runtime-welcome');
+        if (agent.id) {
+            welcome.append(avatar(agent, 'welcome-avatar'), create('h2', '', agent.name),
+                create('p', '', newSession ? t('Start a conversation', 'Bắt đầu hội thoại') : t('Send a message to continue', 'Gửi tin nhắn để tiếp tục')));
+        } else {
+            welcome.append(create('img', 'welcome-logo'), create('h2', '', t('Get started with Clawen', 'Bắt đầu cùng Clawen')),
+                create('p', '', t('Create an AI agent to start your workspace.', 'Tạo một AI agent để bắt đầu không gian làm việc của bạn.')),
+                actionButton('manage-agents', t('Create AI agent', 'Tạo AI agent'), 'welcome-action'));
+            (welcome.firstChild as HTMLImageElement).src = 'icon.png';
+        }
+        container.append(welcome);
+    }
+
+    if (queuedPrompt) {
+        const user = create('article', 'runtime-message user-message');
+        user.dataset.role = 'user';
+        user.append(create('div', 'runtime-content', queuedPrompt));
+
+        const thinking = create('article', 'runtime-message agent-message');
+        thinking.dataset.queuedPrompt = 'true';
+        thinking.setAttribute('role', 'status');
+        const header = create('header', 'message-header');
+        header.append(avatar(agent), create('strong', '', agent.name));
+        const status = create('div', 'runtime-message-status');
+        status.append(statusDot('running'), create('span', '', t('Getting ready…', 'Đang chuẩn bị…')));
+        const content = create('div', 'runtime-content');
+        content.append(create('p', 'message-wait', t('The agent is preparing a response.', 'Agent đang chuẩn bị phản hồi.')));
+        thinking.append(header, content, status);
+
+        container.append(user, thinking);
+    }
+
+    if (error) container.append(create('p', 'runtime-error', errorText(error)));
+
+    transcript.replaceChildren(container);
+    transcript.scrollTop = stickToBottom ? transcript.scrollHeight : scrollTop;
+}
+
+export function updateVisibleMessage(transcript: HTMLElement, message: ChatMessage): boolean {
+    const content = transcript.querySelector<HTMLElement>(
+        '[data-message-id="' + CSS.escape(message.id) + '"] .runtime-content',
+    );
+
+    if (!content) return false;
+
+    const stickToBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 80;
+    renderMarkdown(content, message.content);
+
+    if (stickToBottom) transcript.scrollTop = transcript.scrollHeight;
+
+    return true;
+}
+
+export function updateRunningDuration(transcript: HTMLElement, message: ChatMessage | undefined): void {
+    for (const node of transcript.querySelectorAll<HTMLElement>('[data-tool-started]')) {
+        node.textContent = durationLabel(Number(node.dataset.toolStarted), Date.now());
+    }
+    if (!message || message.status !== 'running') return;
+
+    const label = transcript.querySelector<HTMLElement>(
+        '[data-message-id="' + CSS.escape(message.id) + '"] .runtime-message-status span:last-child',
+    );
+    if (label) label.textContent = statusLabel('running') + ' · ' + elapsedTime(message.createdAt);
+}
+
+export function configureRuntimeChrome(): void {
+    document.title = 'Clawen · v0.0.2';
+    document.querySelector<HTMLElement>('.top-title span')!.textContent = 'v0.0.2';
+    document.body.classList.add('runtime-live');
+    element('workspaceRail').hidden = false;
+    element('previewNavigation').hidden = true;
+    element('runtimeRosterControls').hidden = false;
+    element('conversationLabel').hidden = true;
+    element('manageAgents').addEventListener('click', () => window.dispatchEvent(new CustomEvent('clawen:manage-agents')));
+    element('previewChat').hidden = true;
+    element('paneWorkspace').hidden = false;
+    element('officeMetaLabel').textContent = t('Workspace', 'Không gian làm việc');
+    document.querySelector<HTMLElement>('.office-caption')!.textContent = t('0 agents', '0 agent');
+    document.querySelector<HTMLElement>('.office-footer .section-label')!.textContent = t('Activity', 'Hoạt động');
+    element('officeActivityTime').hidden = true;
+
+    const sidebar = element('sidebarToggle');
+    const theme = element('themeButton');
+    const settings = element('settingsBottom');
+    for (const button of [sidebar, theme, settings]) button.classList.add('rail-button');
+
+    element('railChat').after(sidebar);
+    element('railUtilities').append(theme, settings);
+}

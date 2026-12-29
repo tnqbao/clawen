@@ -1,1 +1,17 @@
-{"name":"Clawen","outputfilename":"clawen","version":"2","frontend:install":"","frontend:build":"npm run build","frontend:dev:watcher":"npm run build","author":{"name":"Gauas"},"info":{"companyName":"Gauas","productName":"Clawen","productVersion":"0.0.1","comments":"Local UI preview only"}}
+{
+  "name": "Clawen",
+  "outputfilename": "clawen",
+  "version": "2",
+  "frontend:install": "npm ci",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run build",
+  "author": {
+    "name": "Gauas"
+  },
+  "info": {
+    "companyName": "Gauas",
+    "productName": "Clawen",
+    "productVersion": "0.0.2",
+    "comments": "Local agent workspace and terminal"
+  }
+}

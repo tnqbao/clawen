@@ -1,0 +1,60 @@
+/* The title and empty tab strip are the drag surface, not another button.
+   Window-manager dragging remains on its own native chrome region. */
+.workspace[data-panel-reorder="true"] [data-drag-panel],
+html[data-office-detach-available="true"] [data-drag-panel="office"] {
+    --wails-draggable: no-drag;
+    cursor: grab;
+    user-select: none;
+}
+.workspace[data-panel-reorder="true"] [data-drag-panel]:focus-visible {
+    outline: 2px solid var(--focus, var(--blue));
+    outline-offset: -2px;
+}
+[data-drag-panel] :is(button, summary, [role="tab"], a) { cursor: pointer; }
+[data-drag-panel] .native-window-controls { --wails-draggable: drag; cursor: default; }
+[data-drag-panel] .native-window-controls button { cursor: default; }
+
+.workspace.panel-drag-active { user-select: none; cursor: grabbing; }
+.panel-drag-active .panel-drag-grabbing { cursor: grabbing; }
+.panel-drag-active iframe { pointer-events: none; }
+
+.panel-drop-line {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    z-index: 13;
+    width: 3px;
+    transform: translateX(-50%);
+    border-radius: 2px;
+    background: var(--blue);
+    box-shadow: 0 0 0 1px var(--chat);
+    pointer-events: none;
+}
+
+.panel-detach-target {
+    position: absolute;
+    z-index: 14;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 32px);
+    padding: 11px 16px;
+    border: 1px dashed var(--blue);
+    border-radius: 8px;
+    background: var(--chat);
+    color: var(--text);
+    font-size: 12px;
+    text-align: center;
+    box-shadow: 0 4px 14px #0002;
+    pointer-events: none;
+}
+.panel-detach-target-active { outline: 2px solid var(--blue); }
+
+.panel-drag-announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

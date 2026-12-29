@@ -1,0 +1,50 @@
+/* The actual Wails window uses an existing workspace header, not a second bar. */
+.native-window-chrome.runtime-live .toolbar { display: none; }
+
+.native-window-chrome-host {
+    --wails-draggable: drag;
+    user-select: none;
+}
+
+.native-window-chrome-host :is(button, a, input, select, textarea, summary, [contenteditable], [role="tab"]) {
+    --wails-draggable: no-drag;
+}
+
+/* Leave a native window drag region without moving the app controls. */
+.native-window-controls {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 1px;
+    margin: 0 4px;
+    padding: 0 5px 0 4px;
+    border-inline-start: 1px solid var(--line);
+    color: var(--muted);
+}
+
+.window-drag-grip {
+    --wails-draggable: drag;
+    flex: 0 0 10px;
+    cursor: default;
+}
+
+.window-control {
+    --wails-draggable: no-drag;
+    cursor: default;
+}
+
+.native-window-fallback {
+    display: flex;
+    justify-content: flex-end;
+    min-height: 30px;
+    flex: none;
+    border-bottom: 1px solid var(--line);
+}
+
+#panel-office > .native-window-chrome-host .status-muted {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.native-window-chrome-compact .window-drag-grip { flex-basis: 6px; }

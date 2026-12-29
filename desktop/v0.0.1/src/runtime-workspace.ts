@@ -1,0 +1,351 @@
+import { type AgentID, type ChatSession } from './runtime-client.js';
+
+export type SplitDirection = 'horizontal' | 'vertical';
+
+export interface ChatTab {
+    id: string;
+    sessionID?: string;
+    agentId: AgentID;
+    provider: string;
+    workingDir: string;
+    workspaceId?: string;
+    placeholder: boolean;
+}
+
+export interface ChatPane {
+    id: string;
+    tabs: ChatTab[];
+    activeTabID: string;
+}
+
+interface WorkspaceSnapshot {
+    panes: ChatPane[];
+    focusedPaneID: string;
+    direction: SplitDirection;
+}
+
+const STORAGE_KEY = 'clawen.ui.panes.v1';
+const DRAFTS_KEY = 'clawen.ui.pane-drafts.v1';
+export const MAX_PANES = 3;
+
+function id(prefix: string): string {
+    return prefix + '-' + Array.from(crypto.getRandomValues(new Uint32Array(2))).join('-');
+}
+
+function newTab(agentId: AgentID, placeholder = true): ChatTab {
+    return { id: id('tab'), agentId, provider: '', workingDir: '', placeholder };
+}
+
+function sessionTab(session: ChatSession): ChatTab {
+    return {
+        id: id('tab'),
+        sessionID: session.id,
+        agentId: session.agentId,
+        provider: session.provider,
+        workingDir: session.workingDir,
+        workspaceId: session.workspaceId,
+        placeholder: false,
+    };
+}
+
+function newPane(tab: ChatTab): ChatPane {
+    return { id: id('pane'), tabs: [tab], activeTabID: tab.id };
+}
+
+function readStorage<T>(key: string): T | undefined {
+    try {
+        return JSON.parse(localStorage.getItem(key) || 'null') ?? undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+function writeStorage(key: string, value: unknown): void {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+        // Local persistence is optional; the in-memory workspace stays usable.
+    }
+}
+
+export class PaneWorkspace {
+    panes: ChatPane[] = [newPane(newTab(''))];
+    focusedPaneID = this.panes[0].id;
+    direction: SplitDirection = 'horizontal';
+    private drafts = new Map<string, string>();
+    private restored = false;
+    private agentIDs = new Set<AgentID>();
+
+    private get defaultAgent(): AgentID {
+        return this.agentIDs.values().next().value ?? '';
+    }
+
+    setRoster(ids: AgentID[]): void {
+        this.agentIDs = new Set(ids);
+
+        for (const pane of this.panes) {
+            for (const tab of pane.tabs) {
+                if (tab.sessionID || this.agentIDs.has(tab.agentId)) continue;
+
+                tab.agentId = tab.placeholder ? this.defaultAgent : '';
+                tab.placeholder = true;
+                tab.provider = '';
+                tab.workingDir = '';
+                tab.workspaceId = undefined;
+            }
+        }
+
+        if (this.restored) this.save();
+    }
+
+    openAgentCounts(): Map<AgentID, number> {
+        const counts = new Map<AgentID, number>();
+
+        for (const pane of this.panes) {
+            for (const tab of pane.tabs) {
+                if (tab.placeholder || !this.agentIDs.has(tab.agentId)) continue;
+
+                counts.set(tab.agentId, (counts.get(tab.agentId) || 0) + 1);
+            }
+        }
+
+        return counts;
+    }
+
+    markOpen(tab: ChatTab): void {
+        if (!tab.placeholder || !this.agentIDs.has(tab.agentId)) return;
+
+        tab.placeholder = false;
+        this.save();
+    }
+
+    private draftKey(tab: ChatTab): string {
+        return tab.sessionID ? 'session:' + tab.sessionID : 'tab:' + tab.id;
+    }
+
+    draft(tab: ChatTab): string {
+        return this.drafts.get(this.draftKey(tab)) || '';
+    }
+
+    setDraft(tab: ChatTab, value: string): void {
+        const key = this.draftKey(tab);
+        if (value) {
+            this.drafts.set(key, value);
+            this.markOpen(tab);
+        } else {
+            this.drafts.delete(key);
+        }
+
+        writeStorage(DRAFTS_KEY, Object.fromEntries(this.drafts));
+    }
+
+    attachSession(tab: ChatTab, session: ChatSession): void {
+        const draft = this.draft(tab);
+        this.drafts.delete(this.draftKey(tab));
+        Object.assign(tab, {
+            sessionID: session.id,
+            agentId: session.agentId,
+            provider: session.provider,
+            workingDir: session.workingDir,
+            workspaceId: session.workspaceId,
+            placeholder: false,
+        });
+        this.setDraft(tab, draft);
+        this.save();
+    }
+
+    restore(sessions: ChatSession[]): void {
+        if (this.restored) return;
+
+        this.restored = true;
+        const storedDrafts = readStorage<Record<string, unknown>>(DRAFTS_KEY) || {};
+        this.drafts = new Map(Object.entries(storedDrafts).filter(
+            (entry): entry is [string, string] => typeof entry[1] === 'string',
+        ));
+
+        const saved = readStorage<WorkspaceSnapshot>(STORAGE_KEY);
+        const known = new Map(sessions.map(session => [session.id, session]));
+        const seenSessions = new Set<string>();
+        const seenTabs = new Set<string>();
+        const seenPanes = new Set<string>();
+
+        if (saved && Array.isArray(saved.panes)) {
+            const restored: ChatPane[] = [];
+
+            for (const pane of saved.panes.slice(0, MAX_PANES)) {
+                if (!pane || typeof pane.id !== 'string' || !pane.id || !Array.isArray(pane.tabs) || seenPanes.has(pane.id)) continue;
+
+                const tabs: ChatTab[] = [];
+                for (const tab of pane.tabs) {
+                    if (typeof tab?.id !== 'string' || !tab.id || seenTabs.has(tab.id) || (tab.agentId !== '' && !this.agentIDs.has(tab.agentId))) continue;
+
+                    if (tab.sessionID) {
+                        const session = known.get(tab.sessionID);
+                        if (!session || seenSessions.has(session.id)) continue;
+
+                        tabs.push({ ...sessionTab(session), id: tab.id });
+                        seenSessions.add(session.id);
+                    } else {
+                        // A new session must obtain explicit native directory approval again.
+                        const explicit = tab.placeholder === false || Boolean(this.drafts.get('tab:' + tab.id));
+                        tabs.push({
+                            ...newTab(this.agentIDs.has(tab.agentId) ? tab.agentId : this.defaultAgent, !explicit),
+                            id: tab.id, provider: typeof tab.provider === 'string' ? tab.provider : '',
+                        });
+                    }
+
+                    seenTabs.add(tab.id);
+                }
+
+                if (!tabs.length) tabs.push(newTab(this.defaultAgent));
+
+                restored.push({
+                    id: pane.id,
+                    tabs,
+                    activeTabID: tabs.some(tab => tab.id === pane.activeTabID) ? pane.activeTabID : tabs[0].id,
+                });
+                seenPanes.add(pane.id);
+            }
+
+            if (restored.length) {
+                this.panes = restored;
+                this.focusedPaneID = restored.some(pane => pane.id === saved.focusedPaneID)
+                    ? saved.focusedPaneID : restored[0].id;
+                this.direction = saved.direction === 'vertical' ? 'vertical' : 'horizontal';
+                this.save();
+                return;
+            }
+        }
+
+        const first = sessions[0];
+        if (first) this.panes = [newPane(sessionTab(first))];
+        this.focusedPaneID = this.panes[0].id;
+        this.save();
+    }
+
+    focused(): ChatPane {
+        return this.panes.find(pane => pane.id === this.focusedPaneID) || this.panes[0];
+    }
+
+    active(pane: ChatPane = this.focused()): ChatTab {
+        return pane.tabs.find(tab => tab.id === pane.activeTabID) || pane.tabs[0];
+    }
+
+    focus(pane: ChatPane): void {
+        if (this.focusedPaneID === pane.id) return;
+
+        this.focusedPaneID = pane.id;
+        this.save();
+    }
+
+    pane(id: string): ChatPane | undefined {
+        return this.panes.find(pane => pane.id === id);
+    }
+
+    visibleSession(sessionID: string): ChatPane | undefined {
+        return this.panes.find(pane => this.active(pane).sessionID === sessionID);
+    }
+
+    openSession(session: ChatSession, target: ChatPane = this.focused()): ChatPane {
+        for (const pane of this.panes) {
+            const open = pane.tabs.find(tab => tab.sessionID === session.id);
+            if (!open) continue;
+
+            this.activate(pane, open.id);
+            return pane;
+        }
+
+        const tab = sessionTab(session);
+        const previous = this.active(target);
+
+        // Replace only a pristine new tab; never discard an unsent prompt.
+        if (!previous.sessionID && !this.draft(previous) && !previous.workingDir) {
+            target.tabs[target.tabs.indexOf(previous)] = tab;
+        } else {
+            target.tabs.push(tab);
+        }
+
+        this.activate(target, tab.id);
+        return target;
+    }
+
+    openNew(agentId: AgentID = this.active().agentId, target: ChatPane = this.focused()): ChatTab {
+        const tab = newTab(agentId, false);
+        target.tabs.push(tab);
+        this.activate(target, tab.id);
+        return tab;
+    }
+
+    activate(pane: ChatPane, tabID: string): void {
+        if (!pane.tabs.some(tab => tab.id === tabID)) return;
+
+        pane.activeTabID = tabID;
+        this.focusedPaneID = pane.id;
+        this.save();
+    }
+
+    closeTab(pane: ChatPane, tabID: string): void {
+        const index = pane.tabs.findIndex(tab => tab.id === tabID);
+        if (index < 0) return;
+
+        const [closed] = pane.tabs.splice(index, 1);
+        if (!closed.sessionID) this.setDraft(closed, '');
+
+        if (!pane.tabs.length) {
+            this.closePane(pane);
+            return;
+        }
+
+        if (pane.activeTabID === tabID) pane.activeTabID = pane.tabs[Math.min(index, pane.tabs.length - 1)].id;
+        this.save();
+    }
+
+    split(direction: SplitDirection): ChatPane {
+        this.direction = direction;
+        if (this.panes.length > 1) {
+            this.save();
+            return this.focused();
+        }
+
+        return this.addPane();
+    }
+
+    addPane(): ChatPane {
+        if (this.panes.length >= MAX_PANES) return this.focused();
+
+        const pane = newPane(newTab(this.active().agentId));
+        this.panes.push(pane);
+        this.focus(pane);
+        return pane;
+    }
+
+    closePane(pane: ChatPane): void {
+        for (const tab of pane.tabs) {
+            if (!tab.sessionID) this.drafts.delete(this.draftKey(tab));
+        }
+
+        writeStorage(DRAFTS_KEY, Object.fromEntries(this.drafts));
+        if (this.panes.length === 1) {
+            const tab = newTab(this.defaultAgent);
+            pane.tabs = [tab];
+            pane.activeTabID = tab.id;
+        } else {
+            this.panes = this.panes.filter(item => item.id !== pane.id);
+            this.focusedPaneID = this.panes[0].id;
+        }
+
+        this.save();
+    }
+
+    save(): void {
+        const snapshot: WorkspaceSnapshot = {
+            panes: this.panes.map(pane => ({
+                ...pane,
+                tabs: pane.tabs.map(tab => ({ ...tab, workingDir: tab.sessionID ? tab.workingDir : '' })),
+            })),
+            focusedPaneID: this.focusedPaneID,
+            direction: this.direction,
+        };
+        writeStorage(STORAGE_KEY, snapshot);
+    }
+}

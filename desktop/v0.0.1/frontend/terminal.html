@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Clawen · Terminal</title>
+  <link rel="stylesheet" href="terminal/vendor/xterm.css">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="terminal/view.css">
+</head>
+<body data-terminal-active="false" data-terminal-busy="false" data-terminal-history="false" data-terminal-running="false">
+  <header class="terminal-toolbar" aria-label="Terminal toolbar" data-vi-aria-label="Thanh công cụ terminal">
+    <strong class="terminal-title"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="m6 7 3 3-3 3m5 0h3"/></svg><span id="terminalShellName">Shell</span></strong>
+    <button id="chooseWorkspace" class="workspace-control" type="button" aria-label="Choose working directory" data-vi-aria-label="Chọn thư mục làm việc" title="Choose working directory" data-vi-title="Chọn thư mục làm việc">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5h5l2 2h8v9H2.5Z"/></svg>
+      <span id="workspacePath" data-vi="Chọn thư mục">Choose directory</span>
+      <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg>
+    </button>
+    <div class="terminal-actions">
+      <div class="terminal-session-actions" role="group" aria-label="Session actions" data-vi-aria-label="Thao tác phiên">
+        <button id="openTerminal" class="start-button" type="button" aria-label="Start terminal" data-vi-aria-label="Mở terminal" title="Start terminal" data-vi-title="Mở terminal" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 4 10 6-10 6z"/></svg><span id="openTerminalLabel" data-vi="Mở">Start</span></button>
+        <button id="closeTerminal" class="terminal-icon stop-button" type="button" aria-label="Stop terminal session" data-vi-aria-label="Dừng phiên terminal" title="Stop terminal session (ends the shell)" data-vi-title="Dừng phiên terminal (kết thúc shell)" hidden disabled><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5.5" y="5.5" width="9" height="9" rx="1"/></svg></button>
+        <button id="clearTerminal" class="terminal-icon clear-button" type="button" aria-label="Clear terminal output" data-vi-aria-label="Xóa nội dung terminal" title="Clear terminal output (keep session running)" data-vi-title="Xóa nội dung terminal (giữ phiên đang chạy)" disabled><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 6.9-8.3a1.4 1.4 0 0 1 2-.1l2.9 2.4a1.4 1.4 0 0 1 .1 2L10 16H8L5 13.5a1 1 0 0 1 0-1.5Zm3-3 5 4m-3 3h7"/></svg></button>
+      </div>
+      <div class="terminal-dock-actions" role="group" aria-label="Terminal panel" data-vi-aria-label="Khung terminal">
+        <button id="expandTerminal" class="terminal-icon dock-control" type="button" aria-label="Expand terminal" data-vi-aria-label="Mở rộng terminal" title="Expand terminal" data-vi-title="Mở rộng terminal" hidden><svg class="expand-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/></svg><svg class="restore-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h4V3m6 0v4h4M7 17v-4H3m10 0h4m-4 0v4"/></svg></button>
+        <button id="hideTerminal" class="terminal-icon dock-control" type="button" aria-label="Hide terminal panel" data-vi-aria-label="Ẩn khung terminal" title="Hide terminal panel (keep session running)" data-vi-title="Ẩn khung terminal (giữ phiên đang chạy)" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main class="terminal-main">
+    <div id="terminalContainer" aria-label="Interactive terminal" data-vi-aria-label="Terminal tương tác"></div>
+    <div id="terminalEmpty" class="terminal-empty">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 8 4 4-4 4m7 0h5"/><rect x="2.5" y="4" width="19" height="16" rx="3"/></svg>
+      <div><strong id="terminalEmptyTitle" data-vi="Shell chưa chạy">Shell is not running</strong><p id="terminalEmptyText" data-vi="Chọn thư mục và mở shell.">Choose a working directory and start the shell.</p></div>
+    </div>
+  </main>
+  <footer id="terminalStatus" role="status" data-vi="Chỉ thực thi lệnh khi bạn nhập trực tiếp.">Commands run only when you type them.</footer>
+  <script src="terminal/vendor/xterm.js"></script>
+  <script src="terminal/vendor/addon-fit.js"></script>
+  <script type="module" src="terminal.js"></script>
+</body>
+</html>

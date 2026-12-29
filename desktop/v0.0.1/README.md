@@ -1,26 +1,97 @@
-# Clawen 0.0.1 — Desktop Linux UI preview
+# Clawen 0.0.2 — local agent workspace
 
-## Technology
-- Wails v2.17.1, Go 1.26 toolchain: native desktop window, embedded assets. No AI engine or external server.
-- TypeScript 5.9.3 + HTML/CSS: flat three-panel workspace; local UI state only.
-- GTK3 + WebKit2GTK 4.1: OS rendering, Linux amd64. This avoids bundling Chromium/Electron.
-- Canvas 2D + existing V10.7 local office runtime (derived assets only, no original rigs or source assets). Retained previous animation demo as visual preview.
-- Next phase may add agent runtime adapters, ACP/MCP, task events, SQLite, secure key storage; deliberately not implemented here.
+Clawen connects installed agent CLIs to a Wails desktop chat and 2.5D office.
+The same Go/TypeScript project directory is retained from 0.0.1; the version
+lives in package metadata rather than a duplicate source tree.
 
-## Run/build
-ROG: `./build/bin/clawen` or open "Clawen (v0.0.1)" from desktop app menu.
-Build: `./build.sh` (Go + local TypeScript dependency, GTK3 and WebKit2GTK 4.1 dev).
-Deb package: `sudo apt install ./build/clawen_0.0.1_amd64.deb` (optional; no need if running local executable).
+## Features
 
-UI: selection/search, per-agent draft, panel resize/order/show/hide/reset, office zoom and existing demo. Static fixture conversations; Send is a preview notification without model execution. Provider settings are placeholders. No accounts, key writes, external calls, actual chat/task orchestration or production rollout. The office is a simulation and does not imply working agents.
+- Six persistent visual agent identities; separate conversation IDs, native
+  provider resume IDs, workspaces, ordered user/assistant messages and drafts.
+- Codex and Claude Code adapters using installed executables and their existing
+  authentication. CLI availability does not imply authentication. Manage enabled
+  providers, automatic PATH discovery and manually picked executable paths via
+  the bottom-left Settings icon. No API keys are copied or stored by Clawen.
+- Explicit directory selection, real streamed assistant output, local SQLite
+  history, cancellation and interrupted-run recovery. Office cats visualize
+  running conversations rather than simulated workload when the runtime is connected.
+- User-initiated interactive local terminal (Linux PTY, Windows ConPTY). Open
+  the terminal panel, choose a directory and click **Mở terminal**. The shell
+  runs only what you type; agent chat does not control it.
+- Chat-first workspace with up to three independent chat panes, grouped
+  conversations and optional office view. Head-only static chat avatars and
+  original animated mascots only during actual startup or skippable first-run
+  onboarding; V4 office, HiDPI rendering and 50 clips remain intact.
 
-## QA
-`python3 qa/ui_test.py`: browser interaction tests, 1440x850 and 1000x650.
-Native Wails startup on ROG verified workspace and office ready and a real 1440x850 window.
-Public V10.7 web demo unaffected. Native assets remain local.
+The chat runtime uses conservative read-only/plan provider modes. It does not
+grant arbitrary agent writes, bypass approvals, install or authenticate CLI
+tools, orchestrate a team, or provision remote worktrees. See
+[provider notes](internal/agentcli/README.md) and [terminal notes](docs/local-terminal.md).
 
-## Desktop HiDPI patch 0.0.1+hidpi1
-- Office backing canvas renders at twice CSS size, bounded to 4.5 million pixels. Original derivatives drawn directly without intermediate texture downsample.
-- Native 2x sprite pages requested at high raster density; 18 supported clips. Other clips and original low-resolution screen videos retain their original detail.
-- Native WebKit tested: 635×548 CSS renders at 1270×1096 (DPR 1, 2× backing). Browser QA passed at 1440×850 and 1920×1016 and 4× zoom; no JS/HTTP errors. Public web renderer unchanged.
-- Updated executable and package. Old binary saved as `build/bin/clawen-pre-hidpi`. Running previous window remains open; close and relaunch to use the new binary.
+## Build and run
+
+Linux: Go 1.26, Node.js/npm, GTK3 and WebKit2GTK 4.1 development packages.
+
+```sh
+npm ci
+./build.sh
+./build/bin/clawen
+```
+
+For iterative Linux review, use `./build.sh --desktop /path/to/review-profile`.
+This replaces the same user-local executable and Desktop/application-menu
+shortcut on every successful build (no sudo). Reuse the same profile path to
+retain chats and settings; close the review app before replacing it, then launch
+Clawen from the Desktop. The source-only build remains available for CI and
+packaging.
+
+Debian package (optional; resource conversion also requires Pillow):
+`./packaging/build-deb.sh`.
+
+Windows amd64 portable cross-build from Linux: `./packaging/build-windows.sh`.
+This emits the executable and SHA256SUMS in `build/windows-0.0.2/`; Windows must
+have the Edge WebView2 runtime. The optional `--installer` flag additionally
+builds the NSIS setup executable if NSIS is available.
+
+The build bundles the pinned xterm.js assets locally before Go embeds the
+frontend; no CDN is required. Static browser preview clearly indicates that
+there is no native agent runtime or interactive shell.
+
+## Local data and safety
+
+Chat history and provider resume IDs are stored in a private SQLite database in
+the user's data directory (Linux: `$XDG_DATA_HOME/clawen` or
+`~/.local/share/clawen`; Windows: local app data `clawen`). The runtime holds a
+cross-process directory lock to prevent concurrent recovery, marks unfinished
+turns interrupted on startup and cancels live runs before clean shutdown.
+Provider enablement and selected executable paths are kept in local
+`providers.json` within the same private data directory.
+
+The runtime permits at most six concurrent chat turns (one per conversation),
+a 64 KiB prompt, 4 MiB assistant response and one hour per run. Terminal IO is
+transient and is not stored in chat history. The native terminal has the local
+user's privileges; read-only agent modes are not a general-purpose security
+sandbox. Review the chosen workspace and the provider's own permissions.
+
+## Tests
+
+```sh
+npm ci
+npm run build
+go test -tags 'desktop,production,webkit2_41' ./...
+go test -race ./internal/...
+python3 qa/ui_test.py
+python3 qa/runtime_chat_test.py
+python3 qa/workspace_ux_test.py
+python3 qa/provider_settings_test.py
+python3 qa/terminal_ui_test.py
+python3 qa/terminal_dialog_test.py
+python3 qa/office_v4_test.py
+python3 qa/hidpi_test.py
+```
+
+The Go integration test uses a local fake executable with the actual provider
+parser and SQLite; it does not require an account or network. Browser tests use
+a mock Wails binding where appropriate. The opt-in installed-provider test
+requires existing authentication and may consume provider quota; it is not
+part of the default suite.

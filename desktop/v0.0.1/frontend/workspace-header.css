@@ -1,0 +1,144 @@
+/* A shared visual rhythm for the docked Office and live chat header. */
+.runtime-live .office > .office-header,
+.pane-tabbar {
+    height: 37px;
+    flex: 0 0 37px;
+    padding: 0 5px;
+    gap: 3px;
+}
+
+.office-header .panel-title {
+    flex: 0 0 auto;
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.office-header .status-muted {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-inline-start: 3px;
+}
+
+.office-header-actions, .pane-actions {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 2px;
+    margin-inline-start: auto;
+    padding: 0;
+}
+
+.office-header-actions .icon-btn,
+.pane-actions .pane-icon,
+.native-window-chrome .window-control {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    min-width: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    padding: 0;
+    color: var(--muted);
+}
+
+.office-header-actions svg,
+.pane-actions .pane-icon svg,
+.native-window-chrome .window-control svg,
+.pane-layout-option svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.office-header-actions .icon-btn:hover,
+.pane-actions .pane-icon:hover,
+.pane-layout-menu[open] > summary,
+.native-window-chrome .window-control:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.native-window-chrome .window-control-close:hover {
+    background: #b34046;
+    color: white;
+}
+
+.office-header-actions .icon-btn:focus-visible,
+.pane-actions :is(.pane-icon, .pane-layout-option):focus-visible,
+.native-window-chrome .window-control:focus-visible {
+    outline: 2px solid var(--accent, var(--blue));
+    outline-offset: -2px;
+}
+
+.pane-tabbar .pane-tabs { padding: 0; gap: 3px; }
+.pane-tabbar .pane-tab {
+    flex: 0 1 auto;
+    min-width: 48px;
+    height: 28px;
+    max-width: 176px;
+}
+.pane-tabbar .pane-tab-label { overflow: hidden; padding-inline: 6px 3px; }
+.pane-tabbar .pane-tab-close { width: 22px; height: 26px; }
+
+.pane-layout-menu { position: relative; flex: none; }
+.pane-layout-menu > summary { list-style: none; cursor: pointer; }
+.pane-layout-menu > summary::-webkit-details-marker { display: none; }
+.pane-layout-menu:not([open]) .pane-layout-options { display: none; }
+.pane-layout-options {
+    position: absolute;
+    z-index: 35;
+    top: calc(100% + 4px);
+    inset-inline-end: 0;
+    width: max-content;
+    min-width: 172px;
+    max-width: 250px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--chat);
+    box-shadow: 0 6px 14px #0002;
+}
+.pane-layout-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 30px;
+    padding: 5px 8px;
+    border: 0;
+    background: transparent;
+    border-radius: 4px;
+    text-align: left;
+    font-size: 12px;
+    color: var(--text);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.pane-layout-option:hover { background: var(--hover); }
+.pane-layout-option[hidden] { display: none; }
+.pane-layout-option svg { flex: none; color: var(--muted); }
+.pane-actions .pane-switch { display: none; }
+.pane-actions .pane-switch[hidden] { display: none; }
+@container (max-width: 610px) {
+    .pane-actions .pane-switch:not([hidden]) {
+        display: grid;
+        width: auto;
+        flex-basis: auto;
+        padding-inline: 5px;
+        font-size: 10px;
+    }
+}
+
+.native-window-chrome-compact .window-control { width: 25px; flex-basis: 25px; }

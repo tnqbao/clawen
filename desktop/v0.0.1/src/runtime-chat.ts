@@ -1,0 +1,1223 @@
+import { t } from './i18n.js';
+import { handleComposerKey } from './composer-keyboard.js';
+import {
+    errorText, isTerminal, providerAvailable, subscribeToRuns,
+    type AgentID, type AgentIdentity, type ChatMessage, type ChatSession,
+    type Provider, type RunEvent, type RunStatus, type RuntimeBinding,
+} from './runtime-client.js';
+import {
+    configureRuntimeChrome, element, renderMessages, renderSidebar, statusLabel,
+    updateVisibleMessage, updateRunningDuration,
+} from './runtime-chat-view.js';
+import { ToolActivityIndex } from './runtime-tools.js';
+import { localizeActivityLabel, officeToolDisplay } from './tool-display.js';
+import type { StoredProject, StoredWorkspace } from './roster-client.js';
+import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
+import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
+import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent, type OfficeWork } from './runtime-roster.js';
+import { createPaneView, renderPaneContext, renderTabs, updateComposer, type PaneView } from './runtime-pane-view.js';
+
+interface ChatHooks {
+    toast(message: string): void;
+    openDialog(title: string, html: string): void;
+    syncOffice(agents: OfficeAgent[]): void;
+    focusAgent(id: AgentID, revealChat?: boolean): void;
+    summon(command: SummonCommand): void;
+}
+
+interface QueuedPrompt {
+    pane: ChatPane;
+    tab: ChatTab;
+    prompt: string;
+    retry: boolean;
+    dispatching: boolean;
+}
+
+interface PendingSend {
+    events: RunEvent[];
+}
+
+interface VisibleUpdate {
+    timer: number;
+    message: ChatMessage;
+}
+
+export class RuntimeChat {
+    private readonly workspace = new PaneWorkspace();
+    private readonly views = new Map<string, PaneView>();
+    private sidebarTimer?: number;
+    private readonly toolActivity = new ToolActivityIndex();
+    private readonly scrollPositions = new Map<string, number>();
+    private sessions = new Map<string, ChatSession>();
+    private providers: Provider[] = [];
+    private projects: StoredProject[] = [];
+    private workspaces: StoredWorkspace[] = [];
+    private folderPicking = false;
+    private messages = new Map<string, ChatMessage[]>();
+    private pendingSends = new Map<string, PendingSend>();
+    private queuedPrompts = new Map<string, QueuedPrompt>();
+    private localTurns = new Map<string, string>();
+    private creating = new Set<string>();
+    private picking = new Set<string>();
+    private cancelPending = new Set<string>();
+    private loading = new Set<string>();
+    private errors = new Map<string, string>();
+    private historyRequests = new Map<string, number>();
+    private historyTimers = new Map<string, number>();
+    private visibleUpdates = new Map<string, VisibleUpdate>();
+    private sessionRequest = 0;
+    private statusRevision = 0;
+    private sessionStatuses = new Map<string, { status: RunStatus; revision: number; volatile: boolean }>();
+    private initialized = false;
+    private eventsConnected = false;
+    private initializationError = '';
+    private checkingProviders = false;
+    private chatVisible = true;
+    private readonly desk: DeskReadiness;
+
+    constructor(
+        private readonly binding: RuntimeBinding,
+        private readonly agents: AgentIdentity[],
+        private readonly hooks: ChatHooks,
+    ) {
+        this.desk = new DeskReadiness(command => this.hooks.summon(command), () => this.refreshComposers());
+    }
+
+    canChangeLanguage(): boolean {
+        return this.initialized && !this.folderPicking && !this.checkingProviders
+            && !this.queuedPrompts.size && !this.pendingSends.size && !this.creating.size
+            && !this.picking.size && !this.cancelPending.size && !this.loading.size
+            && !this.localTurns.size && !this.historyTimers.size
+            && !this.allSessions().some(session => session.status === 'running');
+    }
+
+    setChatVisibility(visible: boolean): void {
+        if (visible === this.chatVisible) return;
+
+        this.chatVisible = visible;
+        this.syncDesk();
+    }
+
+    officeAvailable(): void {
+        this.desk.replay();
+    }
+
+    officeAgentReady(id: AgentID, token: number): void {
+        this.desk.ready(id, token);
+        void this.dispatchQueued();
+    }
+
+    private refreshComposers(): void {
+        for (const pane of this.workspace.panes) this.renderComposer(pane);
+    }
+
+    private syncDesk(): void {
+        const tab = this.workspace.active();
+        this.desk.focus(this.firstQueued()?.tab.agentId || (this.chatVisible && !tab.placeholder ? this.agent(tab).id : ''));
+    }
+
+    private touchDesk(pane: ChatPane): void {
+        if (this.firstQueued()) return;
+
+        const tab = this.workspace.active(pane);
+        if (this.chatVisible && !tab.placeholder && this.workspace.focusedPaneID === pane.id) {
+            this.desk.touch(this.agent(tab).id);
+        }
+    }
+
+    private releaseDeskIfIdle(): void {
+        const tab = this.workspace.active();
+        const session = this.session(tab);
+        const busy = this.creating.has(tab.id) || this.picking.has(tab.id)
+            || !!session && (session.status === 'running' || this.pendingSends.has(session.id));
+        this.desk.checkTimeout();
+        const queued = this.firstQueued();
+        if (queued) {
+            if (!queued.dispatching && this.desk.state(queued.tab.agentId) === 'unconfirmed') {
+                this.removeQueued(queued);
+                this.hooks.toast(t('The agent has not confirmed its return to the desk. Your message remains a draft.', 'Chưa xác nhận agent đã về bàn. Tin nhắn vẫn ở bản nháp.'));
+            }
+            return;
+        }
+
+        this.desk.releaseIdle(!busy && !this.workspace.draft(tab));
+    }
+
+    async start(): Promise<void> {
+        configureRuntimeChrome();
+        window.dispatchEvent(new CustomEvent('clawen:runtime-starting'));
+        this.eventsConnected = !!subscribeToRuns(event => this.onRunEvent(event));
+
+        if (!this.eventsConnected) this.initializationError = t('Unable to connect to the runtime event stream.', 'Không thể kết nối luồng sự kiện của runtime.');
+
+        this.workspace.setRoster(this.agents.map(agent => agent.id));
+        this.bindUI();
+        this.renderChat();
+        this.syncOffice();
+
+        try {
+            await this.refreshRoster(false);
+            await Promise.all([this.refreshProviders(), this.refreshSessions()]);
+        } catch (error) {
+            this.initializationError = errorText(error);
+        } finally {
+            this.initialized = true;
+        }
+
+        this.workspace.restore(this.allSessions());
+        this.renderChat();
+        this.hooks.focusAgent(this.workspace.active().agentId, false);
+
+        // At most the two visible panes load their history; the sidebar is a single batch.
+        await this.loadActiveHistories();
+        this.syncOffice();
+        window.dispatchEvent(new CustomEvent('clawen:runtime-ready', {
+            detail: { ready: !this.initializationError && this.eventsConnected, hasSessions: this.sessions.size > 0 },
+        }));
+    }
+
+    private bindUI(): void {
+        const host = element('paneWorkspace');
+
+        host.addEventListener('pointerdown', event => {
+            const pane = this.paneFromEvent(event);
+            if (pane) {
+                this.focusPane(pane);
+                this.touchDesk(pane);
+            }
+        });
+
+        host.addEventListener('focusin', event => {
+            const pane = this.paneFromEvent(event);
+            if (pane) {
+                this.focusPane(pane);
+                this.touchDesk(pane);
+            }
+        });
+
+        host.addEventListener('input', event => {
+            const target = event.target as HTMLTextAreaElement;
+            if (target.dataset.part !== 'draft') return;
+
+            const pane = this.paneFromEvent(event);
+            if (!pane) return;
+
+            this.workspace.setDraft(this.workspace.active(pane), target.value);
+            this.renderComposer(pane);
+            window.clearTimeout(this.sidebarTimer);
+            this.sidebarTimer = window.setTimeout(() => this.renderCurrentRoster(), 120);
+            this.syncOffice();
+            this.touchDesk(pane);
+        });
+
+        host.addEventListener('keydown', event => {
+            const layout = (event.target as HTMLElement).closest<HTMLDetailsElement>('.pane-layout-menu[open], .pane-menu[open]');
+            if (layout && event.key === 'Escape') {
+                event.preventDefault();
+                layout.open = false;
+                layout.querySelector<HTMLElement>('summary')?.focus();
+                return;
+            }
+
+            if ((event.target as HTMLElement).dataset.part !== 'draft') return;
+
+            handleComposerKey(event, () => {
+                const pane = this.paneFromEvent(event);
+                if (pane) void this.send(pane);
+            });
+        });
+
+        host.addEventListener('click', event => {
+            const pane = this.paneFromEvent(event);
+            const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
+            if (!pane || !button || button.disabled) return;
+
+            if (button.closest('.pane-layout-menu')) this.closeMenus();
+
+            const action = button.dataset.action;
+            const tab = this.workspace.active(pane);
+
+            switch (action) {
+                case 'activate-tab':
+                    this.workspace.activate(pane, button.dataset.tab || '');
+                    this.activatePane(pane);
+                    break;
+                case 'close-tab':
+                    if (this.queuedPrompts.has(button.dataset.tab || '')) {
+                        this.hooks.toast(t('Cancel the queued message before closing the chat.', 'Hủy tin nhắn đang chờ trước khi đóng hội thoại.'));
+                        break;
+                    }
+                    this.workspace.closeTab(pane, button.dataset.tab || '');
+                    this.renderChat();
+                    this.activatePane(this.workspace.focused());
+                    break;
+                case 'next-pane': {
+                    const index = this.workspace.panes.findIndex(item => item.id === pane.id);
+                    this.activatePane(this.workspace.panes[(index + 1) % this.workspace.panes.length]);
+                    break;
+                }
+                case 'new-tab':
+                    this.openNewSession(tab.agentId, pane);
+                    break;
+                case 'split-horizontal':
+                    this.split('horizontal');
+                    break;
+                case 'split-vertical':
+                    this.split('vertical');
+                    break;
+                case 'add-pane': {
+                    const newPane = this.workspace.addPane();
+                    this.renderChat();
+                    this.activatePane(newPane);
+                    break;
+                }
+                case 'close-pane':
+                    if (pane.tabs.some(item => this.queuedPrompts.has(item.id))) {
+                        this.hooks.toast(t('Cancel the queued message before closing the pane.', 'Hủy tin nhắn đang chờ trước khi đóng khung.'));
+                        break;
+                    }
+                    this.workspace.closePane(pane);
+                    this.renderChat();
+                    this.activatePane(this.workspace.focused());
+                    break;
+                case 'manage-agents':
+                    window.dispatchEvent(new CustomEvent('clawen:manage-agents'));
+                    break;
+                case 'pick-agent':
+                    this.pickAgent(pane, button.dataset.value as AgentID);
+                    break;
+                case 'pick-provider':
+                    if (this.queuedPrompts.has(tab.id)) break;
+                    tab.provider = button.dataset.value || '';
+                    this.workspace.save();
+                    this.renderContext(pane);
+                    this.closeMenus();
+                    this.renderComposer(pane);
+                    break;
+                case 'pick-workspace':
+                    if (this.queuedPrompts.has(tab.id)) break;
+                    void this.chooseWorkspace(pane);
+                    break;
+                case 'call-agent':
+                    this.workspace.markOpen(tab);
+                    this.activatePane(pane);
+                    break;
+                case 'permission-settings':
+                    this.closeMenus();
+                    window.dispatchEvent(new CustomEvent('clawen:open-settings', {
+                        detail: { section: 'agents', agentId: button.dataset.permissionAgent },
+                    }));
+                    break;
+                case 'provider-settings':
+                    this.showProviders();
+                    break;
+                case 'refresh-provider':
+                    void this.checkProviders();
+                    break;
+                case 'retry-turn':
+                    void this.retryTurn(pane, button.dataset.turn || '');
+                    break;
+                case 'send':
+                    void this.send(pane);
+                    break;
+                case 'cancel':
+                    void this.cancel(pane);
+                    break;
+            }
+        });
+
+        element('conversationList').addEventListener('click', event => {
+            const targetButton = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+            if (!targetButton) return;
+
+            if (targetButton.dataset.action === 'manage-projects') {
+                window.dispatchEvent(new CustomEvent('clawen:manage-projects'));
+                return;
+            }
+            if (targetButton.dataset.action === 'project-add-folder') {
+                void this.addWorkspaceFolder();
+                return;
+            }
+            if (targetButton.dataset.workspaceId) {
+                const workspace = this.workspaces.find(item => item.id === targetButton.dataset.workspaceId);
+                if (workspace) this.openRegisteredWorkspace(workspace);
+                return;
+            }
+            if (targetButton.dataset.action === 'manage-agents') {
+                window.dispatchEvent(new CustomEvent('clawen:manage-agents'));
+                return;
+            }
+            if (targetButton.dataset.agentToggle) {
+                const expanded = targetButton.getAttribute('aria-expanded') === 'true';
+                targetButton.setAttribute('aria-expanded', String(!expanded));
+                const group = targetButton.closest<HTMLElement>('.agent-group')!;
+                group.dataset.userCollapsed = String(expanded);
+                group.querySelector<HTMLElement>('.agent-session-list')!.hidden = expanded;
+                return;
+            }
+            if (targetButton.dataset.newAgentChat) {
+                const group = targetButton.closest<HTMLElement>('.agent-group');
+                if (group) group.dataset.userCollapsed = 'false';
+                this.openNewSession(targetButton.dataset.newAgentChat);
+                return;
+            }
+            if (targetButton.dataset.agent) {
+                const group = targetButton.closest<HTMLElement>('.agent-group');
+                if (group) group.dataset.userCollapsed = 'false';
+                this.selectAgent(targetButton.dataset.agent);
+                return;
+            }
+
+            if (targetButton.dataset.draftTab) {
+                for (const pane of this.workspace.panes) {
+                    if (!pane.tabs.some(tab => tab.id === targetButton.dataset.draftTab)) continue;
+
+                    this.workspace.activate(pane, targetButton.dataset.draftTab);
+                    this.activatePane(pane);
+                    return;
+                }
+                return;
+            }
+
+            const session = this.sessions.get(targetButton.dataset.session || '');
+            if (!session) return;
+
+            let target = this.workspace.focused();
+            if (event.shiftKey) {
+                if (this.workspace.panes.length === 1) target = this.workspace.split('horizontal');
+                else target = this.workspace.panes.find(pane => pane.id !== target.id) || target;
+            }
+
+            const pane = this.workspace.openSession(session, target);
+            this.renderChat();
+            this.activatePane(pane);
+        });
+
+        document.addEventListener('pointerdown', event => this.closeMenus(event.target as Node));
+        window.addEventListener('clawen:providers-changed', () => void this.checkProviders());
+        window.addEventListener('clawen:agent-open', event => {
+            const selected = (event as CustomEvent<{id: string}>).detail;
+            if (!selected?.id) return;
+
+            const open = () => {
+                if (this.agents.some(agent => agent.id === selected.id)) this.selectAgent(selected.id);
+            };
+            if (this.agents.some(agent => agent.id === selected.id)) open();
+            else void this.refreshRoster().then(open).catch(error => this.hooks.toast(errorText(error)));
+        });
+        window.addEventListener('clawen:workspace-open', event => {
+            const selected = (event as CustomEvent<{id: string; path: string}>).detail;
+            if (!selected?.id || !selected.path) return;
+
+            const pane = this.workspace.focused();
+            const active = this.workspace.active(pane);
+            const tab = active.sessionID || this.queuedPrompts.has(active.id) ? this.workspace.openNew(active.agentId, pane) : active;
+            tab.workspaceId = selected.id;
+            tab.workingDir = selected.path;
+            this.workspace.save();
+            this.activatePane(pane);
+        });
+        window.addEventListener('clawen:roster-changed', () => {
+            void this.refreshRoster().catch(error => this.hooks.toast(errorText(error)));
+        });
+
+        window.setInterval(() => {
+            this.releaseDeskIfIdle();
+            for (const pane of this.workspace.panes) {
+                const session = this.session(this.workspace.active(pane));
+                const view = this.views.get(pane.id);
+                if (session?.status !== 'running' || !view) continue;
+
+                const running = this.messages.get(session.id)?.find(
+                    message => message.role === 'assistant' && message.status === 'running',
+                );
+                updateRunningDuration(view.transcript, running);
+            }
+        }, 1000);
+    }
+
+    private paneFromEvent(event: Event): ChatPane | undefined {
+        const root = (event.target as HTMLElement).closest<HTMLElement>('[data-pane]');
+        return this.workspace.pane(root?.dataset.pane || '');
+    }
+
+    private closeMenus(except?: Node): void {
+        for (const menu of element('paneWorkspace').querySelectorAll<HTMLDetailsElement>('.pane-menu[open], .pane-layout-menu[open]')) {
+            if (!except || !menu.contains(except)) menu.open = false;
+        }
+    }
+
+    private focusPane(pane: ChatPane): void {
+        if (this.workspace.focusedPaneID === pane.id) return;
+
+        this.workspace.focus(pane);
+        this.renderAllTabs();
+        this.renderCurrentRoster();
+        this.hooks.focusAgent(this.workspace.active(pane).agentId);
+        this.syncOffice();
+    }
+
+    private activatePane(pane: ChatPane): void {
+        this.workspace.focus(pane);
+        this.hooks.focusAgent(this.workspace.active(pane).agentId);
+        this.renderPane(pane);
+        this.renderAllTabs();
+        this.renderCurrentRoster();
+        void this.loadPaneHistory(pane);
+        this.syncOffice();
+        this.touchDesk(pane);
+    }
+
+    private split(direction: SplitDirection): void {
+        const pane = this.workspace.split(direction);
+        this.renderChat();
+        this.activatePane(pane);
+    }
+
+    private pickAgent(pane: ChatPane, id: AgentID): void {
+        if (!this.agents.some(agent => agent.id === id)) return;
+
+        const tab = this.workspace.active(pane);
+        if (tab.sessionID || this.queuedPrompts.has(tab.id)) return;
+
+        tab.agentId = id;
+        tab.provider = '';
+        this.workspace.markOpen(tab);
+        this.workspace.save();
+        this.hooks.focusAgent(id);
+        this.closeMenus();
+        this.renderPane(pane);
+        this.syncOffice();
+    }
+
+    private async refreshRoster(render = true): Promise<void> {
+        const [roster, projects, workspaces] = await Promise.all([
+            loadRoster(this.binding), this.binding.ListProjects(), this.binding.ListWorkspaces(''),
+        ]);
+        this.projects = projects || [];
+        this.workspaces = workspaces || [];
+        this.agents.splice(0, this.agents.length, ...roster);
+        const ids = roster.map(agent => agent.id);
+        const available = new Set(ids);
+        let removedQueuedPrompt = false;
+
+        // Check before setRoster clears the identity of a deleted agent's draft.
+        // The draft itself stays intact; only its outstanding summons is removed.
+        for (const queued of this.queuedPrompts.values()) {
+            if (queued.dispatching || available.has(queued.tab.agentId)) continue;
+
+            this.queuedPrompts.delete(queued.tab.id);
+            removedQueuedPrompt = true;
+        }
+
+        this.workspace.setRoster(ids);
+        if (render) {
+            this.renderChat();
+            this.syncOffice();
+        }
+
+        if (removedQueuedPrompt) {
+            this.hooks.toast(t('An agent was removed. Its queued message remains a draft.', 'Agent đã bị xóa. Tin nhắn đang chờ vẫn ở bản nháp.'));
+            this.advanceQueue();
+        }
+    }
+
+    private allSessions(): ChatSession[] {
+        return [...this.sessions.values()].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    }
+
+    private session(tab: ChatTab): ChatSession | undefined {
+        return this.sessions.get(tab.sessionID || '');
+    }
+
+    private agent(tab: ChatTab): AgentIdentity {
+        return this.agents.find(item => item.id === tab.agentId) || EMPTY_AGENT;
+    }
+
+    private provider(tab: ChatTab): Provider | undefined {
+        return this.providers.find(item => item.id === tab.provider);
+    }
+
+    private defaultProvider(tab: ChatTab): void {
+        if (!tab.provider && !tab.sessionID) {
+            const preferred = this.agent(tab).provider;
+            tab.provider = preferred || this.providers.find(providerAvailable)?.id || '';
+        }
+    }
+
+    renderList(query: string): void {
+        const tabs = this.workspace.panes.flatMap(pane => pane.tabs);
+        const open = new Set(tabs.flatMap(tab => tab.sessionID ? [tab.sessionID] : []));
+        const active = this.workspace.active();
+        const drafts = tabs.filter(tab => !tab.sessionID && !tab.placeholder && tab.agentId).map(tab => ({
+            id: tab.id, agentId: tab.agentId, title: this.workspace.draft(tab).trim().slice(0, 54), selected: tab.id === active.id,
+        }));
+        renderSidebar(this.agents, active.sessionID || '', active.agentId, open,
+            this.allSessions(), this.providers, query, drafts, this.projects, this.workspaces, this.workspace.active().workspaceId || '');
+    }
+
+    private renderCurrentRoster(): void {
+        this.renderList(element<HTMLInputElement>('searchInput').value.toLocaleLowerCase().trim());
+    }
+
+    renderChat(): void {
+        const host = element('paneWorkspace');
+        host.dataset.direction = this.workspace.direction;
+        host.dataset.panes = String(this.workspace.panes.length);
+        for (const view of this.views.values()) this.rememberScroll(view);
+
+        this.views.clear();
+
+        const roots = this.workspace.panes.map(pane => {
+            const view = createPaneView(pane);
+            this.views.set(pane.id, view);
+            return view.root;
+        });
+
+        host.replaceChildren(...roots);
+
+        for (const pane of this.workspace.panes) this.renderPane(pane);
+
+        this.renderAllTabs();
+        this.renderCurrentRoster();
+    }
+
+    private renderAllTabs(): void {
+        this.syncTerminalWorkspace();
+        for (const pane of this.workspace.panes) {
+            const view = this.views.get(pane.id);
+            if (!view) continue;
+
+            renderTabs(view, pane, pane.id === this.workspace.focusedPaneID,
+                this.workspace.panes.length, this.sessions, this.agents);
+        }
+    }
+
+    private syncTerminalWorkspace(): void {
+        const tab = this.workspace.active();
+        const workspaceID = this.session(tab)?.workspaceId || tab.workspaceId || '';
+        const dock = element('terminalDock');
+        if (dock.dataset.workspaceId !== workspaceID) dock.dataset.workspaceId = workspaceID;
+    }
+
+    private renderContext(pane: ChatPane): void {
+        if (pane.id === this.workspace.focusedPaneID) this.syncTerminalWorkspace();
+        const view = this.views.get(pane.id);
+        if (!view) return;
+
+        const tab = this.workspace.active(pane);
+        this.defaultProvider(tab);
+        renderPaneContext(view, {
+            tab, session: this.session(tab), agent: this.agent(tab),
+            agents: this.agents, providers: this.providers,
+        });
+    }
+
+    private rememberScroll(view: PaneView): void {
+        const tabID = view.root.dataset.activeTab;
+        if (tabID) this.scrollPositions.set(tabID, view.transcript.scrollTop);
+    }
+
+    private renderPane(pane: ChatPane): void {
+        const view = this.views.get(pane.id);
+        if (!view) return;
+
+        const tab = this.workspace.active(pane);
+        const changed = view.root.dataset.activeTab !== tab.id;
+        if (changed) this.rememberScroll(view);
+
+        view.root.dataset.activeTab = tab.id;
+        this.renderContext(pane);
+        view.draft.value = this.queuedPrompts.has(tab.id) ? '' : this.workspace.draft(tab);
+        this.renderTranscript(pane);
+        const position = this.scrollPositions.get(tab.id);
+        if (changed && position !== undefined) view.transcript.scrollTop = position;
+
+        this.renderComposer(pane);
+        renderTabs(view, pane, pane.id === this.workspace.focusedPaneID,
+            this.workspace.panes.length, this.sessions, this.agents);
+    }
+
+    private renderTranscript(pane: ChatPane): void {
+        const view = this.views.get(pane.id);
+        if (!view) return;
+
+        const tab = this.workspace.active(pane);
+        const id = tab.sessionID || '';
+        this.cancelVisibleUpdate(id);
+        renderMessages(view.transcript, this.messages.get(id) || [], this.agent(tab),
+            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id), this.queuedPrompts.get(tab.id)?.prompt);
+    }
+
+    private renderComposer(pane: ChatPane): void {
+        const view = this.views.get(pane.id);
+        if (!view) return;
+
+        const tab = this.workspace.active(pane);
+        const session = this.session(tab);
+        const id = session?.id || '';
+        const queued = this.queuedPrompts.get(tab.id);
+        const pending = !!queued || this.creating.has(tab.id) || this.pendingSends.has(id);
+        const picking = this.picking.has(tab.id);
+        const working = session?.status === 'running';
+        const provider = this.provider(tab);
+        const available = providerAvailable(provider);
+        const desk = this.desk.state(this.agent(tab).id);
+        const enabled = this.initialized && this.eventsConnected && !pending && !picking && !working
+            && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
+
+        let status = t('Ready', 'Sẵn sàng');
+        if (!this.initialized) status = t('Connecting to runtime…', 'Đang kết nối runtime…');
+        else if (!this.eventsConnected) status = t('Unable to receive runtime events', 'Không thể nhận sự kiện runtime');
+        else if (pending || picking) status = t('Getting ready…', 'Đang chuẩn bị…');
+        else if (!this.agent(tab).id) status = t('Create or select an AI agent', 'Tạo hoặc chọn AI agent');
+        else if (!available) status = t('CLI unavailable', 'CLI chưa khả dụng');
+        else if (working) status = statusLabel(session!.status);
+        else if (desk === 'returning') status = this.agent(tab).name + t(' is returning to the desk…', ' đang về bàn…');
+        else if (desk === 'unconfirmed') status = t('Agent return not confirmed · call again', 'Chưa xác nhận agent đã về bàn · gọi lại');
+        else if (desk === 'away') status = t('Agent is away · type to call back', 'Agent đang nghỉ · nhập tin để gọi về');
+        else if (desk === 'inactive') status = t('Select a chat to call the agent', 'Chọn hội thoại để gọi agent');
+        else if (session) status = statusLabel(session.status);
+
+        updateComposer(view, {
+            session, provider, pending, working, enabled, picking, refreshing: this.checkingProviders,
+            cancelling: this.cancelPending.has(id) || !!queued?.dispatching, queued: !!queued,
+            canCallAgent: !!this.agent(tab).id && available && !working && !queued && (desk === 'away' || desk === 'inactive' || desk === 'unconfirmed'), status, installedAny: this.providers.some(providerAvailable),
+        });
+
+        if (!this.initialized) view.availability.hidden = true;
+    }
+
+    private renderIfVisible(sessionID: string): void {
+        const pane = this.workspace.visibleSession(sessionID);
+        if (!pane) return;
+
+        this.renderTranscript(pane);
+        this.renderComposer(pane);
+    }
+
+    selectAgent(agentId: AgentID): void {
+        for (const pane of this.workspace.panes) {
+            const tab = pane.tabs.find(item => item.agentId === agentId && !item.sessionID && !item.placeholder);
+            if (!tab) continue;
+
+            this.workspace.activate(pane, tab.id);
+            this.activatePane(pane);
+            return;
+        }
+
+        const session = this.allSessions().find(item => item.agentId === agentId);
+
+        if (session) {
+            const pane = this.workspace.openSession(session);
+            this.renderChat();
+            this.activatePane(pane);
+        } else {
+            this.openNewSession(agentId);
+        }
+    }
+
+    openNewSession(agentId: AgentID = this.workspace.active().agentId, pane: ChatPane = this.workspace.focused()): void {
+        const active = this.workspace.active(pane);
+        if (!this.agents.some(agent => agent.id === agentId)) {
+            window.dispatchEvent(new CustomEvent('clawen:manage-agents'));
+            return;
+        }
+
+        if (!active.sessionID && !this.workspace.draft(active) && !active.workingDir) {
+            if (active.agentId !== agentId) active.provider = '';
+            active.agentId = agentId;
+            this.workspace.markOpen(active);
+            this.workspace.save();
+        } else {
+            this.workspace.openNew(agentId, pane);
+        }
+
+        this.activatePane(pane);
+        this.views.get(pane.id)?.draft.focus();
+    }
+
+    showProviders(): void {
+        window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { section: 'providers' } }));
+    }
+
+    syncOffice(): void {
+        const runningSessions = this.allSessions().filter(session => session.status === 'running');
+        const running = new Set(runningSessions.map(session => session.agentId));
+        const activities = new Map<AgentID, OfficeWork>();
+
+        for (const session of runningSessions) {
+            if (activities.has(session.agentId)) continue;
+            const tool = this.toolActivity.active(session.id);
+            if (!tool) continue;
+
+            const display = officeToolDisplay(tool.action, tool.category);
+            activities.set(session.agentId, { screenKey: display.screen, activityLabel: display.label });
+        }
+
+        const roster = officeRoster(this.agents, this.workspace.openAgentCounts(), running, activities);
+
+        this.hooks.syncOffice(roster);
+        this.syncDesk();
+        document.querySelector<HTMLElement>('.office-caption')!.textContent = roster.length + t(roster.length === 1 ? ' agent' : ' agents', ' agent');
+        const active = roster.filter(agent => agent.status === 'running');
+        const present = roster.filter(agent => agent.status === 'running' || agent.openChats > 0);
+        const officeStatus = element('officeStatus');
+        const status = active.length ? active.length + t(' working', ' đang làm việc') : present.length + t(' present', ' đang có mặt');
+        officeStatus.textContent = status;
+        officeStatus.title = status;
+        element('activityText').textContent = active.length
+            ? active.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)).join(', ')
+            : t('No tasks running', 'Không có tác vụ đang chạy');
+    }
+
+    private openRegisteredWorkspace(workspace: StoredWorkspace): void {
+        window.dispatchEvent(new CustomEvent('clawen:workspace-open', {
+            detail: { id: workspace.id, path: workspace.path, projectId: workspace.projectId },
+        }));
+    }
+
+    private async addWorkspaceFolder(): Promise<void> {
+        if (this.folderPicking) return;
+
+        this.folderPicking = true;
+        try {
+            const path = await this.binding.PickWorkspace();
+            if (!path) return;
+
+            const existing = this.workspaces.find(workspace => !workspace.projectId && workspace.path === path);
+            const workspace = existing || await this.binding.CreateWorkspace({ name: '', projectId: '', path });
+            await this.refreshRoster();
+            this.openRegisteredWorkspace(workspace);
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        } finally {
+            this.folderPicking = false;
+        }
+    }
+
+    private async chooseWorkspace(pane: ChatPane): Promise<void> {
+        try {
+            const registered = await this.binding.ListWorkspaces('');
+            if (registered?.length) {
+                this.workspace.focus(pane);
+                window.dispatchEvent(new CustomEvent('clawen:choose-workspace'));
+                return;
+            }
+
+            await this.pickWorkspace(pane);
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        }
+    }
+
+    private async pickWorkspace(pane: ChatPane): Promise<void> {
+        const tab = this.workspace.active(pane);
+        if (tab.sessionID || this.picking.has(tab.id)) return;
+
+        this.picking.add(tab.id);
+        this.renderComposer(pane);
+
+        try {
+            const path = await this.binding.PickWorkspace();
+            if (path) {
+                tab.workingDir = path;
+                tab.workspaceId = undefined;
+                this.workspace.markOpen(tab);
+                this.syncOffice();
+            }
+            this.workspace.save();
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        } finally {
+            this.picking.delete(tab.id);
+
+            if (this.workspace.active(pane) === tab) {
+                this.renderContext(pane);
+                this.renderComposer(pane);
+            }
+        }
+    }
+
+    private async retryTurn(pane: ChatPane, turnId: string): Promise<void> {
+        const tab = this.workspace.active(pane);
+        const session = this.session(tab);
+        const message = session && this.messages.get(session.id)?.find(item => item.turnId === turnId && item.role === 'user');
+        if (message) await this.send(pane, message.content);
+    }
+
+    private firstQueued(): QueuedPrompt | undefined {
+        return this.queuedPrompts.values().next().value;
+    }
+
+    private advanceQueue(): void {
+        this.syncDesk();
+        const next = this.firstQueued();
+        if (next && !next.dispatching) this.desk.touch(next.tab.agentId);
+        void this.dispatchQueued();
+    }
+
+    private removeQueued(queued: QueuedPrompt): void {
+        this.queuedPrompts.delete(queued.tab.id);
+        if (this.workspace.active(queued.pane) === queued.tab) this.renderPane(queued.pane);
+
+        this.advanceQueue();
+    }
+
+    private async dispatchQueued(): Promise<void> {
+        const queued = this.firstQueued();
+        if (!queued || queued.dispatching || this.desk.state(queued.tab.agentId) !== 'ready') return;
+
+        queued.dispatching = true;
+        this.refreshComposers();
+
+        try {
+            await this.submitPrompt(queued);
+        } finally {
+            if (this.queuedPrompts.get(queued.tab.id) === queued) this.removeQueued(queued);
+            else this.advanceQueue();
+        }
+    }
+
+    async send(pane: ChatPane = this.workspace.focused(), retryPrompt?: string): Promise<void> {
+        const tab = this.workspace.active(pane);
+        const prompt = (retryPrompt ?? this.workspace.draft(tab)).trim();
+        if (!this.initialized || !this.eventsConnected || !this.agent(tab).id || !prompt || !providerAvailable(this.provider(tab))) return;
+        if (this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id)) return;
+
+        const session = this.session(tab);
+        if (session && (session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id))) return;
+
+        this.focusPane(pane);
+        this.workspace.markOpen(tab);
+        const queued = { pane, tab, prompt, retry: retryPrompt !== undefined, dispatching: false };
+        this.queuedPrompts.set(tab.id, queued);
+        this.renderPane(pane);
+        this.renderCurrentRoster();
+        this.syncOffice();
+        this.advanceQueue();
+    }
+
+    private async submitPrompt(queued: QueuedPrompt): Promise<void> {
+        const { pane, tab, prompt, retry } = queued;
+        if (!this.agent(tab).id || !providerAvailable(this.provider(tab))) {
+            this.hooks.toast(t('Agent or CLI unavailable. Your message remains a draft.', 'Agent hoặc CLI chưa khả dụng. Tin nhắn vẫn ở bản nháp.'));
+            return;
+        }
+
+        let session = this.session(tab);
+        if (!session) {
+            if (this.creating.has(tab.id) || this.picking.has(tab.id)) return;
+
+            session = await this.createForPrompt(pane, tab, prompt);
+            if (!session) return;
+        }
+
+        if (session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id)) return;
+
+        const pending: PendingSend = { events: [] };
+        this.pendingSends.set(session.id, pending);
+        this.errors.delete(session.id);
+        this.renderIfVisible(session.id);
+
+        try {
+            const turn = await this.binding.Send(session.id, prompt);
+            if (!retry) this.workspace.setDraft(tab, '');
+            const visible = this.workspace.visibleSession(session.id);
+            const view = visible && this.views.get(visible.id);
+            if (view && !retry) view.draft.value = '';
+            this.queuedPrompts.delete(tab.id);
+
+            const events = pending.events.filter(event => event.turnId === turn.id);
+            const terminal = events.some(event => isTerminal(event.status));
+
+            if (terminal) {
+                await this.loadHistory(session.id);
+                return;
+            }
+
+            this.mergeMessages(session.id, [turn.user, turn.assistant]);
+            this.localTurns.set(session.id, turn.id);
+
+            for (const event of events) this.applyDelta(event);
+
+            if (turn.assistant.status === 'running') this.setStatus(session.id, 'running');
+        } catch (failure) {
+            this.errors.set(session.id, errorText(failure));
+            this.hooks.toast(errorText(failure));
+            void this.refreshSessionsSafely();
+        } finally {
+            this.pendingSends.delete(session.id);
+            this.renderIfVisible(session.id);
+            this.renderAllTabs();
+            this.renderCurrentRoster();
+            this.syncOffice();
+        }
+    }
+
+    private async createForPrompt(pane: ChatPane, tab: ChatTab, prompt: string): Promise<ChatSession | undefined> {
+        this.creating.add(tab.id);
+        this.renderComposer(pane);
+
+        try {
+            const title = prompt.replace(/\s+/g, ' ').slice(0, 96);
+            const session = await this.binding.CreateSession({
+                agentId: tab.agentId, provider: tab.provider, workingDir: tab.workingDir, workspaceId: tab.workspaceId, title,
+            });
+
+            this.sessionRequest++;
+            this.sessions.set(session.id, session);
+            this.messages.set(session.id, []);
+            this.workspace.attachSession(tab, session);
+            if (this.workspace.active(pane) === tab) this.renderPane(pane);
+            this.renderCurrentRoster();
+
+            return session;
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+            return undefined;
+        } finally {
+            this.creating.delete(tab.id);
+            this.renderComposer(pane);
+        }
+    }
+
+    private async cancel(pane: ChatPane): Promise<void> {
+        const tab = this.workspace.active(pane);
+        const queued = this.queuedPrompts.get(tab.id);
+        if (queued) {
+            if (!queued.dispatching) this.removeQueued(queued);
+            return;
+        }
+
+        const session = this.session(tab);
+        if (session?.status !== 'running' || this.cancelPending.has(session.id)) return;
+
+        this.cancelPending.add(session.id);
+        this.renderComposer(pane);
+
+        try {
+            await this.binding.Cancel(session.id);
+        } catch (failure) {
+            this.hooks.toast(errorText(failure));
+        } finally {
+            this.cancelPending.delete(session.id);
+            this.renderComposer(pane);
+        }
+    }
+
+    private async refreshProviders(): Promise<void> {
+        this.providers = await this.binding.ListProviders() || [];
+
+        for (const pane of this.workspace.panes) {
+            this.renderContext(pane);
+            this.renderComposer(pane);
+        }
+
+        this.renderCurrentRoster();
+    }
+
+    private async checkProviders(): Promise<void> {
+        if (this.checkingProviders) return;
+
+        this.checkingProviders = true;
+        for (const pane of this.workspace.panes) this.renderComposer(pane);
+
+        try {
+            await this.refreshProviders();
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        } finally {
+            this.checkingProviders = false;
+            for (const pane of this.workspace.panes) this.renderComposer(pane);
+        }
+    }
+
+    private async refreshSessions(): Promise<void> {
+        const request = ++this.sessionRequest;
+        const revision = this.statusRevision;
+        const sessions = await this.binding.ListSessions('') || [];
+        if (request !== this.sessionRequest) return;
+
+        this.sessions = new Map(sessions.map(session => {
+            const event = this.sessionStatuses.get(session.id);
+            const preserve = event && (event.revision > revision || (event.volatile && session.status === 'running'));
+
+            return [session.id, preserve ? { ...session, status: event.status } : session];
+        }));
+
+        this.renderAllTabs();
+        this.renderCurrentRoster();
+        this.syncOffice();
+
+        for (const pane of this.workspace.panes) this.renderComposer(pane);
+    }
+
+    private async refreshSessionsSafely(): Promise<void> {
+        try {
+            await this.refreshSessions();
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        }
+    }
+
+    private async loadActiveHistories(): Promise<void> {
+        await Promise.all(this.workspace.panes.map(pane => this.loadPaneHistory(pane)));
+    }
+
+    private async loadPaneHistory(pane: ChatPane): Promise<void> {
+        const session = this.session(this.workspace.active(pane));
+        if (!session || this.loading.has(session.id)) return;
+
+        // Cached terminal history is authoritative until a real run changes it.
+        if (!this.messages.has(session.id) || session.status === 'running') await this.loadHistory(session.id);
+    }
+
+    private async loadHistory(sessionID: string): Promise<void> {
+        // Local turns append persisted serial deltas; a concurrent snapshot could double text.
+        if (this.localTurns.has(sessionID)) return;
+
+        const request = (this.historyRequests.get(sessionID) || 0) + 1;
+        this.historyRequests.set(sessionID, request);
+        this.loading.add(sessionID);
+        this.renderIfVisible(sessionID);
+
+        try {
+            const [messages, tools] = await Promise.all([
+                this.binding.ListMessages(sessionID),
+                this.binding.ListToolActivity?.(sessionID).catch(() => []) ?? Promise.resolve([]),
+            ]);
+            if (this.historyRequests.get(sessionID) !== request) return;
+
+            this.toolActivity.hydrate(tools || []);
+            this.syncOffice();
+            this.messages.set(sessionID, (messages || []).sort((left, right) => left.sequence - right.sequence));
+            if (!this.sessionStatuses.get(sessionID)?.volatile) this.errors.delete(sessionID);
+        } catch (failure) {
+            if (this.historyRequests.get(sessionID) === request) this.errors.set(sessionID, errorText(failure));
+        } finally {
+            if (this.historyRequests.get(sessionID) === request) {
+                this.loading.delete(sessionID);
+                this.renderIfVisible(sessionID);
+            }
+        }
+    }
+
+    private mergeMessages(sessionID: string, messages: ChatMessage[]): void {
+        const existing = new Map((this.messages.get(sessionID) || []).map(message => [message.id, message]));
+
+        for (const message of messages) existing.set(message.id, { ...message });
+
+        this.messages.set(sessionID, [...existing.values()].sort((left, right) => left.sequence - right.sequence));
+    }
+
+    private setStatus(sessionID: string, status: RunStatus, volatile = false): void {
+        const session = this.sessions.get(sessionID);
+        this.sessionStatuses.set(sessionID, { status, revision: ++this.statusRevision, volatile });
+
+        if (session) this.sessions.set(sessionID, { ...session, status });
+    }
+
+    private applyDelta(event: RunEvent): ChatMessage | undefined {
+        if (event.kind !== 'delta' || !event.delta) return;
+
+        const message = this.messages.get(event.sessionId)?.find(
+            item => item.turnId === event.turnId && item.role === 'assistant' && item.status === 'running',
+        );
+
+        if (message) message.content += event.delta;
+
+        return message;
+    }
+
+    private scheduleHistory(sessionID: string): void {
+        if (this.historyTimers.has(sessionID)) return;
+
+        const timer = window.setTimeout(() => {
+            this.historyTimers.delete(sessionID);
+            if (this.workspace.visibleSession(sessionID)) void this.loadHistory(sessionID);
+        }, 160);
+
+        this.historyTimers.set(sessionID, timer);
+    }
+
+    private queueVisibleMessage(sessionID: string, message: ChatMessage): void {
+        const pending = this.visibleUpdates.get(sessionID);
+
+        if (pending) {
+            pending.message = message;
+            return;
+        }
+
+        const timer = window.setTimeout(() => {
+            const queued = this.visibleUpdates.get(sessionID);
+            this.visibleUpdates.delete(sessionID);
+            const pane = this.workspace.visibleSession(sessionID);
+            const view = pane && this.views.get(pane.id);
+
+            if (!queued || !pane || !view || this.localTurns.get(sessionID) !== queued.message.turnId) return;
+
+            if (!updateVisibleMessage(view.transcript, queued.message)) this.renderTranscript(pane);
+        }, 64);
+
+        this.visibleUpdates.set(sessionID, { timer, message });
+    }
+
+    private cancelVisibleUpdate(sessionID: string): void {
+        const queued = this.visibleUpdates.get(sessionID);
+        if (!queued) return;
+
+        window.clearTimeout(queued.timer);
+        this.visibleUpdates.delete(sessionID);
+    }
+
+    private onRunEvent(event: RunEvent): void {
+        if (!event || !this.agents.some(agent => agent.id === event.agentId) || !event.sessionId || !event.turnId) return;
+
+        const pending = this.pendingSends.get(event.sessionId);
+        if (pending) pending.events.push(event);
+        if (event.status) this.setStatus(event.sessionId, event.status, event.kind === 'error');
+        if (event.error) this.errors.set(event.sessionId, event.error);
+
+        if (event.kind === 'tool') {
+            if (this.toolActivity.accept(event)) {
+                this.renderIfVisible(event.sessionId);
+                this.syncOffice();
+            }
+
+            return;
+        }
+
+        if (event.kind === 'delta') {
+            if (pending) return;
+
+            const visible = this.workspace.visibleSession(event.sessionId);
+            if (this.localTurns.get(event.sessionId) === event.turnId) {
+                const message = this.applyDelta(event);
+                if (visible && message) this.queueVisibleMessage(event.sessionId, message);
+            } else if (visible) {
+                this.scheduleHistory(event.sessionId);
+            }
+
+            return;
+        }
+
+        if (isTerminal(event.status)) {
+            this.toolActivity.finish(event.sessionId, event.turnId, event.status!);
+            this.cancelVisibleUpdate(event.sessionId);
+            this.localTurns.delete(event.sessionId);
+            window.clearTimeout(this.historyTimers.get(event.sessionId));
+            this.historyTimers.delete(event.sessionId);
+            void this.loadHistory(event.sessionId);
+            void this.refreshSessionsSafely();
+        }
+
+        this.renderIfVisible(event.sessionId);
+
+        if (event.status) {
+            this.renderAllTabs();
+            this.renderCurrentRoster();
+            this.syncOffice();
+        }
+    }
+}

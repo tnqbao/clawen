@@ -1,0 +1,79 @@
+import { t } from './i18n.js';
+
+export type Mascot = 'black' | 'orange' | 'cat4' | 'calico' | 'cat5' | 'cat6';
+
+export interface AgentInput {
+    name: string;
+    avatar: Mascot;
+    purpose: string;
+    persona: string;
+    provider: string;
+    permissionMode: 'read-only';
+}
+
+export interface StoredAgent extends AgentInput {
+    id: string;
+    legacy: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface ProjectInput {
+    name: string;
+    description: string;
+    rootDir: string;
+}
+
+export interface StoredProject extends ProjectInput {
+    id: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface WorkspaceInput {
+    name: string;
+    projectId: string;
+    path: string;
+}
+
+export interface StoredWorkspace extends WorkspaceInput {
+    id: string;
+    legacy: boolean;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface RosterBinding {
+    ListAgents(): Promise<StoredAgent[]>;
+    CreateAgent(input: AgentInput): Promise<StoredAgent>;
+    UpdateAgent(id: string, input: AgentInput): Promise<StoredAgent>;
+    DeleteAgent(id: string): Promise<void>;
+    ListProjects(): Promise<StoredProject[]>;
+    CreateProject(input: ProjectInput): Promise<StoredProject>;
+    UpdateProject(id: string, input: ProjectInput): Promise<StoredProject>;
+    DeleteProject(id: string): Promise<void>;
+    ListWorkspaces(projectId: string): Promise<StoredWorkspace[]>;
+    CreateWorkspace(input: WorkspaceInput): Promise<StoredWorkspace>;
+    UpdateWorkspace(id: string, input: WorkspaceInput): Promise<StoredWorkspace>;
+    DeleteWorkspace(id: string): Promise<void>;
+    PickWorkspace(): Promise<string>;
+}
+
+export const MASCOTS: readonly Mascot[] = ['black', 'orange', 'cat4', 'calico', 'cat5', 'cat6'];
+
+export function permissionDescription(providerId: string): string {
+    switch (providerId) {
+        case 'claude':
+            return t('Can read and search files. File edits and shell commands are disabled.',
+                'Có thể đọc và tìm kiếm tệp. Không được sửa tệp hoặc chạy lệnh shell.');
+        case 'codex':
+            return t('Can inspect files and run read-only commands. File edits are blocked.',
+                'Có thể kiểm tra tệp và chạy lệnh chỉ đọc. Không được sửa tệp.');
+        default:
+            return t('Select a provider to use this agent.', 'Chọn provider để sử dụng agent này.');
+    }
+}
+
+export function permissionLimit(): string {
+    return t('Writing to projects is not available yet.', 'Chưa hỗ trợ ghi tệp trong dự án.');
+}

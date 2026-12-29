@@ -1,0 +1,422 @@
+(() => {
+    'use strict';
+
+    const fixture = window.__clawenNativeQA;
+    const report = text => window.runtime.LogInfo('CLAWEN_NATIVE_QA ' + text);
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const assert = (ok, message) => { if (!ok) throw new Error(message); };
+    const until = async (test, name, timeout = 15000) => {
+        for (let elapsed = 0; elapsed < timeout; elapsed += 100) {
+            const result = await test();
+            if (result) return result;
+            await pause(100);
+        }
+
+        throw new Error('Timed out: ' + name);
+    };
+    const qs = (selector, scope = document) => scope.querySelector(selector);
+    const click = async (selector, scope = document) => {
+        const button = await until(() => {
+            const element = qs(selector, scope);
+            return element && !element.disabled && !element.hidden && element.getBoundingClientRect().width > 0 && element;
+        }, selector);
+        button.click();
+    };
+    const setDraft = async text => {
+        const draft = await until(() => qs('[data-part=draft]'), 'composer');
+        draft.value = text;
+        draft.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const api = () => window.go.main.Runtime;
+    const getSessions = () => api().ListSessions('');
+    const getSession = async id => (await getSessions()).find(item => item.id === id);
+    const status = (id, expected) => until(async () => {
+        const item = await getSession(id);
+        return item?.status === expected && item;
+    }, expected);
+    const send = async text => {
+        await setDraft(text);
+        await click('[data-action=send]');
+    };
+    const assertMessages = async (id, expected) => {
+        return until(async () => {
+            const messages = await api().ListMessages(id);
+            return messages.filter(m => m.role === 'assistant').map(m => m.content).join('\n').includes(expected) && messages;
+        }, 'persisted ' + expected);
+    };
+
+    async function start() {
+        if (fixture.phase === 'terminal-input') {
+            await until(() => typeof api()?.OpenTerminal === 'function' && qs('#railTerminal'), 'native terminal binding');
+            const onboarding = qs('#onboardingDialog');
+            if (onboarding?.open) await click('#onboardingSkip');
+            return terminalInput();
+        }
+        await until(() => document.body.classList.contains('runtime-live'), 'runtime shell');
+        await until(async () => (await api().ListProviders())?.length >= 2, 'provider list');
+        if (!fixture.realPicker) api().PickWorkspace = async () => fixture.workspace;
+        const providers = await api().ListProviderSettings();
+        for (const provider of providers) {
+            assert(provider.executablePath === fixture.root + '/bin/' + provider.id,
+                'Non-fixture CLI resolved: ' + provider.id);
+        }
+
+        const onboarding = qs('#onboardingDialog');
+        if (onboarding?.open) {
+            report('SCREEN onboarding');
+            await pause(1400);
+            await click('#onboardingSkip');
+        }
+
+        // Verify the actual GTK/WebKit document reload, not only Chromium.
+        if (fixture.phase === 'first') {
+            const marker = 'clawen.native-qa.locale-phase';
+            const phase = sessionStorage.getItem(marker);
+            if (phase !== 'done') {
+                if (!phase) {
+                    assert(document.documentElement.lang === 'en', 'English must be default');
+                    await until(() => localStorage.getItem('clawen.setup.completed.v1') === 'true', 'onboarding complete');
+                    await click('#settingsBottom');
+                } else {
+                    await until(() => !qs('#providerSettingsPage')?.hidden, 'restore settings after language change');
+                }
+
+                if (phase === 'english-requested') {
+                    assert(document.documentElement.lang === 'en', 'English reload must persist');
+                    await click('#settingsBack');
+                    sessionStorage.setItem(marker, 'done');
+                    report('native English/Vietnamese language reload and settings restoration verified');
+                } else {
+                    const language = await until(() => qs('.settings-language'), 'language picker');
+                    const next = phase === 'vietnamese-requested' ? 'en' : 'vi';
+                    assert(document.documentElement.lang === (phase ? 'vi' : 'en'), 'incorrect language after native reload');
+                    sessionStorage.setItem(marker, next === 'vi' ? 'vietnamese-requested' : 'english-requested');
+                    language.value = next;
+                    language.dispatchEvent(new Event('change', { bubbles: true }));
+                    return;
+                }
+            }
+        }
+
+        const chrome = await until(() => {
+            const grip = qs('#nativeWindowChrome .window-drag-grip');
+            return grip && grip.getBoundingClientRect().width > 0 &&
+                !qs('#nativeWindowChrome').parentElement.matches('.provider-settings-topbar') && grip;
+        }, 'native window chrome');
+        assert(window.wails.flags.enableResize === true, 'Wails native edge resizing disabled');
+        assert(getComputedStyle(chrome).getPropertyValue('--wails-draggable').trim() === 'drag', 'native grip is not draggable');
+        assert(getComputedStyle(qs('#windowClose')).getPropertyValue('--wails-draggable').trim() === 'no-drag', 'close is draggable');
+        const close = qs('#windowClose');
+        const closeBox = close.getBoundingClientRect();
+        assert(closeBox.right <= innerWidth - 4 && close.contains(document.elementFromPoint(closeBox.x + closeBox.width / 2, closeBox.y + closeBox.height / 2)),
+            'native close button clipped: ' + JSON.stringify({right: closeBox.right, viewport: innerWidth}));
+        assert(typeof await window.runtime.WindowIsMaximised() === 'boolean', 'native window state unavailable');
+        assert(qs('#nativeWindowChrome').parentElement.matches('.pane-tabbar, .panel-header, .native-window-fallback'),
+            'window controls mounted outside existing chrome');
+        report('native frameless controls and drag/resize bridge verified');
+
+        await click('#settingsBottom');
+        await until(() => qs('#providerSettingsPage') && !qs('#providerSettingsPage').hidden, 'native settings route');
+        assert(!qs('#providerSettingsPage').matches('dialog'), 'settings is still modal');
+        await until(() => qs('#nativeWindowChrome')?.parentElement.matches('.provider-settings-topbar'), 'native settings window chrome');
+        await click('[data-section=providers]');
+        await until(() => qs('#providerSettingsPage .provider-card'), 'native provider list');
+        await click('#settingsBack');
+        await until(() => qs('#providerSettingsPage').hidden && !qs('#nativeWindowChrome')?.parentElement.matches('.provider-settings-topbar'), 'native return from settings');
+        report('native settings route, provider list, window controls and return verified');
+
+        if (fixture.phase === 'restart') return restart();
+
+        let agent;
+        if (typeof api().CreateAgent === 'function') {
+            agent = await api().CreateAgent({
+                name: 'Fixture planner', avatar: 'black', purpose: 'Planner',
+                persona: '', provider: 'codex', permissionMode: 'read-only'
+            });
+            window.dispatchEvent(new CustomEvent('clawen:roster-changed'));
+            await click('[data-agent="' + agent.id + '"]');
+            await until(() => qs('[data-part=agent-choice]')?.innerText.includes('Fixture planner'), 'selected real agent');
+        }
+
+        // A generic conversation must be directly sendable without
+        // selecting a user project folder, even on first launch.
+        assert((await getSessions()).length === 0, 'fresh profile already contains sessions');
+        await setDraft('fixture-success');
+        assert(!qs('[data-action=send]').disabled, 'send must be enabled before arrival');
+        await until(() => {
+            const draft = qs('[data-draft-tab]');
+            return draft && draft.getBoundingClientRect().width > 0;
+        }, 'unsent draft visible in agent sidebar');
+        report('SCREEN sidebar-before-send');
+
+        await click('[data-action=send]');
+        if (!presence()?.summon?.ready) {
+            assert(qs('[data-queued-prompt]'), 'queued thinking not shown');
+            assert((await getSessions()).length === 0, 'CLI execution started before arrival');
+        }
+        await until(() => {
+            const actor = presence()?.agents.find(item => item.id === agent.id);
+            return ['seatedIdle', 'typing'].includes(actor?.mode);
+        }, 'actual agent seated before first send', 30000);
+        report('queue accepted immediately; actual arrival gates dispatch');
+        const session = await until(async () => (await getSessions()).at(0), 'durable session');
+        if (agent) assert(session.agentId === agent.id, 'real roster agent not used');
+        assert(session.personal && !session.workspaceId && !session.projectId, 'generic chat should be personal');
+        assert(session.workingDir.startsWith(fixture.root + '/data/clawen/personal-chat/'), 'unexpected personal workspace');
+        assert(!qs('.chat-pane').innerText.includes(session.workingDir), 'private app workspace path leaked into composer');
+        report('first personal chat sent without selecting a folder');
+
+        assert(session.provider === 'codex', 'unexpected provider');
+        await until(() => {
+            const row = qs('[data-session="' + session.id + '"]');
+            return row && row.getBoundingClientRect().width > 0 && !qs('[data-draft-tab]');
+        }, 'saved chat promoted in sidebar');
+
+        await status(session.id, 'completed');
+        await assertMessages(session.id, 'fixture-stream-complete');
+        await assertToolActivity(session.id);
+        await until(() => qs('.pane-transcript')?.innerText.includes('fixture-stream-complete'), 'native rendered stream');
+        report('SCREEN streamed');
+        report('completed first turn');
+        await verifyOfficeDetach(session);
+
+        await send('fixture-stop');
+        await status(session.id, 'running');
+        await until(async () => (await api().ListMessages(session.id)).some(m => m.content.includes('fixture-stop-partial')), 'partial data');
+        await verifyOfficePlayback(session.agentId);
+        assert((await getSession(session.id)).status === 'running', 'long turn stopped before video verification');
+        await click('[data-action=cancel]');
+        await status(session.id, 'cancelled');
+        await assertMessages(session.id, 'fixture-stop-partial');
+        report('cancelled streamed turn');
+
+        await click('.tab-active [data-action=close-tab]');
+        await until(() => presence()?.agents.find(actor => actor.id === session.agentId)?.desired === 'absent',
+            'closed last actual tab leaves office');
+        report('office presence desired absent after closing last tab');
+        await click('#railOffice');
+        await click('[data-session="' + session.id + '"]');
+
+        await send('fixture-retry');
+        await status(session.id, 'failed');
+        const firstFailure = (await api().ListMessages(session.id)).filter(m => m.role === 'assistant').at(-1);
+        assert(firstFailure.status === 'failed', 'failed turn not persisted');
+        const retry = qs('[data-action=retry]');
+        if (retry && !retry.hidden && retry.getBoundingClientRect().width > 0) retry.click();
+        else await send('fixture-retry');
+        await status(session.id, 'completed');
+        const messages = await assertMessages(session.id, 'fixture-retry-complete');
+        assert(messages.filter(m => m.role === 'assistant').at(-1).turnId !== firstFailure.turnId, 'retry reused turn');
+        report('retry persisted new turn');
+
+        await send('fixture-resume');
+        await assertMessages(session.id, 'fixture-resume-complete');
+        const resumed = await status(session.id, 'completed');
+        assert(resumed.providerSessionId === '550e8400-e29b-41d4-a716-446655440000', 'resume ID lost');
+        await assertMessages(session.id, 'fixture-resume-complete');
+        report('resume complete');
+
+        await terminal();
+        report('SCREEN terminal-closed');
+        report('PASS first');
+    }
+
+    function presence() {
+        return qs('#officeFrame')?.contentWindow?.clawenDemo?.getPresence?.();
+    }
+
+    async function verifyOfficeDetach(session) {
+        const officeWindow = window.go.main.OfficeWindow;
+        assert(typeof officeWindow?.Active === 'function', 'office window binding missing');
+        assert(!(await officeWindow.Active()), 'office must open docked by default');
+        if (qs('#railOffice').getAttribute('aria-pressed') !== 'true') await click('#railOffice');
+
+        const arrivals = [];
+        const unsubscribe = window.runtime.EventsOn('clawen:office-window-event', event => {
+            if (event.type === 'arrived') arrivals.push(event);
+        });
+        try {
+            await click('#detachOffice');
+            await until(() => document.documentElement.dataset.officeDetached === 'true', 'second native office window ready', 40000);
+            assert(await officeWindow.Active(), 'office process not tracked');
+            assert(qs('#panel-office').hidden, 'docked canvas remained visible beside detached office');
+
+            await send('fixture-detached');
+            await until(() => arrivals.some(event => event.id === session.agentId), 'desk arrival relayed from native office', 30000);
+            await status(session.id, 'completed');
+            await assertMessages(session.id, 'fixture-detached-complete');
+            report('SCREEN office-detached');
+            await pause(900);
+
+            await click('#railOffice');
+            await until(async () => !(await officeWindow.Active()) && !qs('#panel-office').hidden,
+                'native office closes and mounts in the IDE again');
+            assert(!document.documentElement.dataset.officeDetached, 'detached marker remained after docking');
+            report('native office detached, relayed arrival, completed a fixture turn, and docked again');
+        } finally {
+            unsubscribe();
+        }
+    }
+
+    async function verifyOfficePlayback(agentId) {
+        if (qs('#railOffice').getAttribute('aria-pressed') !== 'true') await click('#railOffice');
+
+        await until(() => {
+            const actor = presence()?.agents.find(item => item.id === agentId);
+            return actor?.desired === 'work' && actor.mode === 'typing';
+        }, 'running agent typing in office', 30000);
+
+        const screen = await until(() => presence()?.screens.find(item =>
+            item.id === agentId && item.key === 'work-file' && item.blob && item.ready >= 2 && !item.paused),
+            'native WebKit file-work monitor video', 20000);
+
+        await pause(1200);
+        const advanced = await until(() => presence()?.screens.find(item => item.id === agentId &&
+            item.key === 'work-file' && item.blob && item.ready >= 2 && !item.paused && Math.abs(item.time - screen.time) > 0.1),
+            'native WebKit monitor video advancement', 3000);
+
+        report('office video active ' + JSON.stringify({ key: advanced.key, ready: advanced.ready,
+            blob: advanced.blob, before: screen.time, after: advanced.time }));
+        report('SCREEN office');
+        const browserScreen = await until(() => presence()?.screens.find(item =>
+            item.id === agentId && item.key === 'work-browser' && item.blob && item.ready >= 2 && !item.paused),
+            'native WebKit browser-work monitor switch', 20000);
+        report('office switched to actual web-search screen ' + browserScreen.key);
+    }
+
+    async function assertToolActivity(sessionId) {
+        if (typeof api().ListToolActivity !== 'function') return;
+
+        const tools = await api().ListToolActivity(sessionId);
+        assert(tools.some(tool => tool.toolCategory === 'command' && tool.toolStatus === 'completed'), 'redacted tool lifecycle missing');
+        assert(tools.some(tool => tool.toolAction === 'read-file' && tool.startedAt > 0 && tool.updatedAt >= tool.startedAt),
+            'semantic action and measured timestamps missing');
+        assert(!JSON.stringify(tools).includes('QA_SENTINEL_RAW'), 'raw tool data was persisted');
+        report('redacted tool history verified');
+    }
+
+    async function terminalInput() {
+        const output = [];
+        const input = [];
+        let terminalId;
+        let unsubscribe = window.runtime.EventsOn('clawen:terminal', event => {
+            terminalId = event.id;
+            if (event.kind === 'output') output.push(new Uint8Array([...atob(event.data)].map(c => c.charCodeAt(0))));
+        });
+
+        const text = () => new TextDecoder().decode(Uint8Array.from(output.flatMap(bytes => [...bytes])));
+        const bytes = () => [...new TextEncoder().encode(input.join(''))].map(n => n.toString(16).padStart(2,'0')).join(' ');
+        await click('#railTerminal');
+        const frame = await until(() => {
+            const document = qs('#terminalFrame')?.contentDocument;
+            return document?.querySelector('#chooseWorkspace') && document?.querySelector('.xterm-helper-textarea') && document;
+        }, 'terminal input fixture frame');
+        const bridge = frame.defaultView.go?.main?.Runtime || api();
+        bridge.PickWorkspace = async () => fixture.workspace;
+        const write = bridge.WriteTerminal.bind(bridge);
+        bridge.WriteTerminal = async (id,data) => { input.push(data); return write(id,data); };
+        await until(() => frame.body.dataset.terminalRunning === 'true' && !!terminalId, 'terminal launch on explicit dock open');
+        await click('#closeTerminal', frame);
+        await until(() => !qs('#openTerminal', frame).disabled, 'terminal restart available');
+        output.length = 0;
+        terminalId = undefined;
+        await click('#chooseWorkspace', frame);
+        await click('#openTerminal', frame);
+        await until(() => terminalId && output.length, 'native PTY initial output');
+        const target = frame.querySelector('.xterm-helper-textarea');
+        target.addEventListener('keydown', event => {
+            if (event.key === ' ' || event.key === '\u00a0' || event.code === 'Space') {
+                report('SPACE_KEY ' + JSON.stringify({ key: event.key, code: event.code, keyCode: event.keyCode,
+                    isComposing: event.isComposing, alt: event.altKey, shift: event.shiftKey }));
+            }
+        }, true);
+        target.focus();
+        report('KEYS ascii');
+        await until(() => text().includes('.clawen-native-qa'), 'ASCII ls output');
+        report('ASCII_BYTES ' + bytes());
+        const ascii = input.join('');
+        assert(ascii.includes('ls -a'), 'physical ASCII space not preserved');
+        report('KEYS printf');
+        await until(() => text().includes('CLAWEN_SPACE_OK'), 'printf fixture');
+        report('PRINTF_BYTES ' + bytes());
+        let offset = input.join('').length;
+        let outputOffset = text().length;
+        report('KEYS nbsp');
+        await until(() => text().slice(outputOffset).includes('.clawen-native-qa'), 'physical NBSP normalized to ASCII ls output');
+        const normalized = input.join('').slice(offset);
+        assert(normalized === 'ls -a\r', 'physical NBSP not converted exactly once');
+        assert(!text().slice(outputOffset).includes('command not found'), 'shell rejected normalized space');
+        report('NBSP_NORMALIZED_BYTES ' + [...new TextEncoder().encode(normalized)].map(n => n.toString(16).padStart(2,'0')).join(' '));
+
+        // Pasted Unicode data must remain untouched, including quoted NBSP.
+        offset = input.join('').length;
+        outputOffset = text().length;
+        const clip = new frame.defaultView.DataTransfer();
+        clip.setData('text/plain', "printf 'CLAWEN_%s' 'PASTE\u00a0OK'");
+        target.dispatchEvent(new frame.defaultView.ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true }));
+        await until(() => input.join('').slice(offset).includes('PASTE\u00a0OK'), 'quoted clipboard NBSP preserved');
+        report('KEYS paste-enter');
+        await until(() => text().slice(outputOffset).includes('CLAWEN_PASTE\u00a0OK'), 'quoted Unicode paste output');
+        report('PASTE_PRESERVED_BYTES ' + [...new TextEncoder().encode(input.join('').slice(offset))].map(n => n.toString(16).padStart(2,'0')).join(' '));
+        await click('#closeTerminal', frame);
+        unsubscribe?.();
+        report('PASS terminal-input');
+    }
+
+    async function terminal() {
+        const output = [];
+        let terminalId;
+        const unsubscribe = window.runtime.EventsOn('clawen:terminal', event => {
+            terminalId = event.id;
+            if (event.kind === 'output') output.push(atob(event.data));
+        });
+
+        await click('#railTerminal');
+        const frame = await until(() => {
+            const document = qs('#terminalFrame')?.contentDocument;
+            return document?.querySelector('#chooseWorkspace') && document?.querySelector('.xterm-helper-textarea') && document;
+        }, 'terminal frame');
+        await until(() => frame.body.dataset.terminalRunning === 'true' && !!terminalId, 'terminal launch on explicit dock open');
+        await click('#closeTerminal', frame);
+        await until(() => !qs('#openTerminal', frame).disabled, 'terminal restart available');
+        output.length = 0;
+        terminalId = undefined;
+        if (fixture.realPicker) report('PICK terminal');
+        else {
+            const terminalBridge = frame.defaultView.go?.main?.Runtime;
+            if (terminalBridge) terminalBridge.PickWorkspace = async () => fixture.workspace;
+            report('fixture picker seam terminal');
+        }
+        await click('#chooseWorkspace', frame);
+        await click('#openTerminal', frame);
+        await until(() => terminalId && output.length, 'native PTY initial output');
+        await api().WriteTerminal(terminalId, "printf '%s%s\\n' CLAWEN_NATIVE_ PTY_OK\n");
+        await until(() => output.join('').includes('CLAWEN_NATIVE_PTY_OK'), 'native PTY output');
+        report('SCREEN terminal');
+        await pause(1300);
+        await click('#closeTerminal', frame);
+        await until(() => !qs('#openTerminal', frame).disabled, 'Terminal close');
+        unsubscribe?.();
+        await click('#hideTerminal', frame);
+        report('terminal ready, output, close');
+    }
+
+    async function restart() {
+        const session = await until(async () => (await getSessions()).at(0), 'restart durable session');
+        const messages = await assertMessages(session.id, 'fixture-stream-complete');
+        await assertToolActivity(session.id);
+        assert(messages.some(m => m.status === 'cancelled'), 'cancelled turn not restored');
+        assert(messages.some(m => m.status === 'failed'), 'failed turn not restored');
+        assert(messages.some(m => m.content === 'fixture-retry-complete'), 'retry lost');
+        assert(messages.some(m => m.content === 'fixture-resume-complete'), 'resume lost');
+        assert(session.personal, 'personal context lost after restart');
+        assert(session.providerSessionId === '550e8400-e29b-41d4-a716-446655440000', 'resume ID lost after restart');
+        report('SCREEN restart');
+        report('PASS restart');
+    }
+
+    start().catch(error => report('FAIL ' + error.message)).finally(async () => {
+        await pause(2200);
+        window.runtime.Quit();
+    });
+})();

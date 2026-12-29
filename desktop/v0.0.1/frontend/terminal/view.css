@@ -1,0 +1,198 @@
+:root {
+    font: 12px/1.5 "Segoe UI", "Noto Sans", system-ui, sans-serif;
+    background: var(--terminal-bg);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+    height: 100vh;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* A normal IDE terminal tab, same visual density as the conversation tab bar. */
+.terminal-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 35px;
+    padding: 2px 6px;
+    flex: none;
+    background: var(--rail);
+    border-bottom: 1px solid var(--line);
+}
+
+.terminal-title {
+    display: inline-flex;
+    align-items: center;
+    align-self: stretch;
+    gap: 5px;
+    flex: none;
+    padding: 0 5px;
+    font-size: 12px;
+    font-weight: 550;
+    white-space: nowrap;
+    border-bottom: 2px solid transparent;
+}
+
+.terminal-title svg { color: var(--muted); }
+#terminalShellName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 450px) {
+    .terminal-title { min-width: 0; flex: 0 1 auto; max-width: 44%; }
+}
+body[data-terminal-running="true"] .terminal-title {
+    border-bottom-color: var(--accent);
+}
+body[data-terminal-running="true"] .terminal-title::after {
+    content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--status);
+}
+
+svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+}
+
+button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    min-height: 28px;
+    padding: 3px 6px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+button svg { width: 16px; height: 16px; }
+
+.workspace-control {
+    display: inline-flex;
+    flex: 0 1 auto;
+    max-width: 50%;
+    justify-content: flex-start;
+    min-width: 0;
+    overflow: hidden;
+    padding: 3px 5px;
+    text-align: left;
+}
+
+#workspacePath {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    min-width: 0;
+    color: var(--muted);
+}
+
+.workspace-control .chevron { width: 14px; height: 14px; }
+.workspace-control:disabled { opacity: 1; }
+.workspace-control:disabled .chevron { display: none; }
+.workspace-control:not(:disabled) { color: var(--text); }
+.workspace-control:not(:disabled) #workspacePath { color: inherit; }
+
+.terminal-actions, .terminal-session-actions, .terminal-dock-actions {
+    display: flex;
+    gap: 2px;
+    align-items: center;
+    flex: none;
+}
+
+.terminal-actions { gap: 5px; margin-left: auto; }
+.terminal-dock-actions { border-left: 1px solid var(--line); padding-left: 4px; }
+.terminal-dock-actions:not(:has(> button:not([hidden]))) { display: none; }
+.terminal-session-actions:not(:has(> button:not([hidden]))) + .terminal-dock-actions {
+    border: 0; padding-left: 0;
+}
+
+.start-button { color: var(--text); }
+.stop-button:hover:not(:disabled) {
+    color: var(--danger); background: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+.terminal-icon { padding: 4px; width: 28px; height: 28px; }
+.terminal-icon[aria-pressed="true"] { background: var(--selected); color: var(--text); }
+#expandTerminal .restore-icon, #expandTerminal[aria-pressed="true"] .expand-icon { display: none; }
+#expandTerminal[aria-pressed="true"] .restore-icon { display: block; }
+
+.terminal-main {
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+}
+
+#terminalContainer {
+    position: absolute;
+    inset: 0;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    padding: 9px 10px 5px;
+}
+
+body[data-terminal-active="false"][data-terminal-history="false"] #terminalContainer { visibility: hidden; pointer-events: none; }
+body[data-terminal-active="true"] #terminalEmpty,
+body[data-terminal-history="true"] #terminalEmpty { display: none; }
+
+.terminal-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px;
+    color: var(--muted);
+}
+
+.terminal-empty > svg { width: 25px; height: 25px; color: var(--muted); }
+.terminal-empty strong { font-size: 12px; font-weight: 550; color: var(--text); }
+.terminal-empty p { margin: 2px 0 0; font-size: 11px; }
+
+#terminalStatus {
+    font-size: 11px;
+    min-height: 21px;
+    flex: none;
+    padding: 2px 10px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    background: var(--rail);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#terminalStatus[data-quiet="true"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    clip-path: inset(50%);
+}
+
+@media (max-width: 355px) {
+    .terminal-toolbar { gap: 3px; padding-inline: 4px; }
+    .terminal-title { padding-inline: 3px; gap: 4px; }
+    .terminal-actions { gap: 3px; }
+    .workspace-control { gap: 3px; padding-inline: 3px; }
+    .terminal-dock-actions { padding-left: 3px; }
+    #terminalContainer { padding-inline: 8px; }
+}

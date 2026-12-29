@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"os"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -16,8 +17,10 @@ import (
 //go:embed all:frontend
 var frontend embed.FS
 
-// Preview exposes only local UI readiness. There is no agent engine,
-// shell access, API key storage, or network service in version 0.0.1.
+//go:embed frontend/icon.png
+var appIcon []byte
+
+// Preview exposes local UI readiness and raster diagnostics.
 type Preview struct{}
 
 func (p *Preview) Ready(part string) {
@@ -38,16 +41,40 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if len(os.Args) == 2 && os.Args[1] == officeChildArg {
+		if err := runOfficeWindow(assets); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	preview := &Preview{}
-	if err = wails.Run(&options.App{
-		Title: "Clawen",
-		Width: 1440, Height: 850, MinWidth: 940, MinHeight: 640,
+	runtime := &Runtime{}
+	office := &OfficeWindow{}
+	app := &options.App{
+		Title:     "Clawen",
+		Frameless: true,
+		Width:     1440, Height: 850, MinWidth: 940, MinHeight: 640,
 		BackgroundColour: options.NewRGB(248, 249, 250),
 		AssetServer:      &assetserver.Options{Assets: assets},
-		OnDomReady:       func(_ context.Context) { log.Print("Clawen 0.0.1 desktop UI loaded") },
-		Bind:             []interface{}{preview},
-		Linux:            &linux.Options{ProgramName: "clawen", WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
-	}); err != nil {
+		OnStartup: func(ctx context.Context) {
+			runtime.startup(ctx)
+			office.startup(ctx)
+		},
+		OnShutdown: func(ctx context.Context) {
+			office.shutdown()
+			runtime.shutdown(ctx)
+		},
+		OnDomReady: func(_ context.Context) { log.Print("Clawen 0.0.2 desktop UI loaded") },
+		Bind:       []interface{}{preview, runtime, office},
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId:               "com.gauas.clawen",
+			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) { runtime.restoreWindow() },
+		},
+		Linux: &linux.Options{ProgramName: "clawen", Icon: appIcon, WebviewGpuPolicy: linux.WebviewGpuPolicyOnDemand},
+	}
+	configureNativeQA(app, runtime)
+	if err = wails.Run(app); err != nil {
 		log.Fatal(fmt.Errorf("launch Clawen: %w", err))
 	}
 }
