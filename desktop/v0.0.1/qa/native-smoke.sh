@@ -19,7 +19,15 @@ binary="$PWD/build/nativeqa/clawen"
 fixture=$(mktemp -d /tmp/clawen-nativeqa-XXXXXX)
 mkdir -p "$fixture"/{bin,home,workspace,data,config,cache,runtime,proof}
 chmod 700 "$fixture/runtime"
-if [[ "${1:-}" == "--team" ]]; then
+if [[ "${1:-}" == "--v004" ]]; then
+    install -m 700 qa/fixture-v004-provider.py "$fixture/bin/codex"
+    install -m 700 qa/fixture-claude.sh "$fixture/bin/claude"
+    mkdir -p "$fixture/home/.codex"
+    printf '%s\n' '{"models":[{"slug":"fixture-model","display_name":"Fixture model","visibility":"list","supported_in_api":true,"default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"},{"effort":"high"}]}]}' >"$fixture/home/.codex/models_cache.json"
+    # Test paths are deliberately never invoked. Sentinel fails if they are.
+    printf '#!/bin/sh\n: > "$HOME/../workspace/unexpected-host-probe"\nexit 97\n' >"$fixture/bin/ssh"
+    chmod 700 "$fixture/bin/ssh"
+elif [[ "${1:-}" == "--team" ]]; then
     install -m 700 qa/fixture-team-provider.py "$fixture/bin/codex"
     install -m 700 qa/fixture-team-provider.py "$fixture/bin/claude"
 else
@@ -75,7 +83,7 @@ run_phase() {
                 handled=$picks
             fi
 
-            for screenshot in onboarding sidebar-before-send streamed office-detached office terminal terminal-closed restart team-preview team-complete team-report team-restored; do
+            for screenshot in onboarding sidebar-before-send streamed office-detached office terminal terminal-closed restart team-preview team-complete team-report team-restored v004-model v004-branch v004-hosts v004-restored; do
                 if grep -q "CLAWEN_NATIVE_QA SCREEN $screenshot$" "$log" && [[ ! -f "$fixture/proof/$screenshot.png" ]]; then
                     if [[ "$screenshot" == office-detached ]]; then
                         xwininfo -root -tree | grep -F 'Clawen — Office' >"$fixture/proof/office-window.txt"
@@ -98,6 +106,18 @@ run_phase() {
     grep -q "CLAWEN_NATIVE_QA PASS $phase" "$log"
     ! grep -q 'CLAWEN_NATIVE_QA FAIL' "$log"
 }
+
+if [[ "${1:-}" == "--v004" ]]; then
+    run_phase v004-first
+    run_phase v004-restart
+    printf '%s\n' new-large resume-anchor resume-later new-branch-bounded >"$fixture/proof/expected-v004-events"
+    diff -u "$fixture/proof/expected-v004-events" "$fixture/workspace/v004-provider-events.log"
+    test ! -e "$fixture/workspace/unexpected-host-probe"
+    python3 qa/native-v004-storage.py "$fixture"
+    sha256sum "$fixture"/proof/*.png
+    printf 'Native V004 smoke PASS; private evidence: %s/proof\n' "$fixture"
+    exit 0
+fi
 
 if [[ "${1:-}" == "--team" ]]; then
     run_phase team-first

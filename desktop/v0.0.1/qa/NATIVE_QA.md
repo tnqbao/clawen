@@ -91,3 +91,24 @@ explicit UI action. A second process verifies durable state and report
 restoration. Exact fixture invocation order is checked from a private log.
 Both executable names resolve to a guarded local Python protocol fixture;
 no external AI, credentials, or user project files are accessed.
+
+### V0.0.4 native feature acceptance
+
+```sh
+GOMAXPROCS=2 GOFLAGS=-p=1 GOPROXY=off \
+  CLAWEN_QA_XVFB=/path/to/Xvfb qa/native-smoke.sh --v004
+```
+
+Uses the actual Wails application and an isolated synthetic Codex model catalog
+and CLI. It selects the model and reasoning effort in the native UI, confirms
+the started-session UI and backend locks, and verifies exact provider argv.
+Three source turns include an oversized historical response and a later turn.
+Branching at the middle response creates a new provider identity; the fixture
+asserts only the bounded recent transcript is passed, never the oversized or
+later content. The original transcript remains intact. The native host bindings
+exercise immutable Local and WSL/SSH profile create/edit/delete, with no
+connection or discovery; an SSH sentinel fails if a probe is attempted.
+A second app process verifies session and profile persistence, followed by
+independent read-only SQLite and JSON assertions. No live provider, remote
+host or actual WSL distro is accessed. Private screenshots and invocation
+markers remain in the fixture directory.
