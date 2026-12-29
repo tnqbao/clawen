@@ -1,6 +1,7 @@
 """Exercise the actual compiled roster controls against the Wails API contract."""
 import functools
 import http.server
+import os
 from pathlib import Path
 import threading
 
@@ -52,7 +53,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write(b"<!doctype html><html><head></head><body></body></html>")
+            self.wfile.write(b"""<!doctype html><html><head><link rel="stylesheet" href="/shell.css">
+<link rel="stylesheet" href="/runtime-chat.css"></head><body class="runtime-live"></body></html>""")
             return
         super().do_GET()
 
@@ -76,19 +78,30 @@ def test_dialog(page, language):
     dialog = open_dialog(page, "clawen:manage-agents")
     expect(dialog.get_by_text(label("No AI agents yet.", "Chưa có AI agent."), exact=False)).to_be_visible()
     dialog.get_by_role("button", name=label("Create AI agent", "Tạo AI agent"), exact=True).click()
+    expect(dialog).to_have_class("roster-dialog roster-agent-editor")
+    expect(dialog.get_by_role("heading")).to_have_text(label("Create AI agent", "Tạo AI agent"))
+    expect(dialog.get_by_text(label("Read-only access", "Quyền chỉ đọc"))).to_be_visible()
+    expect(dialog.get_by_role("button", name=label("Black cat", "Mèo đen"), exact=True)).to_have_attribute("aria-pressed", "true")
+    expect(dialog.get_by_role("button", name=label("Orange cat", "Mèo cam"), exact=True)).to_have_attribute("aria-pressed", "false")
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth+1")
+    if target := os.environ.get("CLAWEN_ROSTER_QA_SCREENSHOTS"):
+        dialog.screenshot(path=f"{target}/create-agent-{language}.png")
     dialog.get_by_label(label("AI agent name", "Tên AI agent")).fill("Actual <bot>")
-    dialog.get_by_role("button", name=label("Orange cat", "Mèo cam"), exact=True).click()
+    orange = dialog.get_by_role("button", name=label("Orange cat", "Mèo cam"), exact=True)
+    orange.click()
+    expect(orange).to_have_attribute("aria-pressed", "true")
+    expect(dialog.get_by_role("button", name=label("Black cat", "Mèo đen"), exact=True)).to_have_attribute("aria-pressed", "false")
     dialog.get_by_label(label("Purpose", "Mục đích")).fill("Code review")
     dialog.get_by_label(label("Persona / working style", "Persona / phong cách làm việc")).fill("Concise")
     dialog.get_by_label("Provider", exact=True).select_option("codex")
-    dialog.get_by_role("button", name=label("Save", "Lưu"), exact=True).click()
+    dialog.get_by_role("button", name=label("Create agent", "Tạo agent"), exact=True).click()
     expect(dialog.get_by_text("Actual <bot>", exact=True)).to_be_visible()
     assert page.evaluate("rosterFixture.agents[0].avatar") == "orange"
     assert page.evaluate("rosterFixture.agents[0].permissionMode") == "read-only"
 
     dialog.get_by_role("button", name=label("Edit", "Sửa"), exact=True).click()
     dialog.get_by_label(label("AI agent name", "Tên AI agent")).fill("Renamed bot")
-    dialog.get_by_role("button", name=label("Save", "Lưu"), exact=True).click()
+    dialog.get_by_role("button", name=label("Save changes", "Lưu thay đổi"), exact=True).click()
     expect(dialog.get_by_text("Renamed bot", exact=True)).to_be_visible()
     dialog.get_by_role("button", name=label("Open conversation", "Mở hội thoại"), exact=True).click()
     expect(dialog).to_have_count(0)
@@ -157,7 +170,8 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
             for language in ("en", "vi"):
-                page = browser.new_page()
+                viewport = {"width": 390, "height": 740} if language == "vi" else {"width": 1440, "height": 900}
+                page = browser.new_page(viewport=viewport)
                 page.set_default_timeout(6000)
                 page.on("pageerror", lambda error: print("PAGE ERROR:", error, flush=True))
                 page.goto(f"http://127.0.0.1:{server.server_port}/__roster_test__")
