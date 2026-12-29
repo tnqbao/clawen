@@ -1,0 +1,97 @@
+/* The same semantic palette is used by the desktop shell and terminal iframe.
+   Theme swatches reuse these palettes through their own data-theme attribute. */
+:root,
+[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f7f7f6;
+    --aside: #f7f7f6;
+    --rail: #f2f2f1;
+    --chat: #ffffff;
+    --line: #e9e9e7;
+    --text: #262626;
+    --muted: #696965;
+    --hover: #ededea;
+    --selected: #e5e5e2;
+    --card: #f4f4f2;
+    --white: #ffffff;
+    --status: #34825a;
+    --accent: #282828;
+    --action-text: #ffffff;
+    --focus: #526d99;
+    --danger: #9b3543;
+    --warning: #805827;
+    --link: #345d9d;
+    --code-bg: #f1f1ef;
+    --code-text: #263448;
+    --settings-surface: #fdfdfc;
+    --settings-card: #ffffff;
+    --terminal-bg: #fcfcfb;
+    --terminal-selection: #dce4ee;
+}
+
+[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #202020;
+    --aside: #202020;
+    --rail: #1d1d1d;
+    --chat: #252525;
+    --line: #363636;
+    --text: #e9e9e7;
+    --muted: #a5a5a1;
+    --hover: #2f2f2f;
+    --selected: #363636;
+    --card: #303030;
+    --white: #282828;
+    --status: #91caa8;
+    --accent: #ececea;
+    --action-text: #252525;
+    --focus: #9db9e8;
+    --danger: #ffacb4;
+    --warning: #deb77b;
+    --link: #adc8f7;
+    --code-bg: #1c1c1c;
+    --code-text: #dbe5f4;
+    --settings-surface: #1c1c1c;
+    --settings-card: #242424;
+    --terminal-bg: #1b1b1b;
+    --terminal-selection: #3c4858;
+}
+
+[data-theme="dracula"] {
+    color-scheme: dark;
+    --bg: #282a36;
+    --aside: #252632;
+    --rail: #21222c;
+    --chat: #282a36;
+    --line: #414454;
+    --text: #f8f8f2;
+    --muted: #b7b9cd;
+    --hover: #373949;
+    --selected: #44475a;
+    --card: #333544;
+    --white: #2e303e;
+    --status: #79e5a0;
+    --accent: #bd93f9;
+    --action-text: #211a30;
+    --focus: #bd93f9;
+    --danger: #ff8a97;
+    --warning: #f1fa8c;
+    --link: #8be9fd;
+    --code-bg: #21222c;
+    --code-text: #f8f8f2;
+    --settings-surface: #232430;
+    --settings-card: #2d2f3e;
+    --terminal-bg: #20212b;
+    --terminal-selection: #44475a;
+}
+
+:root {
+    color: var(--text);
+    background: var(--bg);
+    scrollbar-color: color-mix(in srgb, var(--muted) 42%, transparent) transparent;
+}
+
+:root ::selection {
+    background: var(--selected);
+    color: var(--text);
+}

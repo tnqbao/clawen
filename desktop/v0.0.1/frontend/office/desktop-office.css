@@ -16,6 +16,7 @@ html,body.desktop-office{width:100%;height:100%;min-height:0;overflow:hidden;bac
 html[data-theme=dark] .runtime-office-empty{color:#aaa}
 
 .runtime-controlled #stationOverlay{display:none!important}
+html[data-theme=dark] body.desktop-office,
 html[data-theme=dark] .desktop-office .app,
 html[data-theme=dark] .desktop-office .room-card,
 html[data-theme=dark] .desktop-office .stage-wrap{background:#292b2b}
@@ -48,3 +49,12 @@ html[data-theme=dark] .compact-office .camera-controls #zoomReset,
 html[data-theme=dark] .compact-office #compactFit{border-color:#444b46}
 html[data-theme=dark] .compact-office #compactFit[aria-pressed=true]{background:#434b44;color:#d8e4da}
 .compact-office .runtime-office-empty{padding:0 24px 40px}
+
+html[data-shell-theme=dracula] body.desktop-office,
+html[data-shell-theme=dracula] .desktop-office :is(.app,.room-card,.stage-wrap,.load-cover){background:#282a36}
+html[data-shell-theme=dracula] :is(.compact-office-summary,.runtime-office-empty){color:#b7b9cd}
+html[data-shell-theme=dracula] .compact-office .camera-controls{
+    background:#2e303e;border-color:#44475a;color:#f8f8f2
+}
+html[data-shell-theme=dracula] .compact-office .camera-controls :is(#zoomReset,#compactFit){border-color:#44475a}
+html[data-shell-theme=dracula] .compact-office #compactFit[aria-pressed=true]{background:#44475a;color:#bd93f9}

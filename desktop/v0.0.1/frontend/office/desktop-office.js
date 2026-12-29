@@ -9,7 +9,11 @@ window.addEventListener('message',e=>{
  if(e.source!==parent||!e.data||typeof e.data!=='object')return;
  const api=window.clawenDemo;
  if(!api?.stats().ready)return;
- if(e.data.type==='clawen-shell-theme'){api.setTheme(Boolean(e.data.dark));document.body.style.background=e.data.dark?'#25272b':'#f7f7f7';return;}
+ if(e.data.type==='clawen-shell-theme'){
+  api.setTheme(e.data.dark === true);
+  document.documentElement.dataset.shellTheme = e.data.mode === 'dracula' ? 'dracula' : '';
+  return;
+ }
  if(e.data.type==='clawen-shell-select'&&typeof e.data.id==='string'){
   api.select(e.data.id,false);
  }

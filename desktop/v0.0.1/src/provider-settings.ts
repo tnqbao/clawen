@@ -1,4 +1,5 @@
 import { locale, t, type Locale } from './i18n.js';
+import { activeTheme, setTheme, themeLabel, THEMES } from './theme.js';
 import { mountLayoutSettings, type LayoutSettingsController } from './layout-settings.js';
 import { mountRosterSettings } from './roster-dialog.js';
 import { providerMark } from './provider-mark.js';
@@ -362,19 +363,33 @@ export class ProviderSettings {
     }
 
     private renderAppearance(): void {
-        const theme = node('div', 'settings-segmented');
-        const dark = document.body.classList.contains('dark');
-        for (const mode of ['light', 'dark'] as const) {
-            const choice = button(mode === 'light' ? t("Light", 'Sáng') : t("Dark", 'Tối'), 'settings-choice');
-            choice.setAttribute('aria-pressed', String(dark === (mode === 'dark')));
+        const themes = node('div', 'settings-themes');
+        themes.setAttribute('role', 'group');
+        themes.setAttribute('aria-label', t('Color theme', 'Chủ đề màu'));
+        const choices = THEMES.map(mode => {
+            const choice = button(themeLabel(mode), 'settings-theme');
+            choice.dataset.mode = mode;
+            const preview = node('span', 'settings-theme-preview');
+            preview.dataset.theme = mode;
+            preview.setAttribute('aria-hidden', 'true');
+            choice.prepend(preview);
             choice.addEventListener('click', () => {
-                if (document.body.classList.contains('dark') !== (mode === 'dark')) document.getElementById('themeButton')?.click();
-                this.render();
+                setTheme(mode);
+                updateSelection();
             });
-            theme.append(choice);
-        }
+            themes.append(choice);
+            return choice;
+        });
+        const updateSelection = () => {
+            for (const choice of choices) {
+                choice.setAttribute('aria-pressed', String(choice.dataset.mode === activeTheme()));
+            }
+        };
+        updateSelection();
 
-        this.settingGroup(t("Theme", 'Chủ đề'), this.row(t("Application appearance", 'Giao diện ứng dụng'), t("Applies to chat, workspace and office.", 'Áp dụng cho chat, workspace và văn phòng.'), theme));
+        this.settingGroup(t('Theme', 'Chủ đề'),
+            this.row(t('Color theme', 'Chủ đề màu'),
+                t('Applies to the interface, chat, code and terminal.', 'Áp dụng cho giao diện, hội thoại, mã nguồn và terminal.'), themes));
         if (this.layoutSettings) mountLayoutSettings(this.body, this.layoutSettings);
     }
 

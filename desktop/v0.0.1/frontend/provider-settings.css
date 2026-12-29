@@ -1,4 +1,4 @@
-/* Native setup surfaces share the shell's light/dark design tokens. */
+/* Settings and setup share the workspace theme. */
 .setup-heading {
     font-size: 20px;
     letter-spacing: -.45px;
@@ -40,14 +40,6 @@
 
 .setup-primary:hover { filter: brightness(.9); }
 
-.dark .setup-primary {
-    background: var(--accent, #ededed);
-    border-color: var(--accent, #ededed);
-    color: var(--action-text, #222);
-}
-
-.dark .setup-primary:hover { filter: brightness(.9); }
-
 .setup-secondary {
     background: var(--white);
     color: var(--text);
@@ -88,8 +80,6 @@
 .settings-active #themeButton { display: none !important; }
 
 .provider-settings {
-    --settings-surface: #fdfdfc;
-    --settings-card: #fff;
     display: grid;
     grid-template-columns: var(--runtime-sidebar-width, 244px) minmax(0, 1fr);
     flex: 1 1 0;
@@ -99,11 +89,6 @@
     background: var(--aside);
     overflow: hidden;
     order: 1;
-}
-
-.dark .provider-settings {
-    --settings-surface: #161616;
-    --settings-card: #202020;
 }
 
 .provider-settings-rail {
@@ -245,9 +230,35 @@
 .settings-row-copy strong { font-weight: 550; font-size: 13px; }
 .settings-row-copy small { font-size: 12px; color: var(--muted); line-height: 1.45; }
 .settings-row kbd { padding: 3px 8px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
-.settings-segmented { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
-.settings-choice { min-width: 43px; padding: 5px 9px; color: var(--muted); border-radius: 5px; font-size: 12px; }
-.settings-choice[aria-pressed="true"] { background: var(--selected); color: var(--text); }
+.settings-themes { display: flex; flex-wrap: wrap; gap: 6px; }
+.settings-theme {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 31px;
+    padding: 5px 8px;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 12px;
+}
+.settings-theme[aria-pressed="true"] {
+    color: var(--text);
+    background: var(--selected);
+    border-color: var(--focus);
+}
+.settings-theme-preview {
+    width: 15px;
+    height: 13px;
+    flex: none;
+    border: 1px solid color-mix(in srgb, var(--muted) 65%, var(--line));
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--rail) 34%, var(--chat) 34%);
+    box-shadow: inset -3px 0 0 var(--accent);
+}
+@media (max-width: 470px) {
+    .settings-row:has(.settings-themes) { flex-direction: column; align-items: flex-start; }
+}
 
 .setup-notice {
     margin: 0 0 12px;
@@ -261,11 +272,10 @@
 }
 
 .setup-error {
-    color: #b65152;
-    border-color: #b651525b;
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 35%, transparent);
 }
 
-.dark .setup-error { color: #f0a5a5; }
 
 .provider-list-toolbar {
     display: flex;
@@ -376,19 +386,17 @@
 }
 
 .setup-badge[data-state="ready"] {
-    color: #36845e;
-    border-color: #36845e44;
-    background: #36845e12;
+    color: var(--status);
+    border-color: color-mix(in srgb, var(--status) 27%, transparent);
+    background: color-mix(in srgb, var(--status) 7%, transparent);
 }
 
 .setup-badge[data-state="missing"] {
-    color: #a16c30;
-    border-color: #a16c3044;
-    background: #a16c3012;
+    color: var(--warning);
+    border-color: color-mix(in srgb, var(--warning) 27%, transparent);
+    background: color-mix(in srgb, var(--warning) 7%, transparent);
 }
 
-.dark .setup-badge[data-state="ready"] { color: #91caa8; }
-.dark .setup-badge[data-state="missing"] { color: #deb77b; }
 
 .provider-card-path,
 .provider-path-value {

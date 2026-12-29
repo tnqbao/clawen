@@ -2,47 +2,17 @@
 .preview-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 .runtime-live {
-    --bg: #f7f7f6;
-    --aside: #f7f7f6;
-    --rail: #f2f2f1;
-    --chat: #fff;
-    --line: #e9e9e7;
-    --text: #262626;
-    --muted: #777773;
-    --hover: #ededea;
-    --selected: #e5e5e2;
-    --card: #f4f4f2;
-    --white: #fff;
-    --status: #34825a;
-    --accent: #282828;
-    --action-text: #fff;
     --runtime-rail-width: 38px;
     --runtime-sidebar-width: 244px;
     --runtime-inspector-width: 300px;
     --runtime-content-width: 736px;
     font: 13px/1.45 "Segoe UI", "Noto Sans", system-ui, sans-serif;
 }
-.runtime-live.dark {
-    --bg: #202020;
-    --aside: #202020;
-    --rail: #1d1d1d;
-    --chat: #252525;
-    --line: #363636;
-    --text: #e9e9e7;
-    --muted: #a5a5a1;
-    --hover: #2f2f2f;
-    --selected: #363636;
-    --card: #303030;
-    --white: #282828;
-    --status: #79ba92;
-    --accent: #ececea;
-    --action-text: #252525;
-}
 .runtime-live .toolbar { display: none; }
 .runtime-live .workspace { background: var(--bg); }
 .runtime-live button:focus-visible,
 .runtime-live textarea:focus-visible,
-.runtime-live summary:focus-visible { outline: 2px solid var(--muted); outline-offset: -2px; }
+.runtime-live summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .runtime-live ::-webkit-scrollbar { width: 5px; height: 5px; }
 .runtime-live ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 8px; }
 
@@ -160,8 +130,8 @@
 .agent-row .status-idle, .agent-session-row .status-idle { background: transparent; border: 1px solid color-mix(in srgb, var(--muted) 45%, transparent); }
 .status-running { background: var(--status); box-shadow: 0 0 0 2px color-mix(in srgb, var(--status) 15%, transparent); }
 .status-completed { background: var(--status); opacity: .7; }
-.status-failed { background: #c86c70; }
-.status-interrupted { background: #bf9456; }
+.status-failed { background: var(--danger); }
+.status-interrupted { background: var(--warning); }
 
 .sidebar-empty { padding: 11px 10px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .sidebar-empty strong { color: var(--text); font-size: 13px; font-weight: 600; }
@@ -213,15 +183,15 @@
 .agent-message .runtime-content h3, .agent-message .runtime-content h4, .agent-message .runtime-content h5, .agent-message .runtime-content h6 { font-size: 14px; margin: 16px 0 7px; font-weight: 650; line-height: 1.5; }
 .agent-message .runtime-content ul, .agent-message .runtime-content ol { padding-left: 21px; margin: 6px 0 12px; }
 .agent-message .runtime-content li { margin: 4px 0; }
-.runtime-content code { font: 12px/1.65 ui-monospace, Consolas, monospace; }
-.runtime-content :not(pre) > code { background: var(--card); border-radius: 4px; padding: 2px 4px; }
-.runtime-code-block { margin: 11px 0; border-radius: 8px; background: var(--card); overflow: hidden; }
+.runtime-content code { color: var(--code-text); font: 12px/1.65 ui-monospace, Consolas, monospace; }
+.runtime-content :not(pre) > code { background: var(--code-bg); border-radius: 4px; padding: 2px 4px; }
+.runtime-code-block { margin: 11px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--code-bg); overflow: hidden; }
 .runtime-code-language { padding: 6px 10px; color: var(--muted); border-bottom: 1px solid var(--line); font-size: 11px; }
 .runtime-code-block pre { overflow-x: auto; padding: 10px 12px; margin: 0; white-space: pre; font: 12px/1.6 ui-monospace, Consolas, monospace; }
 .runtime-message-status { color: var(--muted); display: flex; align-items: center; gap: 5px; font-size: 11px; margin-top: 6px; }
 .runtime-run-details { font-size: 12px; margin: 7px 0; }
 .runtime-run-details summary { cursor: pointer; color: var(--muted); }
-.runtime-error { white-space: pre-wrap; overflow-wrap: anywhere; color: #c86c70; font-size: 12px; }
+.runtime-error { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--danger); font-size: 12px; }
 .message-wait { color: var(--muted); font-size: 13px; }
 
 .runtime-tools { margin: 8px 0 12px; color: var(--muted); font-size: 12px; }
