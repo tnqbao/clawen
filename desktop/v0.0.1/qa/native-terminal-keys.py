@@ -7,7 +7,8 @@ import sys
 import time
 
 phase = sys.argv[1]
-assert phase in ("ascii", "printf", "nbsp", "paste-enter")
+shortcut_phases = ("shortcut-close", "shortcut-modal", "shortcut-terminal")
+assert phase in ("ascii", "printf", "nbsp", "paste-enter", *shortcut_phases)
 assert os.environ.get("DISPLAY", "").startswith(":")
 assert "/clawen-nativeqa-" in os.environ.get("XAUTHORITY", "")
 
@@ -82,7 +83,13 @@ def tap_nbsp():
     time.sleep(.1)
 
 
-if phase == "ascii":
+if phase in shortcut_phases:
+    if phase == "shortcut-terminal":
+        type_ascii("printf CLAWEN_%s KEY_OK BAD")
+    event(code("Control_L"), True)
+    tap("w")
+    event(code("Control_L"), False)
+elif phase == "ascii":
     type_ascii("ls -a")
 elif phase == "printf":
     type_ascii("printf CLAWEN_%s SPACE_OK")
@@ -91,5 +98,6 @@ elif phase == "nbsp":
     tap_nbsp()
     type_ascii("-a")
 
-tap("Return")
+if phase not in ("shortcut-close", "shortcut-modal"):
+    tap("Return")
 x11.XCloseDisplay(display)
