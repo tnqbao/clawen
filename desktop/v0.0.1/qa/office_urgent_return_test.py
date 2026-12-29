@@ -36,6 +36,9 @@ def observe_return(page, until, token=None):
             sprint = True
         previous, previous_time = current, now
         if until():
+            # The renderer may complete between the observation and predicate.
+            current = actor(page)
+            modes.add(current["mode"])
             assert current["desk"] == current["home"]
             assert current["mode"] in ("typing", "seatedIdle")
             assert "walking" in modes and "sittingDown" in modes and sprint, modes
