@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -83,7 +82,7 @@ func queryPackagedCodex() (string, error) {
 	// Do not use PATH, profile scripts, user arguments, or arbitrary commands.
 	cmd := exec.CommandContext(ctx, powershell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", codexPackageQuery)
 	cmd.Dir = systemDir
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	configureProcess(cmd)
 	cmd.WaitDelay = processWaitDelay
 	var stdout, stderr authOutput
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
