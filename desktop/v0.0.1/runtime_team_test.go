@@ -163,7 +163,18 @@ printf '%s\n' '{"type":"result","subtype":"success","session_id":"550e8400-e29b-
 	if _, err := r.Send(request.SessionID, "illegal ordinary followup"); err == nil {
 		t.Fatal("lead plan owned session writable")
 	}
-	if _, err := r.DecideTeamRun(teamdomain.RunDecision{RunID: proposal.Run.ID, Revision: proposal.Run.Revision, Approve: true, Key: "approve"}); err != nil {
+	revision := teamdomain.RevisePlan{RunID: proposal.Run.ID, Revision: proposal.Run.Revision, Key: "revise", Goal: "Revised fixture review"}
+	for _, task := range proposal.Tasks {
+		revision.Tasks = append(revision.Tasks, teamdomain.RevisionTask{ID: task.ID, WorkerAgentID: task.WorkerAgentID, Goal: task.Goal, Deliverable: task.Deliverable, Dependencies: task.Dependencies})
+	}
+	updated, err := r.ReviseTeamPlan(revision)
+	if err != nil || updated.Run.Revision != 2 || updated.Run.Status != teamdomain.Proposed || len(updated.Attempts) != 0 || len(updated.Revisions) != 1 {
+		t.Fatal(updated, err)
+	}
+	if _, err = r.DecideTeamRun(teamdomain.RunDecision{RunID: proposal.Run.ID, Revision: 1, Approve: true, Key: "stale-approve"}); err == nil {
+		t.Fatal("stale draft approved")
+	}
+	if _, err := r.DecideTeamRun(teamdomain.RunDecision{RunID: updated.Run.ID, Revision: updated.Run.Revision, Approve: true, Key: "approve"}); err != nil {
 		t.Fatal(err)
 	}
 	var snapshot teamdomain.Snapshot
@@ -195,4 +206,24 @@ printf '%s\n' '{"type":"result","subtype":"success","session_id":"550e8400-e29b-
 		message, err := service.TeamTurn(ctx, report.Run.ReportSessionID, report.Run.ReportTurnID)
 		return err == nil && message.Status == chatstore.StatusCompleted && message.Content == "fixture lead report"
 	})
+
+	blocked, err := store.CreateTeamRun(ctx, teamdomain.CreateRun{LeadAgentID: lead.ID, WorkspaceID: workspace.ID, Goal: "Missing evidence", Tasks: []teamdomain.TaskSpec{
+		{ID: "root", WorkerAgentID: a.ID, Goal: "Inspect", Deliverable: "Evidence"},
+		{ID: "dependent", WorkerAgentID: b.ID, Goal: "Review", Deliverable: "Notes", Dependencies: []string{"root"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked, err = store.DecideTeamRun(ctx, teamdomain.RunDecision{RunID: blocked.Run.ID, Revision: 1, Approve: true, Key: "approve-blocked-fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked, err = store.FailTeamTask(ctx, teamdomain.TaskFailure{TaskID: blocked.Tasks[0].ID, Error: "Fixture preflight missing", Key: "blocked-fixture-failure"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := r.SkipBlockedTeamTask(teamdomain.SkipBlockedTask{TaskID: blocked.Tasks[1].ID, Revision: 1, Key: "skip-blocked-fixture", Reason: "Owner skips absent evidence"})
+	if err != nil || !skipped.Tasks[1].Skipped || skipped.Tasks[1].Status != teamdomain.Cancelled || skipped.Run.Status != teamdomain.Failed || len(skipped.Attempts) != 0 {
+		t.Fatal(skipped, err)
+	}
 }
