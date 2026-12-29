@@ -66,7 +66,16 @@ func validateProjectLocation(project, workspace string) error {
 
 // ProjectPlanRoster resolves directly from registered project membership, not a client-selected roster.
 func (s *Store) ProjectPlanRoster(ctx context.Context, workspaceID, leadID, sourceSessionID string) ([]Agent, error) {
-	return projectPlanRoster(ctx, s.db, workspaceID, leadID, sourceSessionID)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	roster, err := projectPlanRoster(ctx, tx, workspaceID, leadID, sourceSessionID)
+	if err != nil {
+		return nil, err
+	}
+	return roster, tx.Commit()
 }
 
 func projectPlanRoster(ctx context.Context, db teamReader, workspaceID, leadID, sourceSessionID string) ([]Agent, error) {
