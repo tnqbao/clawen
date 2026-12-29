@@ -202,20 +202,7 @@ func (r *Registry) Prepare(req Request) (RunFunc, error) {
 	}
 
 	args := append(launcher.prefix, a.args(req)...)
-	return func(ctx context.Context, emit func(Event)) error {
-		state := &streamState{emit: emit, expectedSessionID: req.SessionID}
-
-		err := runProcess(ctx, launcher.executable, args, req, a.parser(), state)
-		state.finishTools(err)
-
-		if err != nil {
-			state.send(Event{Kind: Failed, Text: err.Error(), SessionID: state.sessionID})
-			return err
-		}
-
-		state.send(state.completedEvent())
-		return nil
-	}, nil
+	return preparedProviderRun(launcher.executable, args, req.WorkingDirectory, req, a, false), nil
 }
 
 // Run executes one turn synchronously. Each event is delivered in order to emit,

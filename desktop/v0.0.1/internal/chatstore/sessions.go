@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"gauas.local/clawen/internal/workspacehost"
 )
 
 const sessionColumns = `sessions.id, agent_id, provider, working_dir, title, provider_session_id,
@@ -13,7 +15,7 @@ const sessionColumns = `sessions.id, agent_id, provider, working_dir, title, pro
 const sessionJoin = ` FROM sessions LEFT JOIN workspaces ON sessions.workspace_id = workspaces.id`
 
 func (s *Store) CreateSession(ctx context.Context, input SessionInput) (Session, error) {
-	return s.createSession(ctx, input, "", false)
+	return s.createSession(ctx, input, "", false, nil)
 }
 
 // CreatePersonalSession is used only by the runtime after it provisions an
@@ -23,7 +25,7 @@ func (s *Store) CreatePersonalSession(ctx context.Context, input SessionInput, f
 		return Session{}, fmt.Errorf("%w: personal chat cannot select a workspace", ErrInvalid)
 	}
 
-	return s.createSession(ctx, input, folder, false)
+	return s.createSession(ctx, input, folder, false, nil)
 }
 
 // CreateTeamSession reserves a separate transcript for one team operation.
@@ -32,10 +34,10 @@ func (s *Store) CreateTeamSession(ctx context.Context, input SessionInput) (Sess
 	if input.WorkspaceID == "" {
 		return Session{}, fmt.Errorf("%w: select a registered project workspace", ErrInvalid)
 	}
-	return s.createSession(ctx, input, "", true)
+	return s.createSession(ctx, input, "", true, nil)
 }
 
-func (s *Store) createSession(ctx context.Context, input SessionInput, personalFolder string, teamManaged bool) (Session, error) {
+func (s *Store) createSession(ctx context.Context, input SessionInput, personalFolder string, teamManaged bool, remote *workspacehost.Target) (Session, error) {
 	input.AgentID = strings.TrimSpace(input.AgentID)
 	input.Provider = strings.TrimSpace(input.Provider)
 	if !validModelOptions(input.Model, input.Effort) {
@@ -59,7 +61,7 @@ func (s *Store) createSession(ctx context.Context, input SessionInput, personalF
 		return Session{}, fmt.Errorf("%w: configured team provider required", ErrInvalid)
 	}
 
-	workspace, err := conversationWorkspace(ctx, tx, input, personalFolder)
+	workspace, err := resolveConversationWorkspace(ctx, tx, input, personalFolder, remote)
 	if err != nil {
 		return Session{}, err
 	}
@@ -102,6 +104,12 @@ func (s *Store) createSession(ctx context.Context, input SessionInput, personalF
 		session.Title, session.Status, now.UnixNano(), now.UnixNano(), workspaceID, session.Personal, session.TeamManaged, session.Model, session.Effort)
 	if err != nil {
 		return Session{}, fmt.Errorf("create session: %w", err)
+	}
+
+	if remote != nil {
+		if err := insertRemoteSession(ctx, tx, &session, *remote); err != nil {
+			return Session{}, err
+		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -151,8 +159,8 @@ func sessionWorkspace(ctx context.Context, tx *sql.Tx, input SessionInput) (Work
 	return workspace, nil
 }
 
-const forkReadColumns = sessionColumns + `,COALESCE(session_forks.source_session_id,''),COALESCE(session_forks.source_message_id,''),COALESCE(session_forks.mode,''),COALESCE(session_forks.context_truncated,0)`
-const forkReadJoin = sessionJoin + ` LEFT JOIN session_forks ON sessions.id=session_forks.session_id`
+const forkReadColumns = sessionColumns + `,COALESCE(session_forks.source_session_id,''),COALESCE(session_forks.source_message_id,''),COALESCE(session_forks.mode,''),COALESCE(session_forks.context_truncated,0),COALESCE(remote_sessions.host_id,''),COALESCE(remote_sessions.scope,''),COALESCE(NOT remote_sessions.resume_allowed,0)`
+const forkReadJoin = sessionJoin + ` LEFT JOIN session_forks ON sessions.id=session_forks.session_id LEFT JOIN remote_sessions ON sessions.id=remote_sessions.session_id`
 
 func (s *Store) GetSession(ctx context.Context, id string) (Session, error) {
 	session, err := getSession(ctx, s.db, id)
@@ -195,7 +203,7 @@ func scanSession(row scanner) (Session, error) {
 	var created, updated int64
 	err := row.Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir,
 		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal, &session.TeamManaged, &session.Model, &session.Effort,
-		&session.ForkSourceSessionID, &session.ForkSourceMessageID, &session.ForkMode, &session.ForkContextTruncated)
+		&session.ForkSourceSessionID, &session.ForkSourceMessageID, &session.ForkMode, &session.ForkContextTruncated, &session.HostID, &session.HostScope, &session.RemoteResumeBlocked)
 	if err != nil {
 		return Session{}, err
 	}

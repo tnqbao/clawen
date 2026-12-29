@@ -42,6 +42,10 @@ func (s *Store) startTurn(ctx context.Context, sessionID, prompt string, expecte
 	}
 	defer tx.Rollback()
 
+	if err := reserveRemoteSession(ctx, tx, sessionID); err != nil {
+		return Turn{}, err
+	}
+
 	now := turn.User.CreatedAt.UnixNano()
 	var selected modeloptions.Options
 	err = tx.QueryRowContext(ctx, `UPDATE sessions
@@ -201,6 +205,12 @@ func (s *Store) updateTurn(ctx context.Context, turnID string, status Status, st
 
 	if err != nil {
 		return fmt.Errorf("update assistant message: %w", err)
+	}
+
+	if status == StatusCompleted {
+		if err := completeRemoteSession(ctx, tx, sessionID); err != nil {
+			return err
+		}
 	}
 
 	if status.terminal() {

@@ -50,6 +50,7 @@ func NewTarget(profile Profile) (Target, error) {
 	return Target{profile: profile, scope: hex.EncodeToString(hash[:])}, nil
 }
 
+func (t Target) ProfileID() string   { return t.profile.ID }
 func (t Target) Scope() string       { return t.scope }
 func (t Target) ProjectPath() string { return t.profile.ProjectPath }
 

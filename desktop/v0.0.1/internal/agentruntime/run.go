@@ -115,6 +115,8 @@ func finalStatus(ctx context.Context, failure string, runErr error) (chatstore.S
 	switch {
 	case failure != "":
 		return chatstore.StatusFailed, failure
+	case errors.Is(runErr, agentcli.ErrRemoteStopUnconfirmed):
+		return chatstore.StatusInterrupted, agentcli.ErrRemoteStopUnconfirmed.Error()
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return chatstore.StatusFailed, runExpired
 	case errors.Is(ctx.Err(), context.Canceled):
