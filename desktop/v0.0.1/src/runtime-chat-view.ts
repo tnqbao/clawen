@@ -85,7 +85,13 @@ function sessionRow(session: ChatSession, selected: string, openSessions: Set<st
     row.classList.toggle('selected', session.id === selected);
     row.classList.toggle('session-open', openSessions.has(session.id));
     row.setAttribute('aria-current', String(session.id === selected));
-    row.title = [session.title, session.personal ? t('Personal', 'Cá nhân') : projectName(session.workingDir), statusLabel(session.status), t('Shift + click to open side by side', 'Shift + click để mở cạnh nhau')].join(' · ');
+    row.title = [
+        session.title,
+        session.personal ? t('Personal', 'Cá nhân') : projectName(session.workingDir),
+        statusLabel(session.status),
+        openSessions.has(session.id) ? t('Open in workspace', 'Đang mở trong workspace') : '',
+        t('Shift + click to open side by side', 'Shift + click để mở cạnh nhau'),
+    ].filter(Boolean).join(' · ');
 
     const info = create('span', 'agent-session-info');
     info.append(create('strong', '', session.title || t('New chat', 'Hội thoại mới')));
@@ -169,7 +175,8 @@ export function renderSidebar(
             && (active || pending.length > 0 || chats.some(chat => openSessions.has(chat.id))));
         const current = allChats.find(session => session.status === 'running');
         const header = create('div', 'agent-group-header' + (active ? ' agent-current' : '') + (current ? ' agent-running' : ''));
-        const toggle = create('button', 'agent-fold', '›');
+        const toggle = create('button', 'agent-fold');
+        toggle.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"/></svg>';
         toggle.type = 'button';
         toggle.dataset.agentToggle = agent.id;
         toggle.setAttribute('aria-label', t('Expand or collapse chats for ', 'Mở hoặc thu gọn hội thoại của ') + agent.name);
@@ -182,11 +189,14 @@ export function renderSidebar(
         open.setAttribute('aria-current', String(active));
         open.title = [agent.name, agent.role, providerNames.get(agent.provider || ''), current ? t('Working', 'Đang làm việc') : t('Open chat', 'Mở hội thoại')].filter(Boolean).join(' · ');
         const info = create('span', 'agent-row-info');
-        info.append(create('strong', '', agent.name), create('small', '', current
-            ? t('Working', 'Đang làm việc') : agent.role || providerNames.get(agent.provider || '') || 'AI agent'));
+        const providerName = providerNames.get(agent.provider || '');
+        const detail = current ? t('Working', 'Đang làm việc') : providerName || agent.role || '';
+        info.append(create('strong', '', agent.name));
+        if (detail) info.append(create('small', '', detail));
         open.append(avatar(agent), info, statusDot(current ? 'running' : 'idle'));
 
-        const add = create('button', 'agent-new-chat', '+');
+        const add = create('button', 'agent-new-chat');
+        add.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11m-5.5-5.5h11"/></svg>';
         add.type = 'button';
         add.dataset.newAgentChat = agent.id;
         add.title = t('New chat with ', 'Hội thoại mới với ') + agent.name;

@@ -11,7 +11,6 @@ interface ProjectSidebar {
 
 const folderIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5h6l2 2h7v9h-15z"/></svg>';
 const folderPlusIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5h6l2 2h7v9h-15zM10 9v5m-2.5-2.5h5"/></svg>';
-const moreIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r=".8"/><circle cx="10" cy="10" r=".8"/><circle cx="16" cy="10" r=".8"/></svg>';
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
     const node = document.createElement(tag);
@@ -26,13 +25,13 @@ function icon(html = folderIcon): HTMLElement {
     return mark;
 }
 
-function control(action: string, label: string, image: string): HTMLButtonElement {
+function control(action: string, label: string, caption: string): HTMLButtonElement {
     const button = element('button', 'project-sidebar-control');
     button.type = 'button';
     button.dataset.action = action;
     button.title = label;
     button.setAttribute('aria-label', label);
-    button.append(icon(image));
+    button.textContent = caption;
     return button;
 }
 
@@ -51,10 +50,9 @@ export function projectSidebar(model: ProjectSidebar): HTMLElement {
     const section = element('section', 'project-sidebar');
     section.setAttribute('aria-label', t('Projects', 'Dự án'));
     const header = element('div', 'project-sidebar-header');
-    const add = control('project-add-folder', t('Open folder', 'Mở thư mục'), folderPlusIcon);
-    const manage = control('manage-projects', t('Manage projects and workspaces', 'Quản lý dự án và workspace'), moreIcon);
+    const manage = control('manage-projects', t('Manage projects and workspaces', 'Quản lý dự án và workspace'), t('Manage', 'Quản lý'));
     manage.id = 'manageProjects';
-    header.append(element('span', 'project-sidebar-label', t('Projects', 'Dự án')), add, manage);
+    header.append(element('span', 'project-sidebar-label', t('Projects', 'Dự án')), manage);
     section.append(header);
 
     const folders = new Map<string, StoredWorkspace[]>();
@@ -77,7 +75,9 @@ export function projectSidebar(model: ProjectSidebar): HTMLElement {
         group.open = !!model.query || (model.previous.get(project.id) ?? true);
         const heading = element('summary', 'project-sidebar-project');
         heading.title = project.rootDir;
-        heading.append(element('span', 'project-sidebar-chevron', '›'), icon(), element('span', 'project-workspace-name', project.name));
+        const chevron = icon('<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"/></svg>');
+        chevron.classList.add('project-sidebar-chevron');
+        heading.append(chevron, icon(), element('span', 'project-workspace-name', project.name));
         group.append(heading);
 
         const list = element('div', 'project-sidebar-children');
@@ -91,13 +91,11 @@ export function projectSidebar(model: ProjectSidebar): HTMLElement {
         if (matches(workspace)) section.append(workspaceRow(workspace, model.selectedWorkspace));
     }
 
-    if (section.children.length === 1 && !model.query) {
-        const empty = element('button', 'project-workspace-row project-sidebar-empty');
-        empty.type = 'button';
-        empty.dataset.action = 'project-add-folder';
-        empty.append(icon(folderPlusIcon), element('span', 'project-workspace-name', t('Open folder…', 'Mở thư mục…')));
-        section.append(empty);
-    }
+    const addFolder = element('button', 'project-workspace-row project-add-folder');
+    addFolder.type = 'button';
+    addFolder.dataset.action = 'project-add-folder';
+    addFolder.append(icon(folderPlusIcon), element('span', 'project-workspace-name', t('Open folder…', 'Mở thư mục…')));
+    section.append(addFolder);
 
     return section;
 }

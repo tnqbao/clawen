@@ -51,7 +51,7 @@ def run():
             expect(rows.nth(2).locator(".runtime-tool-duration")).to_have_text("6s")
             dims=page.evaluate("""Object.fromEntries(['.workspace-rail','.conversations','.agent-row','.agent-session-row','.agent-row img','.pane-tabbar'].map(q=>{const element=[...document.querySelectorAll(q)].find(node=>node.getBoundingClientRect().height>0);const r=element.getBoundingClientRect();return[q,[r.width,r.height]]}))""")
             print("density",dims)
-            assert dims[".workspace-rail"][0]==66 and dims[".conversations"][0]==244 and dims[".agent-row"][1]==34 and dims[".agent-row img"][0]==24 and dims[".agent-session-row"][1]==28
+            assert dims[".workspace-rail"][0]==66 and dims[".conversations"][0]==244 and dims[".agent-row"][1]==42 and dims[".agent-row img"][0]==26 and dims[".agent-session-row"][1]==31
             assert_bounds(page)
             rail = page.locator('#workspaceRail')
             expect(rail.locator('#railChat .rail-label')).to_have_text('Chat')
