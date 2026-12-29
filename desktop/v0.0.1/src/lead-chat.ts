@@ -42,6 +42,7 @@ export class LeadChat {
     private snapshots = new Map<string, TeamSnapshot>();
     private visible = new Set<string>();
     private busy = new Set<string>();
+    private dirty = new Set<string>();
     private notice = new Map<string, string>();
     private refreshing = false;
     private scheduled = false;
@@ -65,7 +66,10 @@ export class LeadChat {
                 if (pending.id && pending.sessionId) this.pending.set(pending.sessionId, pending);
             }
         } catch {}
-        subscribeToTeam(() => this.schedule());
+        subscribeToTeam(event => {
+            if (event?.runId) this.dirty.add(event.runId);
+            this.schedule();
+        });
         void this.refresh();
         this.pending.forEach(item => void this.collect(item));
     }
@@ -219,9 +223,12 @@ export class LeadChat {
         try {
             this.runs = await this.binding.ListTeamRuns('') as ProjectRun[] || [];
             const visibleRuns = this.runs.filter(run => this.visible.has(run.sourceSessionId || ''));
-            const stale = visibleRuns.filter(run => this.snapshots.get(run.id)?.run.updatedAt !== run.updatedAt
+            const stale = visibleRuns.filter(run => this.dirty.has(run.id) || this.snapshots.get(run.id)?.run.updatedAt !== run.updatedAt
                 || this.snapshots.get(run.id)?.run.revision !== run.revision);
-            await Promise.all(stale.map(async run => this.accept(await this.binding!.GetTeamRun(run.id))));
+            await Promise.all(stale.map(async run => {
+                this.dirty.delete(run.id);
+                this.accept(await this.binding!.GetTeamRun(run.id));
+            }));
             this.changed();
         } catch (error) {
             this.notify(errorText(error));
@@ -313,8 +320,12 @@ export class LeadChat {
         for (const attempt of snapshot.attempts || []) {
             if ((attempts.get(attempt.taskId)?.number || 0) <= attempt.number) attempts.set(attempt.taskId, attempt);
         }
+        const tasks = snapshot.tasks || [];
+        const completed = tasks.filter(task => ['completed', 'report-ready', 'acknowledged'].includes(task.status)).length;
+        card.append(node('small', '', completed + '/' + tasks.length + t(' assignments completed', ' tác vụ hoàn thành')));
         const names = new Map(agents.map(agent => [agent.id, agent]));
-        for (const task of (snapshot.tasks || []) as ProjectTask[]) {
+        const goals = new Map(tasks.map(task => [task.id, task.goal]));
+        for (const task of tasks as ProjectTask[]) {
             const row = node('section', 'lead-plan-task');
             const worker = names.get(task.workerAgentId);
             const heading = node('div', 'lead-plan-heading');
@@ -323,6 +334,7 @@ export class LeadChat {
             const badges = [task.workerRole && roleLabel(task.workerRole), ...(task.requiredSkillIds || []).map(skill => skill.replace(/-/g, ' '))].filter(Boolean);
             if (badges.length) row.append(node('div', 'lead-plan-skill', badges.join(' · ')));
             if (task.assignmentReason) row.append(node('small', '', task.assignmentReason));
+            if (task.dependencies?.length) row.append(node('small', '', t('After: ', 'Sau: ') + task.dependencies.map(id => goals.get(id) || id).join(' · ')));
             const attempt = attempts.get(task.id);
             if (attempt?.sessionId) row.append(action(t('Conversation', 'Hội thoại'), () => this.open(attempt.sessionId)));
             if (task.error) row.append(node('p', 'team-task-error', task.error));
@@ -332,11 +344,15 @@ export class LeadChat {
         const busy = this.busy.has(run.id);
         const decide = (approve: boolean) => void this.command(run.id, () =>
             this.binding!.DecideTeamRun({ runId: run.id, revision: run.revision, approve, key: key() }));
+        if (['queued', 'running', 'waiting-approval', 'blocked'].includes(run.status)) {
+            controls.append(action(t('Stop team run', 'Dừng tác vụ nhóm'), () => void this.command(run.id, () =>
+                this.binding!.CancelTeamRun({ runId: run.id, key: key() })), false, busy));
+        }
         if (run.status === 'proposed') {
             controls.append(action(t('Approve plan', 'Duyệt kế hoạch'), () => decide(true), true, busy),
                 action(t('Reject', 'Từ chối'), () => decide(false), false, busy));
         }
-        if (run.status === 'report-ready' && this.binding?.RequestTeamReport && !run.reportSessionId) {
+        if (['completed', 'failed', 'interrupted', 'report-ready'].includes(run.status) && this.binding?.RequestTeamReport && !run.reportSessionId) {
             controls.append(action(t('Request report', 'Yêu cầu báo cáo'), () => void this.command(run.id, () =>
                 this.binding!.RequestTeamReport!({ runId: run.id, key: key() })), true, busy));
         }
