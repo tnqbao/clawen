@@ -39,8 +39,9 @@ func TestForkTranscriptAndProviderIndependence(t *testing.T) {
 	must(t, err)
 
 	for _, tc := range []struct {
-		boundary, mode string
-		count          int
+		boundary string
+		mode     ForkMode
+		count    int
 	}{
 		{"", "duplicate", 4},
 		{first.Assistant.ID, "branch", 2},
@@ -80,8 +81,8 @@ func TestForkTranscriptAndProviderIndependence(t *testing.T) {
 			must(t, s.Close())
 			s = openTestStore(t, path)
 			next := startTestTurn(t, s, fork.ID, "different continuation")
-			wantError(t, s.SaveForkProviderSession(ctx, next.ID, "source-provider"), ErrForkProvider)
-			must(t, s.SaveForkProviderSession(ctx, next.ID, "independent-provider"))
+			wantError(t, s.SaveProviderSession(ctx, next.ID, "source-provider"), ErrProviderSessionOwned)
+			must(t, s.SaveProviderSession(ctx, next.ID, "independent-provider"))
 			must(t, s.FinishTurn(ctx, next.ID, StatusCompleted, ""))
 			saved, err := s.GetSession(ctx, fork.ID)
 			must(t, err)
@@ -181,7 +182,7 @@ func TestForkMigrationPreservesHistory(t *testing.T) {
 	must(t, err)
 	messages, err := s.ListMessages(ctx, source.ID)
 	must(t, err)
-	_, err = s.db.ExecContext(ctx, "DROP TABLE session_forks; PRAGMA user_version=11")
+	_, err = s.db.ExecContext(ctx, "DROP INDEX sessions_provider_resume; DROP TABLE session_forks; PRAGMA user_version=11")
 	must(t, err)
 	must(t, s.Close())
 	s = openTestStore(t, path)
@@ -216,7 +217,9 @@ func TestForkContextBounded(t *testing.T) {
 	must(t, err)
 	messages, err := s.ListMessages(ctx, fork.ID)
 	must(t, err)
-	text, truncated := VisibleForkContext(messages)
+	history, err := s.ReadForkContext(ctx, fork.ID)
+	must(t, err)
+	text, truncated := history.Transcript, history.Truncated
 	if len(messages) != 4 || !fork.ForkContextTruncated || !truncated || !strings.Contains(text, "newest Unicode 🔥") || strings.Contains(text, "very old") || len(text) > ForkContextBytes {
 		t.Fatalf("bounded context mismatch: size %d truncated %t %t", len(text), truncated, fork.ForkContextTruncated)
 	}
@@ -230,6 +233,14 @@ func TestForkRejectsPendingLinkedTeamRun(t *testing.T) {
 	completedForkTurn(t, f.store, source.ID, "one", "answer")
 	run := f.propose(t)
 	_, err = f.store.db.ExecContext(ctx, "UPDATE team_runs SET source_session_id=? WHERE id=?", source.ID, run.Run.ID)
+	must(t, err)
+	_, err = f.store.ForkSession(ctx, ForkInput{SessionID: source.ID})
+	wantError(t, err, ErrForkUnavailable)
+
+	// Blocked tasks aggregate to a failed, still-retryable run. Neither may detach.
+	_, err = f.store.db.ExecContext(ctx, "UPDATE team_tasks SET status='blocked' WHERE run_id=? AND position=1", run.Run.ID)
+	must(t, err)
+	_, err = f.store.db.ExecContext(ctx, "UPDATE team_runs SET status='failed' WHERE id=?", run.Run.ID)
 	must(t, err)
 	_, err = f.store.ForkSession(ctx, ForkInput{SessionID: source.ID})
 	wantError(t, err, ErrForkUnavailable)
@@ -259,5 +270,33 @@ func TestForkMetadataListQueriesUseIndexes(t *testing.T) {
 		if !strings.Contains(plan, q.index) || strings.Contains(plan, "TEMP B-TREE") {
 			t.Fatalf("expected indexed list: %s", plan)
 		}
+	}
+}
+
+func TestForkContextBoundsRecentTurnsAndUnicodeTitle(t *testing.T) {
+	ctx := context.Background()
+	s := openTestStore(t, filepath.Join(t.TempDir(), "history.sqlite"))
+	source := createTestSession(t, s, "black")
+	_, err := s.db.ExecContext(ctx, "UPDATE sessions SET title=? WHERE id=?", strings.Repeat("猫", maxTitleRunes), source.ID)
+	must(t, err)
+	completedForkTurn(t, s, source.ID, "oldest-visible", "old reply")
+	for range maxInheritedTurns {
+		completedForkTurn(t, s, source.ID, "new", "response")
+	}
+
+	fork, err := s.ForkSession(ctx, ForkInput{SessionID: source.ID})
+	must(t, err)
+	if !fork.ForkContextTruncated || !strings.HasSuffix(fork.Title, " (duplicate)") || len([]rune(fork.Title)) > maxTitleRunes {
+		t.Fatalf("bounded metadata wrong: %+v", fork)
+	}
+	history, err := s.ReadForkContext(ctx, fork.ID)
+	must(t, err)
+	if !history.Truncated || !history.HasHistory || strings.Contains(history.Transcript, "oldest-visible") || len(history.Transcript) > ForkContextBytes {
+		t.Fatalf("unexpected context: size=%d truncated=%t", len(history.Transcript), history.Truncated)
+	}
+	var count int
+	must(t, s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM messages WHERE session_id=?", fork.ID).Scan(&count))
+	if count != 2*(maxInheritedTurns+1) {
+		t.Fatalf("full local clone unexpectedly truncated: %d", count)
 	}
 }
