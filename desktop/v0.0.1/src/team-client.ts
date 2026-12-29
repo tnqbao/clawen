@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 /** Team runtime contract. No production fallback or synthetic task state. */
 import { runtimeBinding, type RuntimeBinding } from './runtime-client.js';
 
@@ -171,10 +172,18 @@ interface RunCommand { runId: string; key: string }
 interface TaskCommand { taskId: string; key: string }
 interface RunDecision extends RunCommand { revision: number; approve: boolean }
 
+export interface LeadPageRequest { sessionId: string; offset: number }
+export interface LeadPage { sessionId: string; runs: TeamRun[]; hasMore: boolean; planTranscript: boolean }
+export const LEAD_PAGE_SIZE = 12;
+export const TEAM_SNAPSHOT_BATCH_SIZE = 64;
+
 export interface TeamBinding extends RuntimeBinding {
     ListTeamRuns(workspaceId: string): Promise<TeamRun[] | null>;
     GetTeamRun(runId: string): Promise<TeamSnapshot>;
+    GetTeamRuns?(runIds: string[]): Promise<TeamSnapshot[]>;
+    ListLeadTeamRuns?(requests: LeadPageRequest[]): Promise<LeadPage[]>;
     TeamEvents?(runId: string, after: number): Promise<TeamEvent[] | null>;
+    TeamEventsBatch?(runIds: string[], after: number): Promise<TeamEvent[] | null>;
     RequestTeamPlan(input: PlanInput): Promise<PlanRequest>;
     CollectTeamPlan(requestId: string): Promise<ProposalResult>;
     CancelTeamPlan(requestId: string): Promise<PlanRequest>;
@@ -193,6 +202,34 @@ export interface TeamBinding extends RuntimeBinding {
     DecideTeamEdit?(input: EditDecision): Promise<unknown>;
     ApplyTeamEdit?(input: EditApply): Promise<unknown>;
     RevokeTeamEdit?(input: EditRevoke): Promise<unknown>;
+}
+
+const inflightSnapshots = new WeakMap<TeamBinding, Map<string, Promise<TeamSnapshot>>>();
+
+// One native projection per bounded missing-id chunk. Concurrent lead and
+// task readers share the same in-flight snapshot without keeping stale caches.
+export function getTeamSnapshots(binding: TeamBinding, ids: string[]): Promise<TeamSnapshot[]> {
+    let pending = inflightSnapshots.get(binding);
+    if (!pending) {
+        pending = new Map();
+        inflightSnapshots.set(binding, pending);
+    }
+    const requests = pending;
+    const missing = [...new Set(ids)].filter(id => !requests.has(id));
+    for (let i = 0; i < missing.length; i += TEAM_SNAPSHOT_BATCH_SIZE) {
+        const chunk = missing.slice(i, i + TEAM_SNAPSHOT_BATCH_SIZE);
+        const batch = (binding.GetTeamRuns ? binding.GetTeamRuns(chunk) : Promise.all(chunk.map(id => binding.GetTeamRun(id))))
+            .then(snapshots => new Map(snapshots.map(snapshot => [snapshot.run.id, snapshot])));
+        for (const id of chunk) {
+            const request = batch.then(found => {
+                const snapshot = found.get(id);
+                if (!snapshot) throw new Error(t('Team plan not found.', 'Không tìm thấy kế hoạch nhóm.'));
+                return snapshot;
+            }).finally(() => requests.delete(id));
+            requests.set(id, request);
+        }
+    }
+    return Promise.all(ids.map(id => requests.get(id)!));
 }
 
 const required: readonly (keyof TeamBinding)[] = [

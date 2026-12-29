@@ -2,7 +2,7 @@ import { t } from './i18n.js';
 import { errorText, providerAvailable, type AgentIdentity, type Provider, type RuntimeBinding } from './runtime-client.js';
 import type { StoredAgent, StoredWorkspace } from './roster-client.js';
 import { setupElement as node } from './setup-elements.js';
-import { key, subscribeToTeam, teamBinding, type PlanRequest, type TeamBinding, type TeamRun, type TeamSnapshot, type TeamTask } from './team-client.js';
+import { key, subscribeToTeam, teamBinding, getTeamSnapshots, LEAD_PAGE_SIZE, type PlanRequest, type TeamBinding, type TeamRun, type TeamSnapshot, type TeamTask, type LeadPage } from './team-client.js';
 import { action, statusBadge } from './team-view.js';
 import { TeamRevision } from './team-revision.js';
 import { teamProjectWorkspace } from './team-form.js';
@@ -45,7 +45,11 @@ export class LeadChat {
     private snapshots = new Map<string, TeamSnapshot>();
     private visible = new Set<string>();
     private busy = new Set<string>();
-    private dirty = new Set<string>();
+    private dirty = new Map<string, number>();
+    private pages = new Map<string, LeadPage>();
+    private offsets = new Map<string, number>();
+    private rerun = false;
+    private retriedRefresh = false;
     private notice = new Map<string, string>();
     private refreshing = false;
     private scheduled = false;
@@ -71,7 +75,8 @@ export class LeadChat {
             }
         } catch {}
         subscribeToTeam(event => {
-            if (event?.runId) this.dirty.add(event.runId);
+            if (!event?.runId || !Number.isSafeInteger(event.sequence) || event.sequence <= 0) return;
+            this.dirty.set(event.runId, Math.max(event.sequence, this.dirty.get(event.runId) || 0));
             this.schedule();
         });
         void this.refresh();
@@ -172,6 +177,7 @@ export class LeadChat {
             throw new Error(t('Choose a project lead and available teammates first.', 'Chọn trưởng nhóm và agent khả dụng trong dự án trước.'));
         }
 
+        this.offsets.set(context.sessionId, 0);
         const request = await this.binding.RequestProjectPlan({
             leadAgentId: context.agent.id, workspaceId: context.workspace.id, goal, sourceSessionId: context.sessionId,
         });
@@ -200,6 +206,7 @@ export class LeadChat {
             if (result.snapshot) {
                 this.accept(result.snapshot);
                 this.pending.delete(pending.sessionId);
+                this.schedule();
             }
         } catch (error) {
             pending.error = errorText(error);
@@ -236,29 +243,77 @@ export class LeadChat {
         }, 100);
     }
 
+    private async pageRuns(binding: LeadBinding): Promise<LeadPage[]> {
+        const requests = [...this.visible].map(sessionId => ({ sessionId, offset: this.offsets.get(sessionId) || 0 }));
+        if (!requests.length) return [];
+        if (binding.ListLeadTeamRuns) return await binding.ListLeadTeamRuns(requests) || [];
+
+        // Legacy fixture/older native bridge fallback, bounded locally.
+        const runs = await binding.ListTeamRuns('') as ProjectRun[] || [];
+        return requests.map(({ sessionId, offset }) => {
+            const selected = runs.filter(run => run.sourceSessionId === sessionId)
+                .sort((a,b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+            return { sessionId, runs: selected.slice(offset, offset + LEAD_PAGE_SIZE),
+                hasMore: selected.length > offset + LEAD_PAGE_SIZE,
+                planTranscript: runs.some(run => run.leadSessionId === sessionId) };
+        });
+    }
+
     private async refresh(): Promise<void> {
         if (!this.binding) return;
         if (this.refreshing) {
-            this.schedule();
+            this.rerun = true;
             return;
         }
 
         this.refreshing = true;
         try {
-            this.runs = await this.binding.ListTeamRuns('') as ProjectRun[] || [];
-            const visibleRuns = this.runs.filter(run => this.visible.has(run.sourceSessionId || ''));
+            const pages = await this.pageRuns(this.binding);
+            this.pages = new Map(pages.map(page => [page.sessionId, page]));
+            const visibleRuns = pages.flatMap(page => page.runs);
             const stale = visibleRuns.filter(run => this.dirty.has(run.id) || this.snapshots.get(run.id)?.run.updatedAt !== run.updatedAt
                 || this.snapshots.get(run.id)?.run.revision !== run.revision);
-            await Promise.all(stale.map(async run => {
-                this.dirty.delete(run.id);
-                this.accept(await this.binding!.GetTeamRun(run.id));
-            }));
+            const snapshots = await getTeamSnapshots(this.binding, stale.map(run => run.id));
+            for (const snapshot of snapshots) {
+                this.accept(snapshot);
+                const id = snapshot.run.id;
+                // A shared in-flight read may predate this event. Clear only
+                // once the durable sequence has reached the latest notification.
+                const needed = this.dirty.get(id);
+                if (needed !== undefined && (this.snapshots.get(id)?.lastSequence || 0) >= needed) this.dirty.delete(id);
+                else if (needed !== undefined) this.rerun = true;
+            }
+
+            // Bound cached history to the currently displayed pages.
+            this.runs = visibleRuns.map(run => this.snapshots.get(run.id)?.run || run);
+            const visibleIDs = new Set(this.runs.map(run => run.id));
+            for (const id of this.snapshots.keys()) {
+                if (!visibleIDs.has(id) && !this.busy.has(id)) this.snapshots.delete(id);
+            }
+            for (const id of this.dirty.keys()) {
+                if (!visibleIDs.has(id)) this.dirty.delete(id);
+            }
+            this.retriedRefresh = false;
             this.changed();
         } catch (error) {
             this.notify(errorText(error));
+            if (!this.retriedRefresh) {
+                this.retriedRefresh = true;
+                window.setTimeout(() => this.schedule(), 500);
+            }
         } finally {
             this.refreshing = false;
+            if (this.rerun) {
+                this.rerun = false;
+                this.schedule();
+            }
         }
+    }
+
+    private page(sessionId: string, direction: number): void {
+        const old = this.offsets.get(sessionId) || 0;
+        this.offsets.set(sessionId, Math.max(0, old + direction * LEAD_PAGE_SIZE));
+        this.schedule();
     }
 
     private async command(id: string, execute: () => Promise<TeamSnapshot | void>): Promise<void> {
@@ -270,7 +325,7 @@ export class LeadChat {
         try {
             const snapshot = await execute();
             if (snapshot) this.accept(snapshot);
-            else this.accept(await this.binding.GetTeamRun(id));
+            else this.accept((await getTeamSnapshots(this.binding, [id]))[0]);
         } catch (error) {
             this.notice.set(id, errorText(error));
         } finally {
@@ -294,8 +349,10 @@ export class LeadChat {
         }
     }
 
-    isPlanTranscript(sessionId: string): boolean {
-        return !!sessionId && (this.runs.some(run => run.leadSessionId === sessionId)
+    isPlanTranscript(sessionId: string, managed = false): boolean {
+        if (sessionId && managed && !this.pages.has(sessionId)) return true;
+
+        return !!sessionId && (!!this.pages.get(sessionId)?.planTranscript || this.runs.some(run => run.leadSessionId === sessionId)
             || [...this.pending.values()].some(item => item.request?.sessionId === sessionId));
     }
 
@@ -305,13 +362,20 @@ export class LeadChat {
         const runs = this.runs.filter(run => run.sourceSessionId === sessionId)
             .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         const pending = this.pending.get(sessionId);
-        if (!runs.length && !pending) return;
+        const page = this.pages.get(sessionId);
+        if (!runs.length && !pending && !page?.hasMore && !this.offsets.get(sessionId)) return;
 
         const inner = transcript.querySelector('.transcript-inner');
         if (!inner) return;
 
         const stick = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 80;
         inner.querySelector('.runtime-welcome')?.remove();
+        if (page?.hasMore || this.offsets.get(sessionId)) {
+            const navigation = node('div', 'lead-history-navigation');
+            if (page?.hasMore) navigation.append(action(t('Earlier team plans', 'Kế hoạch nhóm cũ hơn'), () => this.page(sessionId, 1)));
+            if (this.offsets.get(sessionId)) navigation.append(action(t('Newer team plans', 'Kế hoạch nhóm mới hơn'), () => this.page(sessionId, -1)));
+            inner.append(navigation);
+        }
         for (const run of runs) {
             const snapshot = this.snapshots.get(run.id);
             if (snapshot) inner.append(this.goal(run.goal), this.card(snapshot, agents));

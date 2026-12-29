@@ -53,6 +53,16 @@
     api.ListTeamRuns = async id => clone(data.runs.map(item => item.run).filter(run => !id || run.workspaceId === id));
     api.GetTeamRun = async id => { await new Promise(resolve=>setTimeout(resolve,15)); return clone(snapshotOfRun(id)); };
     api.TeamEvents = async (id,after) => clone(data.events.filter(event=>event.runId===id && event.sequence>after));
+    api.GetTeamRuns = async ids => { await new Promise(resolve=>setTimeout(resolve,15)); return clone(ids.map(snapshotOfRun)); };
+    api.TeamEventsBatch = async (ids,after) => clone(data.events.filter(event=>ids.includes(event.runId) && event.sequence>after));
+    api.ListLeadTeamRuns = async requests => {
+        const runs = await api.ListTeamRuns('');
+        return requests.map(({sessionId,offset})=>{
+            const source = runs.filter(run=>run.sourceSessionId===sessionId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));
+            return {sessionId,runs:source.slice(offset,offset+12),hasMore:source.length>offset+12,planTranscript:runs.some(run=>run.leadSessionId===sessionId)};
+        });
+    };
+
     api.RequestTeamPlan = async input => {
         if (input.workspaceId !== workspace.id || input.leadAgentId !== 'black' || !input.workerAgentIds.length) throw new Error('Invalid fixture input');
         data.calls.request++;
@@ -219,6 +229,28 @@
     };
     window.__teamFixture = {
         calls: data.calls,
+        seedLeadHistory(count) {
+            const original = data.runs[0];
+            const ids = [];
+            for (let i=0;i<count;i++) {
+                const copy = clone(original);
+                const id = 'history-'+(++data.number);
+                copy.run.id = id;
+                copy.run.goal = 'Historical plan '+i;
+                copy.run.status = 'completed';
+                copy.run.createdAt = new Date(2025,0,i+1).toISOString();
+                copy.run.updatedAt = copy.run.createdAt;
+                copy.tasks = [];
+                copy.attempts = [];
+                copy.approvals = [];
+                copy.lastSequence = data.sequence;
+                data.runs.push(copy);
+                ids.push(id);
+            }
+            save();
+            emit(original,null,null,'run-approved',original.run.status);
+            return ids;
+        },
         finishPlan() {
             const entry = Object.values(data.pending).find(item=>!item.finished);
             if (!entry) throw new Error('No pending fixture plan');

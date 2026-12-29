@@ -621,3 +621,5 @@
 .lead-plan-person img { height: 26px; width: 26px; border-radius: 6px; object-fit: contain; flex: none; }
 .lead-plan-number { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .lead-plan-person strong { overflow-wrap: anywhere; font-size: 12px; }
+
+.lead-history-navigation { display: flex; justify-content: flex-start; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
