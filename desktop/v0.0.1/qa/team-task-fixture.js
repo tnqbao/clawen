@@ -64,7 +64,7 @@
     };
 
     api.RequestTeamPlan = async input => {
-        if (input.workspaceId !== workspace.id || input.leadAgentId !== 'black' || !input.workerAgentIds.length) throw new Error('Invalid fixture input');
+        if (input.workspaceId !== workspace.id || !['black','orange','cat4'].includes(input.leadAgentId) || input.workerAgentIds.includes(input.leadAgentId) || !input.workerAgentIds.length) throw new Error('Invalid fixture input');
         data.calls.request++;
         const request = { ...input, id:'request-'+(++data.number), sessionId:'minh-1',turnId:'fixture-plan',status:'running' };
         data.pending[request.id] = {request,finished:false};

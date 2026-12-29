@@ -80,8 +80,8 @@ export class TeamPlanForm {
 
         const intro = node('header', 'team-form-heading');
         intro.append(node('h2', '', t('New team run', 'Tác vụ nhóm mới')),
-            node('p', 'team-muted', t('Choose a project and teammates. The lead will propose tasks for your approval.',
-                'Chọn dự án và các agent. Agent trưởng đề xuất nhiệm vụ để bạn duyệt.')));
+            node('p', 'team-muted', t('Choose a project and teammates. The coordinator will propose tasks for your approval.',
+                'Chọn dự án và các agent. Agent điều phối đề xuất nhiệm vụ để bạn duyệt.')));
 
         const teammateGroup = node('fieldset', 'team-fieldset');
         const legend = node('legend', 'team-field-label', t('Workers', 'Agent thực hiện'));
@@ -95,7 +95,7 @@ export class TeamPlanForm {
         actions.append(back, this.submit);
 
         this.element.append(intro, field(t('Project workspace', 'Workspace dự án'), this.workspace),
-            field(t('Lead agent', 'Agent trưởng'), this.leader), teammateGroup,
+            field(t('Coordinator', 'Agent điều phối'), this.leader), teammateGroup,
             field(t('Objective', 'Mục tiêu'), this.goal), this.hint, actions);
 
         this.workspace.addEventListener('change', () => this.validate());
@@ -125,7 +125,7 @@ export class TeamPlanForm {
             ...workspaces.map(item => option(item.id, workspaceName(item.id, roster))));
         if (workspaces.some(item => item.id === lastWorkspace)) this.workspace.value = lastWorkspace;
 
-        this.leader.replaceChildren(option('', t('Choose a lead agent', 'Chọn agent trưởng')),
+        this.leader.replaceChildren(option('', t('Choose a coordinator', 'Chọn agent điều phối')),
             ...roster.agents.map(agent => option(agent.id, this.providerLabel(agent), !agentAvailable(agent, roster))));
         if (roster.agents.some(agent => agent.id === lastLeader && agentAvailable(agent, roster))) this.leader.value = lastLeader;
 

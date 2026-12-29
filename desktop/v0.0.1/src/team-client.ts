@@ -125,6 +125,8 @@ export interface PlanInput {
 }
 
 export interface PlanRequest extends PlanInput {
+    autoDispatchReadOnly?: boolean;
+    noDelegation?: boolean;
     id: string;
     sessionId: string;
     turnId: string;

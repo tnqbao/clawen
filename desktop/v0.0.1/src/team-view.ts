@@ -139,11 +139,11 @@ export function renderRun(snapshot: TeamSnapshot, roster: TeamRoster, actions: T
     const eyebrow = node('div', 'team-run-eyebrow');
     eyebrow.append(node('span', '', workspaceName(run.workspaceId, roster)), statusBadge(run.status));
     const goal = node('h2', '', run.goal);
-    const lead = node('p', 'team-muted', t('Lead: ', 'Agent trưởng: ') + agentName(run.leadAgentId, roster));
+    const lead = node('p', 'team-muted', t('Coordinator: ', 'Điều phối: ') + agentName(run.leadAgentId, roster));
     const controls = node('div', 'team-actions');
     const sourceId = (run as TeamRun & { sourceSessionId?: string }).sourceSessionId;
     const leadChatId = sourceId || run.leadSessionId;
-    if (leadChatId) controls.append(transcript(leadChatId, actions.openSession, t('Open lead chat', 'Mở chat trưởng nhóm')));
+    if (leadChatId) controls.append(transcript(leadChatId, actions.openSession, t('Open coordinator chat', 'Mở chat điều phối')));
     if (run.reportSessionId) controls.append(transcript(run.reportSessionId, actions.openSession, t('Report conversation', 'Hội thoại báo cáo')));
 
     if (run.status === 'proposed') {

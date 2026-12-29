@@ -17,10 +17,10 @@ export class TeamLauncher {
     private availableWorkspaces: StoredWorkspace[] = [];
     private picking = false;
     private readonly leads = node('div', 'team-launch-leads');
-    private readonly leadHeading = node('h3', '', t('Who should lead?', 'Ai sẽ phụ trách?'));
+    private readonly leadHeading = node('h3', '', t('Who should coordinate?', 'Ai điều phối phiên này?'));
     private readonly guidance = node('p', 'team-launch-guidance');
     private readonly settings = button('', 'team-action');
-    private readonly start = button(t('Open lead chat', 'Mở chat trưởng nhóm'), 'team-action primary');
+    private readonly start = button(t('Open agent chat', 'Mở chat agent'), 'team-action primary');
     private roster: TeamRoster = { agents: [], projects: [], workspaces: [], providers: [] };
     private members: StoredAgent[] = [];
     private chosenLead = '';
@@ -36,7 +36,7 @@ export class TeamLauncher {
     ) {
         this.workspace.id = 'teamLaunchWorkspace';
         this.intro.append(node('h2', '', t('Start a team task', 'Bắt đầu tác vụ nhóm')),
-            node('p', '', t('Chat with your lead. Review its plan before the team starts.', 'Chat với trưởng nhóm và duyệt kế hoạch trước khi thực hiện.')));
+            node('p', '', t('Choose any agent to coordinate this task. The chat agent selects teammates by skill.', 'Chọn agent bất kỳ để điều phối tác vụ. Agent chọn người phù hợp theo kỹ năng.')));
         this.workspaceField.append(node('span', 'team-field-label', t('Project folder', 'Thư mục dự án')), this.workspace);
         const folderIcon = node('span', 'team-folder-icon');
         folderIcon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3zM3 10h18M12 12.5v4m-2-2h4"/></svg>';
@@ -114,7 +114,7 @@ export class TeamLauncher {
 
     private eligibleLeads(): StoredAgent[] {
         const active = this.members.filter(agent => agentAvailable(agent, this.roster));
-        return active.filter(agent => agent.role === 'lead' && active.some(other => other.id !== agent.id));
+        return active.length >= 2 ? active : [];
     }
 
     private async load(): Promise<void> {
@@ -154,7 +154,7 @@ export class TeamLauncher {
             img.src = 'avatars/' + lead.avatar + '.png';
             img.alt = '';
             const name = node('span', 'team-launch-lead-name');
-            name.append(node('strong', '', lead.name), node('small', '', t('Team lead', 'Trưởng nhóm')));
+            name.append(node('strong', '', lead.name), node('small', '', t('Session coordinator', 'Điều phối phiên')));
             const provider = providerMark(lead.provider);
             provider.title = this.roster.providers.find(item => item.id === lead.provider)?.name || lead.provider;
             choice.append(img, name, provider);
@@ -183,8 +183,8 @@ export class TeamLauncher {
         if (!workspace) guidance = t('Choose a project to continue.', 'Chọn dự án để tiếp tục.');
         else if (this.loading) guidance = t('Finding available teammates…', 'Đang tìm các agent khả dụng…');
         else if (this.error) guidance = this.error;
-        else if (!leads.length) guidance = t('Add a Lead and at least one teammate with a connected provider to this project.', 'Thêm một trưởng nhóm và ít nhất một agent đã kết nối provider vào dự án.');
-        else if (!ready) guidance = t('Select the lead you want to ask.', 'Chọn trưởng nhóm bạn muốn giao việc.');
+        else if (!leads.length) guidance = t('Add at least two agents with connected providers to this project.', 'Thêm ít nhất hai agent đã kết nối provider vào dự án.');
+        else if (!ready) guidance = t('Select the agent you want to coordinate this chat.', 'Chọn agent điều phối hội thoại này.');
         this.guidance.textContent = guidance;
         this.guidance.hidden = !hasProjects || !this.folderError.hidden;
     }
