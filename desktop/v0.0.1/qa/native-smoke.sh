@@ -19,8 +19,13 @@ binary="$PWD/build/nativeqa/clawen"
 fixture=$(mktemp -d /tmp/clawen-nativeqa-XXXXXX)
 mkdir -p "$fixture"/{bin,home,workspace,data,config,cache,runtime,proof}
 chmod 700 "$fixture/runtime"
-install -m 700 qa/fixture-codex.sh "$fixture/bin/codex"
-install -m 700 qa/fixture-claude.sh "$fixture/bin/claude"
+if [[ "${1:-}" == "--team" ]]; then
+    install -m 700 qa/fixture-team-provider.py "$fixture/bin/codex"
+    install -m 700 qa/fixture-team-provider.py "$fixture/bin/claude"
+else
+    install -m 700 qa/fixture-codex.sh "$fixture/bin/codex"
+    install -m 700 qa/fixture-claude.sh "$fixture/bin/claude"
+fi
 touch "$fixture/workspace/.clawen-native-qa"
 printf 'QA fixture: %s\n' "$fixture"
 
@@ -70,7 +75,7 @@ run_phase() {
                 handled=$picks
             fi
 
-            for screenshot in onboarding sidebar-before-send streamed office-detached office terminal terminal-closed restart; do
+            for screenshot in onboarding sidebar-before-send streamed office-detached office terminal terminal-closed restart team-preview team-complete team-report team-restored; do
                 if grep -q "CLAWEN_NATIVE_QA SCREEN $screenshot$" "$log" && [[ ! -f "$fixture/proof/$screenshot.png" ]]; then
                     if [[ "$screenshot" == office-detached ]]; then
                         xwininfo -root -tree | grep -F 'Clawen — Office' >"$fixture/proof/office-window.txt"
@@ -93,6 +98,16 @@ run_phase() {
     grep -q "CLAWEN_NATIVE_QA PASS $phase" "$log"
     ! grep -q 'CLAWEN_NATIVE_QA FAIL' "$log"
 }
+
+if [[ "${1:-}" == "--team" ]]; then
+    run_phase team-first
+    run_phase team-restart
+    printf '%s\n' 'codex plan' 'claude worker-one' 'codex worker-two' 'codex report' >"$fixture/proof/expected-team-events"
+    diff -u "$fixture/proof/expected-team-events" "$fixture/workspace/team-fixture-events.log"
+    sha256sum "$fixture"/proof/*.png
+    printf 'Native team smoke PASS; private evidence: %s/proof\n' "$fixture"
+    exit 0
+fi
 
 run_phase first
 run_phase restart
