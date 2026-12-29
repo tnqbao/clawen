@@ -15,9 +15,9 @@ def run():
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=['--no-sandbox', '--disable-gpu'])
-            for language, new_chat, prompt, read_only, tool_label, status in [
-                ('en', 'New chat', 'Message Minh…', 'Read-only', 'Read file', 'Completed'),
-                ('vi', 'Hội thoại mới', 'Nhắn Minh…', 'Chỉ đọc', 'Đọc tệp', 'Hoàn thành'),
+            for language, new_chat, prompt, read_only, tool_label, status, worked in [
+                ('en', 'New chat', 'Enter a request for the agent…', 'Read-only', 'Read file', 'Completed', 'Worked for 0s'),
+                ('vi', 'Hội thoại mới', 'Nhập yêu cầu cho agent…', 'Chỉ đọc', 'Đọc tệp', 'Hoàn thành', 'Đã làm việc 0s'),
             ]:
                 page = browser.new_page(viewport={'width': 1440, 'height': 850})
                 page.add_init_script(
@@ -35,7 +35,7 @@ def run():
                 expect(current.locator('[data-part=draft]')).to_have_attribute('placeholder', prompt)
                 expect(current.locator('.pane-permission')).to_have_text(read_only)
                 expect(current.locator('.pane-transcript')).to_contain_text('Historical answer')
-                expect(current.locator('.pane-transcript')).to_contain_text(status)
+                expect(current.locator('.pane-transcript')).to_contain_text(worked)
                 expect(current.locator('[data-part=heading]')).to_have_text('Lịch sử Minh')
 
                 labels = page.evaluate("""async () => {
