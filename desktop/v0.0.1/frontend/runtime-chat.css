@@ -343,6 +343,12 @@
 .runtime-tool-group-summary::-webkit-details-marker { display: none; }
 .runtime-tool-group-summary:hover { background: var(--hover); }
 .runtime-tool-group-summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.runtime-tool-group-summary .runtime-tool-count { flex: none; white-space: nowrap; }
+@media (max-width: 480px) {
+    /* Only completed rows are grouped. The green dot remains visible. */
+    .runtime-tool-group-summary .runtime-tool-state { display: none; }
+    .runtime-tool-group-summary .runtime-tool-duration { margin-left: auto; }
+}
 .runtime-tool-group-rows { margin: 2px 0 4px 9px; padding: 0 0 0 9px; border-left: 1px solid var(--line); list-style: none; }
 
 .runtime-retry { min-height: 27px; padding: 4px 8px; margin-top: 7px; border: 1px solid var(--line); border-radius: 5px; font-size: 12px; }

@@ -91,7 +91,11 @@ def run():
                     assert page.evaluate("""() => {
                         const summary=document.querySelector('.runtime-tool-group-summary');
                         const pane=document.querySelector('.pane-transcript');
-                        return summary.scrollWidth <= summary.clientWidth+2 && pane.scrollWidth <= pane.clientWidth+2;
+                        const badge=summary.querySelector('.runtime-tool-count');
+                        const badgeLineHeight=parseFloat(getComputedStyle(badge).lineHeight);
+                        return summary.scrollWidth <= summary.clientWidth+2 && pane.scrollWidth <= pane.clientWidth+2 &&
+                            getComputedStyle(badge).whiteSpace==='nowrap' &&
+                            (!Number.isFinite(badgeLineHeight) || badge.getBoundingClientRect().height<=badgeLineHeight+2);
                     }"""), f'activity overflow at {theme}/{width}'
                     screenshot=Path('/tmp')/f'clawen-tool-groups-{lang}-{theme}-{width}.png'
                     page.screenshot(path=str(screenshot))
