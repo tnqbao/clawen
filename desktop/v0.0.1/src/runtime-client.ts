@@ -1,4 +1,5 @@
 import { t, locale } from './i18n.js';
+import type { ModelCapabilities, ModelOptions } from './runtime-model-picker.js';
 import { MASCOTS, type Mascot, type RosterBinding } from './roster-client.js';
 
 export const AGENT_IDS = MASCOTS;
@@ -38,7 +39,7 @@ export interface ProviderSetting extends ProviderConfiguration {
 
 export type RunStatus = 'idle' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
-export interface SessionInput {
+export interface SessionInput extends ModelOptions {
     agentId: AgentID;
     provider: string;
     workingDir: string;
@@ -57,7 +58,7 @@ export interface ChatSession extends SessionInput {
     updatedAt: string;
 }
 
-export interface ChatMessage {
+export interface ChatMessage extends ModelOptions {
     id: string;
     sessionId: string;
     turnId: string;
@@ -138,6 +139,8 @@ export interface RunEvent {
 
 export interface RuntimeBinding extends RosterBinding {
     ListProviders(): Promise<Provider[]>;
+    ListProviderModelCapabilities?(provider: string): Promise<ModelCapabilities>;
+    SetSessionModelOptions?(sessionID: string, model: string, effort: string): Promise<ChatSession>;
     ListProviderSettings?(): Promise<ProviderSetting[]>;
     ConfigureProvider?(input: ProviderConfiguration): Promise<ProviderSetting>;
     PickProviderExecutable?(id: string): Promise<string>;
