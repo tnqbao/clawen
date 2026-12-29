@@ -60,6 +60,15 @@ def run():
                 page.locator('#settingsBack').click()
                 expect(settings).not_to_be_visible()
                 expect(draft).to_have_value('Preserve this draft')
+                page.evaluate("dispatchEvent(new CustomEvent('clawen:manage-agents'))")
+                expect(settings).to_be_visible()
+                expect(settings.locator('[data-section=agents]')).to_have_attribute('aria-current', 'page')
+                expect(settings.locator('.roster-inline')).to_be_visible()
+                assert page.locator('dialog[open]').count() == 0
+                page.evaluate("dispatchEvent(new CustomEvent('clawen:manage-projects'))")
+                expect(settings.locator('[data-section=projects]')).to_have_attribute('aria-current', 'page')
+                assert page.locator('dialog[open]').count() == 0
+                page.locator('#settingsBack').click()
                 assert page.evaluate('providerTest.calls.send') == 0
                 assert not errors, errors
                 print(f'PASS Settings {width}: in-app route, search, roster, providers, theme, draft restoration', flush=True)
