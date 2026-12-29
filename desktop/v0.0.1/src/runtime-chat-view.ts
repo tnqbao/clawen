@@ -5,7 +5,7 @@ import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSe
 import { renderMarkdown } from './runtime-markdown.js';
 import { renderTeamInput } from './team-transcript.js';
 import { copyText } from './runtime-code.js';
-import { projectSidebar } from './runtime-projects-view.js';
+import { projectSidebar, type ProjectChatGroup } from './runtime-projects-view.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { chatToolLabel } from './tool-display.js';
 import { groupToolActivity } from './runtime-tools.js';
@@ -156,7 +156,7 @@ export function actionButton(action: string, label: string, className = ''): HTM
     return button;
 }
 
-function sessionRow(session: ChatSession, selected: string, openSessions: Set<string>): HTMLElement {
+function sessionRow(session: ChatSession, selected: string, openSessions: Set<string>, agent?: AgentIdentity): HTMLElement {
     const row = create('button', 'agent-session-row');
     row.type = 'button';
     row.dataset.session = session.id;
@@ -173,7 +173,10 @@ function sessionRow(session: ChatSession, selected: string, openSessions: Set<st
 
     const info = create('span', 'agent-session-info');
     info.append(create('strong', '', session.title || t('New chat', 'Hội thoại mới')));
-    if ('personal' in session && session.personal) info.append(create('small', '', t('Personal', 'Cá nhân')));
+    if (agent) {
+        info.append(create('small', '', [agent.name, projectName(session.workingDir)].filter(Boolean).join(' · ')));
+        row.append(avatar(agent, 'team-chat-avatar'));
+    } else if (session.personal) info.append(create('small', '', t('Personal', 'Cá nhân')));
     else if (session.workingDir) info.append(create('small', '', projectName(session.workingDir)));
 
     row.append(statusDot(session.status), info, create('time', '', timeLabel(session.updatedAt)));
@@ -185,17 +188,96 @@ export interface SidebarDraft {
     agentId: string;
     title: string;
     selected: boolean;
+    team?: boolean;
+    projectId?: string;
 }
 
-function draftRow(draft: SidebarDraft): HTMLElement {
+function draftRow(draft: SidebarDraft, agent?: AgentIdentity): HTMLElement {
     const row = create('button', 'agent-session-row agent-draft-row' + (draft.selected ? ' selected' : ''));
     row.type = 'button';
     row.dataset.draftTab = draft.id;
     row.setAttribute('aria-current', String(draft.selected));
     const info = create('span', 'agent-session-info');
     info.append(create('strong', '', draft.title || t('New chat', 'Hội thoại mới')));
+    if (agent) {
+        row.append(avatar(agent, 'team-chat-avatar'));
+        info.append(create('small', '', agent.name));
+    }
     row.append(create('span', 'draft-dot'), info, create('small', 'agent-draft-label', t('Draft', 'Bản nháp')));
     return row;
+}
+
+interface ProjectConversations extends ProjectChatGroup {
+    managed: {session: ChatSession; agent?: AgentIdentity}[];
+    matchesProject: boolean;
+}
+
+function projectChatGroups(
+    agents: AgentIdentity[], sessions: ChatSession[], drafts: SidebarDraft[], projects: StoredProject[],
+    workspaces: StoredWorkspace[], selected: string, openSessions: Set<string>, selectedWorkspace: string,
+    query: string, expandedActivity: ReadonlyMap<string, string | undefined>,
+): ProjectChatGroup[] {
+    const identities = new Map(agents.map(agent => [agent.id, agent]));
+    const workspaceMap = new Map(workspaces.map(workspace => [workspace.id, workspace]));
+    const roots = new Map<string, StoredWorkspace>();
+    const groups = new Map<string, ProjectConversations>();
+    const names = new Map(projects.map(project => [project.id, project]));
+    for (const workspace of workspaces) {
+        if (!workspace.projectId) continue;
+        if (!roots.has(workspace.projectId) || workspace.path === names.get(workspace.projectId)?.rootDir) roots.set(workspace.projectId, workspace);
+    }
+    const groupFor = (id: string): ProjectConversations => {
+        const existing = groups.get(id);
+        if (existing) return existing;
+        const project = names.get(id);
+        const name = project?.name || (id ? t('Unavailable project', 'Dự án không khả dụng') : t('Project setup', 'Thiết lập dự án'));
+        const group = {
+            id, name, path: project?.rootDir || '', workspaceId: roots.get(id)?.id,
+            children: [], managed: [], active: Boolean(id && workspaceMap.get(selectedWorkspace)?.projectId === id),
+            latest: '', matchesProject: !query || [name, project?.rootDir].join(' ').toLocaleLowerCase().includes(query),
+        } as ProjectConversations;
+        groups.set(id, group);
+        return group;
+    };
+    for (const project of projects) groupFor(project.id);
+    const matches = (agentId: string, ...parts: string[]) => !query
+        || [identities.get(agentId)?.name, ...parts].join(' ').toLocaleLowerCase().includes(query);
+
+    for (const draft of drafts) {
+        if (!draft.projectId && !draft.team) continue;
+        const group = groupFor(draft.projectId || '');
+        if (!group.matchesProject && !matches(draft.agentId, draft.title)) continue;
+        group.active ||= draft.selected;
+        group.children.push(draftRow(draft, identities.get(draft.agentId)));
+    }
+    for (const session of sessions) {
+        const projectId = session.projectId || workspaceMap.get(session.workspaceId || '')?.projectId || '';
+        if (!projectId && !session.teamManaged && !session.teamSource) continue;
+        const group = groupFor(projectId);
+        if (!group.matchesProject && !matches(session.agentId, session.title, session.workingDir, session.provider)) continue;
+        group.active ||= session.id === selected;
+        group.latest = session.updatedAt > group.latest ? session.updatedAt : group.latest;
+        const agent = identities.get(session.agentId);
+        if (session.teamManaged) group.managed.push({session, agent});
+        else group.children.push(sessionRow(session, selected, openSessions, agent));
+    }
+    for (const group of groups.values()) {
+        const internal = group.managed;
+        if (!internal.length) continue;
+        const details = create('details', 'agent-team-history');
+        details.dataset.teamHistory = group.id;
+        const preference = expandedActivity.get(group.id);
+        if (preference !== undefined) details.dataset.userExpanded = preference;
+        details.open = !!query || internal.some(({session}) => session.id === selected) || preference === 'true';
+        const summary = create('summary', 'agent-team-summary', t('Agent activity', 'Hoạt động agent'));
+        summary.append(create('span', 'agent-team-count', String(internal.length)));
+        summary.addEventListener('click', () => details.dataset.userExpanded = String(!details.open));
+        if (internal.some(({session}) => session.status === 'running')) summary.append(statusDot('running'));
+        details.append(summary, ...internal.map(({session, agent}) => sessionRow(session, selected, openSessions, agent)));
+        group.children.push(details);
+    }
+    return [...groups.values()].filter(group => group.matchesProject || group.children.length)
+        .filter(group => group.id || group.children.length);
 }
 
 export function renderSidebar(
@@ -216,13 +298,15 @@ export function renderSidebar(
         group.dataset.agentGroup, group.dataset.userCollapsed,
     ]));
     const previousTeam = new Map([...list.querySelectorAll<HTMLDetailsElement>('details[data-team-history]')].map(group => [
-        group.dataset.teamHistory, group.dataset.userExpanded,
+        group.dataset.teamHistory || '', group.dataset.userExpanded,
     ]));
+    const workspaceProjects = new Map(workspaces.map(workspace => [workspace.id, workspace.projectId]));
     const providerNames = new Map(providers.map(provider => [provider.id, provider.name]));
     const byAgent = new Map<string, ChatSession[]>();
     const draftsByAgent = new Map<string, SidebarDraft[]>();
 
     for (const draft of drafts) {
+        if (draft.team || draft.projectId) continue;
         const related = draftsByAgent.get(draft.agentId) || [];
         related.push(draft);
         draftsByAgent.set(draft.agentId, related);
@@ -239,10 +323,12 @@ export function renderSidebar(
     for (const agent of agents) {
         const allChats = byAgent.get(agent.id) || [];
         const identityMatches = [agent.name, agent.role, providerNames.get(agent.provider || '')].join(' ').toLocaleLowerCase().includes(query);
+        const personal = allChats.filter(session => !session.teamManaged && !session.teamSource && !session.projectId
+            && !workspaceProjects.get(session.workspaceId || ''));
         const chats = query && !identityMatches
-            ? allChats.filter(session => [session.title, session.workingDir, providerNames.get(session.provider)]
+            ? personal.filter(session => [session.title, session.workingDir, providerNames.get(session.provider)]
                 .join(' ').toLocaleLowerCase().includes(query))
-            : allChats;
+            : personal;
 
         const pending = (draftsByAgent.get(agent.id) || []).filter(draft => !query || identityMatches || draft.title.toLocaleLowerCase().includes(query));
         if (query && !identityMatches && !chats.length && !pending.length) continue;
@@ -287,29 +373,14 @@ export function renderSidebar(
         const children = create('div', 'agent-session-list');
         children.hidden = !expanded;
         for (const draft of pending) children.append(draftRow(draft));
-        const teamChats = chats.filter(session => session.teamManaged);
-        for (const session of chats) {
-            if (!session.teamManaged) children.append(sessionRow(session, selected, openSessions));
-        }
-        if (teamChats.length) {
-            const team = create('details', 'agent-team-history');
-            team.dataset.teamHistory = agent.id;
-            const preference = previousTeam.get(agent.id);
-            if (preference !== undefined) team.dataset.userExpanded = preference;
-            team.open = !!query || teamChats.some(session => session.id === selected) || preference === 'true';
-            const runningCount = teamChats.filter(session => session.status === 'running').length;
-            const summary = create('summary', 'agent-team-summary', t('Team activity', 'Hoạt động nhóm'));
-            summary.append(create('span', 'agent-team-count', String(teamChats.length)));
-            summary.addEventListener('click', () => team.dataset.userExpanded = String(!team.open));
-            if (runningCount) summary.append(statusDot('running'));
-            team.append(summary, ...teamChats.map(session => sessionRow(session, selected, openSessions)));
-            children.append(team);
-        }
+        for (const session of chats) children.append(sessionRow(session, selected, openSessions));
         group.append(header, children);
         groups.push(group);
     }
 
-    if (!groups.length) {
+    const projectGroups = projectChatGroups(agents, sessions, drafts, projects, workspaces, selected, openSessions,
+        selectedWorkspace, query, previousTeam);
+    if (!groups.length && (!query || !projectGroups.length)) {
         const empty = create('div', 'sidebar-empty');
         empty.append(
             create('strong', '', query ? t('No results', 'Không tìm thấy kết quả') : t('No AI agents yet', 'Chưa có AI agent')),
@@ -320,9 +391,7 @@ export function renderSidebar(
     }
 
     const projectPreferences = new Map([...list.querySelectorAll<HTMLDetailsElement>('details[data-project-id]')].map(group => [group.dataset.projectId || '', group.open]));
-    list.replaceChildren(...groups, projectSidebar({
-        projects, workspaces, selectedWorkspace, query, previous: projectPreferences,
-    }));
+    list.replaceChildren(...groups, projectSidebar(projectGroups, query, projectPreferences));
 }
 
 const toolStatusLabels: Record<ToolStatus, string> = {

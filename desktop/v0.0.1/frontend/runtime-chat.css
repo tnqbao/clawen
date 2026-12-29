@@ -203,6 +203,10 @@
 .agent-session-row:hover time, .agent-session-row:focus-visible time { display: inline; }
 .agent-session-row .session-dot { width: 6px; height: 6px; }
 .agent-draft-row .draft-dot { width: 6px; height: 6px; border: 1px solid var(--muted); border-radius: 50%; flex: none; }
+/* Team coordinator chats and worker transcripts have their own sidebar. */
+.project-sidebar-children .agent-session-row { min-height: 36px; gap: 6px; padding: 4px 6px; }
+.project-sidebar-children .agent-session-info small { display: block; font-size: 10px; color: var(--muted); line-height: 13px; }
+.team-chat-avatar { width: 18px; height: 18px; object-fit: contain; border-radius: 5px; flex: none; }
 .agent-team-history { margin: 2px 0 4px; }
 .agent-team-summary { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 7px; border-radius: 5px; color: var(--muted); font-size: 11.5px; cursor: pointer; list-style: none; }
 .agent-team-summary::before { content: ''; width: 6px; height: 6px; border-right: 1.3px solid currentColor; border-bottom: 1.3px solid currentColor; transform: rotate(-45deg); flex: none; }
@@ -807,3 +811,6 @@
 .fork-dialog-cancel { background: var(--chat); color: var(--text); }
 .fork-dialog-submit { background: var(--accent); color: var(--action-text); border-color: transparent !important; }
 .fork-dialog-actions button:disabled { opacity: .5; }
+
+.project-sidebar-project.selected { background: var(--selected); }
+.project-sidebar-project > .project-sidebar-control { flex: none; }

@@ -22,9 +22,11 @@ interface Context {
     sessionId: string;
     agent: AgentIdentity;
     workspace?: StoredWorkspace;
+    workingDir?: string;
     providers: Provider[];
     selectedProvider: string;
     managed?: boolean;
+    teamSource?: boolean;
 }
 interface ModeState { visible: boolean; mode: Mode; eligible: boolean; hint: string; count: number; setup?: 'project' | 'team' | 'provider' }
 
@@ -144,9 +146,20 @@ export class LeadChat {
             setup = 'provider';
             hint = t('Connect a provider for this agent.', 'Kết nối provider cho agent này.');
         }
-        const selected = this.modes.get(tabId);
-        const mode = selected?.agentId === agent.id && selected.workspaceId === workspace?.id ? selected.mode : 'direct';
+        const mode = this.selectedMode(tabId, agent.id, workspace?.id)
+            || (context.teamSource || this.pending.has(context.sessionId) ? 'team' : 'direct');
         return { visible: true, mode, eligible, hint, count: available.length, setup };
+    }
+
+    selectedMode(tabId: string, agentId: string, workspaceId?: string): Mode | undefined {
+        const selected = this.modes.get(tabId);
+        return selected?.agentId === agentId && selected.workspaceId === workspaceId ? selected.mode : undefined;
+    }
+
+    teamSessionIds(): Set<string> {
+        const ids = new Set(this.pending.keys());
+        for (const run of this.runs) if (run.sourceSessionId) ids.add(run.sourceSessionId);
+        return ids;
     }
 
     setMode(context: Context, mode: Mode): void {
@@ -221,7 +234,7 @@ export class LeadChat {
             const button = action(caption, () => {
                 if (setup === 'provider') window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { section: 'providers' } }));
                 else window.dispatchEvent(new CustomEvent('clawen:manage-projects', {
-                    detail: { projectId: context.workspace?.projectId, projectFolder: context.workspace?.path, agentId: context.agent.id },
+                    detail: { projectId: context.workspace?.projectId, projectFolder: context.workspace?.path || context.workingDir || undefined, agentId: context.agent.id },
                 }));
             });
             button.title = state.hint;
