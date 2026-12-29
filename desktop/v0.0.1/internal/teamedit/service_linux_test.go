@@ -65,7 +65,7 @@ func completeFixture(t *testing.T, withQueuedTask bool) fixture {
 	task := snapshot.Tasks[0]
 	attempt, err := store.StartTeamAttempt(ctx, teamdomain.StartAttempt{TaskID: task.ID, Provider: "codex", Key: "attempt"})
 	attempt = must(t, attempt, err)
-	session, err := store.CreateSession(ctx, chatstore.SessionInput{AgentID: worker.ID, WorkspaceID: workspace.ID, Provider: "codex"})
+	session, err := store.CreateTeamSession(ctx, chatstore.SessionInput{AgentID: worker.ID, WorkspaceID: workspace.ID, Provider: "codex"})
 	session = must(t, session, err)
 	turn, err := store.StartTurn(ctx, session.ID, "inspect")
 	turn = must(t, turn, err)
