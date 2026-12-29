@@ -373,7 +373,7 @@ func TestBatchRestartCannotReplayConsumedReview(t *testing.T) {
 	d := approve(t, f, requestReview(t, f))
 	// Simulate a process interruption after a durable consume but before any
 	// filesystem write. Recovery may not automatically apply the old grant.
-	snap, err := f.store.TeamSnapshot(ctx, d.RunID)
+	snap, err := f.store.TeamSnapshotForEdit(ctx, d.RunID)
 	snap = must(t, snap, err)
 	a := snap.Approvals[0]
 	_, err = f.store.ConsumeTeamApproval(ctx, teamdomain.ApprovalConsume{ApprovalID: a.ID, WorkspaceID: a.WorkspaceID,

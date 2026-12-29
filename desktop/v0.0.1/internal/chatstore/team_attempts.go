@@ -274,7 +274,7 @@ func refreshDependencies(ctx context.Context, tx *sql.Tx, runID string, now int6
 	UPDATE team_tasks SET status=CASE WHEN id IN (SELECT id FROM blocked) THEN 'blocked' ELSE 'queued' END,updated_at=?
 	WHERE run_id=? AND ((status='queued' AND id IN (SELECT id FROM blocked)) OR (status='blocked' AND id NOT IN (SELECT id FROM blocked)))
 	RETURNING ` + teamTaskColumns
-	tasks, err := teamList(ctx, tx, statement, scanTeamTask, runID, runID, now, runID)
+	tasks, err := queryList(ctx, tx, statement, scanTeamTask, runID, runID, now, runID)
 	if err != nil {
 		return err
 	}
