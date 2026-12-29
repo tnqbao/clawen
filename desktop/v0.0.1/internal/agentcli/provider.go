@@ -84,8 +84,9 @@ type eventParser interface {
 }
 
 type Registry struct {
-	adapters []adapter
-	lookPath func(string) (string, error)
+	adapters      []adapter
+	lookPath      func(string) (string, error)
+	lookupPackage func(ProviderID) (string, error)
 
 	mu           sync.RWMutex
 	settingsPath string
@@ -98,11 +99,12 @@ type Registry struct {
 // Installed means the CLI executable is available, not that it is authenticated.
 func NewRegistry() *Registry {
 	return &Registry{
-		adapters:   []adapter{codexAdapter{}, claudeAdapter{}},
-		lookPath:   lookupProviderExecutable,
-		settings:   make(map[ProviderID]ProviderConfig),
-		auth:       make(map[ProviderID]authRecord),
-		authChecks: make(map[ProviderID]uint64),
+		adapters:      []adapter{codexAdapter{}, claudeAdapter{}},
+		lookPath:      lookupProviderExecutable,
+		lookupPackage: lookupPackagedProvider,
+		settings:      make(map[ProviderID]ProviderConfig),
+		auth:          make(map[ProviderID]authRecord),
+		authChecks:    make(map[ProviderID]uint64),
 	}
 }
 

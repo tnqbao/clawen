@@ -475,7 +475,12 @@ export class ProviderSettings {
 
         const path = node('span', 'provider-card-path', provider.executablePath || t("Executable not found", 'Không tìm thấy executable'));
         path.title = provider.executablePath;
-        const source = node('small', 'setup-muted', provider.source === 'custom' ? t("Custom path", 'Đường dẫn tùy chỉnh') : t("Automatically via PATH", 'Tự động qua PATH'));
+        const sourceLabel = {
+            custom: t("Custom path", 'Đường dẫn tùy chỉnh'),
+            path: t("Automatically via PATH", 'Tự động qua PATH'),
+            'desktop-app': t("Bundled with desktop app", 'Đi kèm ứng dụng desktop'),
+        }[provider.source];
+        const source = node('small', 'setup-muted', sourceLabel);
         const auth = node('small', 'provider-auth-label', authenticationLabel(provider));
         auth.dataset.auth = provider.authStatus || 'not_checked';
         info.append(heading, path, source, auth);
@@ -535,13 +540,13 @@ export class ProviderSettings {
 
         const pathSection = node('div', 'provider-path-section');
         const pathHeading = node('h3', '', 'Executable');
-        const path = node('output', 'provider-path-value', draft.executablePath || t("Auto-detect via PATH", 'Tự động phát hiện qua PATH'));
+        const path = node('output', 'provider-path-value', draft.executablePath || t("Auto-detect", 'Tự động phát hiện'));
         path.id = 'providerExecutablePath';
         path.setAttribute('aria-label', t("Executable path", 'Đường dẫn executable'));
         path.title = draft.executablePath;
         pathSection.append(pathHeading, path);
 
-        if (!draft.executablePath && provider.source === 'path' && provider.executablePath) {
+        if (!draft.executablePath && provider.source !== 'custom' && provider.executablePath) {
             pathSection.append(node('small', 'setup-muted', t(`Detected path: ${provider.executablePath}`, `Đường dẫn phát hiện: ${provider.executablePath}`)));
         }
 
@@ -551,7 +556,7 @@ export class ProviderSettings {
         choose.disabled = !!this.operation;
         choose.addEventListener('click', () => void this.pickExecutable(draft));
 
-        const reset = button(t("Use PATH", 'Dùng PATH'));
+        const reset = button(t("Auto-detect", 'Tự động phát hiện'));
         reset.id = 'providerResetPath';
         reset.disabled = !!this.operation || !draft.executablePath;
         reset.addEventListener('click', () => {

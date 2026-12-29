@@ -9,6 +9,7 @@ import (
 )
 
 type launchSpec struct {
+	source     ProviderSource
 	path       string
 	executable string
 	prefix     []string

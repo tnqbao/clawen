@@ -17,8 +17,9 @@ const (
 type ProviderSource string
 
 const (
-	SourcePath   ProviderSource = "path"
-	SourceCustom ProviderSource = "custom"
+	SourcePath       ProviderSource = "path"
+	SourceCustom     ProviderSource = "custom"
+	SourceDesktopApp ProviderSource = "desktop-app"
 )
 
 var (
@@ -127,23 +128,37 @@ func (r *Registry) config(id ProviderID) ProviderConfig {
 }
 
 func (r *Registry) resolve(a adapter, config ProviderConfig) (launchSpec, error) {
-	if config.ExecutablePath == "" {
-		path, err := r.lookPath(a.provider().Executable)
-		if err != nil || !filepath.IsAbs(path) {
+	if config.ExecutablePath != "" {
+		path, err := validateExecutable(a.provider(), config.ExecutablePath)
+		if err != nil || path != config.ExecutablePath {
 			return launchSpec{}, ErrProviderNotInstalled
 		}
 
-		// PATH is the user's existing CLI discovery mechanism; a package
-		// manager may expose a supported CLI through a symlink or launcher.
-		return resolveLauncher(a.provider(), filepath.Clean(path))
+		spec, err := resolveLauncher(a.provider(), path)
+		spec.source = SourceCustom
+		return spec, err
 	}
 
-	path, err := validateExecutable(a.provider(), config.ExecutablePath)
-	if err != nil || path != config.ExecutablePath {
+	path, err := r.lookPath(a.provider().Executable)
+	if err == nil && filepath.IsAbs(path) {
+		// Preserve the existing PATH launcher mechanism, including npm.
+		spec, err := resolveLauncher(a.provider(), filepath.Clean(path))
+		if err == nil {
+			spec.source = SourcePath
+			return spec, nil
+		}
+	}
+
+	// An explicitly chosen path remains authoritative, even when broken.
+	// Only automatic discovery falls back to an official installed desktop CLI.
+	path, err = r.lookupPackage(a.provider().ID)
+	if err != nil || !filepath.IsAbs(path) {
 		return launchSpec{}, ErrProviderNotInstalled
 	}
 
-	return resolveLauncher(a.provider(), path)
+	spec, err := resolveLauncher(a.provider(), path)
+	spec.source = SourceDesktopApp
+	return spec, err
 }
 
 func (r *Registry) setting(a adapter, config ProviderConfig) ProviderSetting {
@@ -161,8 +176,11 @@ func (r *Registry) setting(a adapter, config ProviderConfig) ProviderSetting {
 	result.Installed = err == nil
 	result.AuthStatus = r.authStatus(config, launcher, result.Installed)
 
-	if result.Source == SourcePath {
+	if config.ExecutablePath == "" {
 		result.ExecutablePath = launcher.path
+		if result.Installed {
+			result.Source = launcher.source
+		}
 	}
 
 	return result
