@@ -9,7 +9,7 @@ const displayURL = 'data:text/javascript;base64,' + Buffer.from(displaySource).t
 const { toolActionDisplay, officeToolDisplay, localizeActivityLabel, normalizeToolAction, normalizeToolDetails, chatToolLabel } = await import(displayURL);
 const compiled = (await readFile(new URL('../frontend/runtime-tools.js', import.meta.url), 'utf8'))
     .replace('./tool-display.js', displayURL);
-const { ToolActivityIndex, groupToolActivity } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+const { ToolActivityIndex, groupToolActivity, partitionToolActivity } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const index = new ToolActivityIndex();
 const event = (sessionId, turnId, toolId, toolCategory, toolStatus) => ({
@@ -140,3 +140,19 @@ const distinct = ['update_plan','tool_search','tool_search','image_generation'].
 }));
 assert.deepEqual(groupToolActivity(distinct).map(group=>group.tools.length),[1,2,1]);
 console.log('PASS native generic labels, exact detail whitelist and distinct timeline grouping');
+
+const sequence = normalizeToolDetails({tool:'command_execution', commandSteps:['cd','rg --files'], commandOmitted:true});
+assert.deepEqual(sequence.commandSteps,['cd','rg --files']);
+assert.equal(normalizeToolDetails({tool:'command_execution',commandSteps:['cd','cat private-secret/.env']}).commandSteps,undefined);
+assert.equal(normalizeToolDetails({tool:'command_execution',commandSteps:Array(9).fill('ls')}).commandSteps,undefined);
+index.accept({...event('F','turn-5','tool-1','command','running'),toolDetails:sequence,toolAction:'list-files'});
+index.accept({...event('F','turn-5','tool-1','command','failed'),toolDetails:{tool:'command_execution',exitCode:1,failure:'exit'}});
+assert.deepEqual(tool('F','turn-5','tool-1').details.commandSteps,['cd','rg --files']);
+const internal = {...step('internal','tool','generic'),details:{tool:'exec',outputOmitted:true}};
+const failing = {...internal,id:'failure',status:'failed'};
+const active = {...internal,id:'active',status:'running'};
+const command = {...step('command','command','list-files'),details:sequence};
+const partition = partitionToolActivity([internal,command,failing,active]);
+assert.deepEqual(partition.supplemental,[internal]);
+assert.deepEqual(partition.visible,[command,failing,active]);
+console.log('PASS compound previews survive lifecycle and opaque completed provider calls remain inspectable');

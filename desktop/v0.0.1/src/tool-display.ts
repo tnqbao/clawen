@@ -136,7 +136,7 @@ export function chatToolLabel(action: unknown, category: ToolCategory, detail?: 
 }
 
 const detailCommands = new Set([
-    'ls', 'ls -l', 'ls -a', 'ls -la', 'ls -al', 'tree', 'find', 'fd', 'cat', 'head', 'tail', 'less', 'more',
+    'cd', 'ls', 'ls -l', 'ls -a', 'ls -la', 'ls -al', 'tree', 'find', 'fd', 'cat', 'head', 'tail', 'less', 'more',
     'sed -n', 'rg', 'rg --files', 'grep', 'ag', 'git status', 'git status --short', 'git status -s', 'git diff', 'git diff --stat', 'git log', 'git show',
     'go test', 'go test ./...', 'go build', 'go build ./...',
     'npm test', 'npm run test', 'npm run build', 'npm build', 'pnpm test', 'pnpm run test', 'pnpm run build', 'pnpm build',
@@ -168,15 +168,19 @@ export function normalizeToolDetails(value: unknown): ToolDetails | undefined {
     if (!value || typeof value !== 'object') return undefined;
     const detail = value as Partial<ToolDetails>;
     if (typeof detail.tool !== 'string' || !detailTools.has(detail.tool)) return undefined;
-    const command = typeof detail.command === 'string' && detail.command.length <= 100 &&
-        (detailCommands.has(detail.command) || exactMatch(safeDelay, detail.command)) ? detail.command : undefined;
+    const safeCommand = (value: unknown): value is string => typeof value === 'string' && value.length <= 100 &&
+        (detailCommands.has(value) || exactMatch(safeDelay, value));
+    const command = safeCommand(detail.command) ? detail.command : undefined;
+    const commandSteps = Array.isArray(detail.commandSteps) && detail.commandSteps.length >= 2 &&
+        detail.commandSteps.length <= 8 && detail.commandSteps.every(safeCommand) ? detail.commandSteps : undefined;
     const output = Array.isArray(detail.outputPreview) ? detail.outputPreview.slice(0,6).filter(safeOutputLine) : undefined;
     const waitSeconds = typeof detail.waitSeconds === 'number' && Number.isFinite(detail.waitSeconds) &&
         detail.waitSeconds >= 0 && detail.waitSeconds <= 3600 ? detail.waitSeconds : undefined;
     const failure = detail.failure === 'exit' || detail.failure === 'provider' || detail.failure === 'cancelled' ||
         detail.failure === 'missing-result' ? detail.failure : undefined;
     return {
-        tool: detail.tool, command, commandOmitted: detail.commandOmitted === true || (!!detail.command && !command),
+        tool: detail.tool, command, commandSteps, commandOmitted: detail.commandOmitted === true || (!!detail.command && !command) ||
+            (!!detail.commandSteps && !commandSteps),
         waitSeconds, exitCode: boundedInt(detail.exitCode, -2147483648, 2147483647),
         outputBytes: boundedInt(detail.outputBytes, 0, 8 << 20), outputLines: boundedInt(detail.outputLines, 0, 8 << 20),
         outputPreview: output, outputOmitted: detail.outputOmitted === true ||
@@ -191,6 +195,7 @@ export function mergeToolDetails(previous: ToolDetails | undefined, incoming: To
     const result = { ...previous };
     if (previous.tool === 'tool_call' && incoming.tool !== 'tool_call') result.tool = incoming.tool;
     result.command = previous.command ?? incoming.command;
+    result.commandSteps = previous.commandSteps ?? incoming.commandSteps;
     result.commandOmitted ||= incoming.commandOmitted;
     result.waitSeconds ??= incoming.waitSeconds;
     result.exitCode = incoming.exitCode ?? previous.exitCode;

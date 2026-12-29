@@ -111,6 +111,7 @@ export type ToolAction = 'list-files' | 'read-file' | 'search-code' | 'git-statu
 export interface ToolDetails {
     tool: string;
     command?: string;
+    commandSteps?: string[];
     commandOmitted?: boolean;
     waitSeconds?: number;
     exitCode?: number;

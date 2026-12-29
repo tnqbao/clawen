@@ -198,8 +198,12 @@ func codexToolDetails(itemType, name, command string, action toolaction.Action, 
 		detail.Tool = name
 	}
 	detail.Command, detail.CommandOmitted = commandPreview(command)
+	if detail.Command == "" && command != "" {
+		detail.CommandSteps, _ = compoundCommandMetadata(command)
+	}
 	if command == "" && previous != nil {
 		detail.Command, detail.CommandOmitted = previous.Command, previous.CommandOmitted
+		detail.CommandSteps = previous.CommandSteps
 	}
 	if itemType == "command_execution" || shellTool(name) || (itemType == "tool_call" && detail.Command != "") {
 		if detail.Command == "" {

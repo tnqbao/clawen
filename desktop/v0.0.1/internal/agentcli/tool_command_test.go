@@ -56,3 +56,48 @@ func TestCommandAction(t *testing.T) {
 		}
 	}
 }
+
+func TestCompoundCommandSummary(t *testing.T) {
+	cases := []struct {
+		command string
+		action  toolaction.Action
+		preview string
+	}{
+		{"/bin/bash -lc 'cd /private-secret && rg private-secret src'", toolaction.SearchCode, "cd | rg"},
+		{"cd /private-secret && ls -la && rg --files", toolaction.ListFiles, "cd | ls -la | rg --files"},
+		{"cd /private-secret; git status --short; git diff -- private-secret", toolaction.Generic, "cd | git status --short | git diff"},
+		{"cd /private-secret && go test ./...", toolaction.Test, "cd | go test ./..."},
+		{"echo 'private-secret; rg' && cat private-secret", toolaction.Generic, "echo | cat"},
+		{"sleep 5; echo private-secret", toolaction.Generic, "sleep 5 | echo"},
+		{"cat private-secret | grep sk-protected", toolaction.Generic, ""},
+		{"cd /private-secret || rg private-secret", toolaction.Generic, ""},
+		{"cd /private-secret && cat $SECRET", toolaction.Generic, ""},
+		{"ls & cat private-secret", toolaction.Generic, ""},
+		{"ls; printenv", toolaction.Generic, ""},
+		{"ls; cat private-secret/.env > token", toolaction.Generic, ""},
+		{"find . -delete; ls", toolaction.Generic, ""},
+		{"bash -lc 'ls; bash -lc \"cat private-secret\"'", toolaction.Generic, ""},
+		{strings.Repeat("ls;", 9) + "ls", toolaction.Generic, ""},
+	}
+	for _, c := range cases {
+		steps, action := compoundCommandMetadata(c.command)
+		if got := strings.Join(steps, " | "); got != c.preview || action != c.action || commandAction(c.command) != c.action {
+			t.Errorf("%q: %q / %q; want %q / %q", c.command, got, action, c.preview, c.action)
+		}
+	}
+}
+
+func TestCompoundDetailsRetainSafeSequence(t *testing.T) {
+	command := "/bin/bash -lc 'cd /private-secret && rg sk-protected src'"
+	start := codexToolDetails("command_execution", "", command, commandAction(command), ToolRunning, nil, nil, nil, nil, nil)
+	exit := 1
+	final := codexToolDetails("command_execution", "", "", toolaction.SearchCode, ToolFailed, &exit, nil, nil, nil, start)
+	if !toolaction.ValidDetails(final) || strings.Join(final.CommandSteps, " | ") != "cd | rg" ||
+		final.Command != "" || !final.CommandOmitted || final.ExitCode == nil || *final.ExitCode != 1 {
+		t.Fatalf("compound evidence lost: %+v", final)
+	}
+	invalid := &toolaction.Details{Tool: "command_execution", CommandSteps: []string{"cd", "cat /private-secret"}}
+	if toolaction.ValidDetails(invalid) {
+		t.Fatal("untrusted command step accepted")
+	}
+}
