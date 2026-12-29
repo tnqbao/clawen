@@ -75,6 +75,16 @@ function editableProfile(host: Host): HostProfile {
     return profile;
 }
 
+function compareHosts(a: Host, b: Host): number {
+    if (a.id === b.id) return 0;
+    if (a.kind === 'local') return -1;
+    if (b.kind === 'local') return 1;
+
+    if (a.name < b.name) return -1;
+    if (a.name > b.name) return 1;
+    return a.id < b.id ? -1 : 1;
+}
+
 function discoveryNotice(result: Discovery): { text: string; error: boolean } {
     if (result.status === 'unsupported') return { text: hostText.unsupportedWSL, error: false };
     if (result.status !== 'available') return { text: hostText.unavailableWSL, error: true };
@@ -134,7 +144,7 @@ class HostSettings {
     }
 
     private async refreshHosts(): Promise<void> {
-        this.hosts = await this.native.ListWorkspaceHosts() ?? [];
+        this.hosts = (await this.native.ListWorkspaceHosts() ?? []).sort(compareHosts);
     }
 
     private resetEditor(profile?: HostProfile): void {
@@ -165,8 +175,8 @@ class HostSettings {
     private async saveProfile(profile: HostProfile): Promise<void> {
         const saved = await this.native.SaveWorkspaceHost(profile);
         this.results.delete(saved.id);
+        this.hosts = [...this.hosts.filter(host => host.id !== saved.id), saved].sort(compareHosts);
         this.resetEditor();
-        await this.refreshHosts();
         this.message(hostText.profileSaved);
     }
 
@@ -179,8 +189,9 @@ class HostSettings {
     private async removeHost(id: string): Promise<void> {
         await this.native.DeleteWorkspaceHost(id);
         this.results.delete(id);
+        this.hosts = this.hosts.filter(host => host.id !== id);
         this.removing = '';
-        await this.refreshHosts();
+        this.message(hostText.profileRemoved);
     }
 
     private confirmRemoval(id: string): void {

@@ -18,8 +18,9 @@ window.__providerTestMode='existing';
     window.hostCalls = calls;
     window.hostDiscovery = {supported:true,available:true,status:'available',distributions:['Ubuntu Fixture']};
     window.hostSaveFailure = false;
+    window.hostListFailure = false;
     Object.assign(window.go.main.Runtime,{
-        async ListWorkspaceHosts() { calls.list++; return structuredClone(hosts); },
+        async ListWorkspaceHosts() { calls.list++; if (window.hostListFailure) throw new Error("Fixture list failed"); return structuredClone(hosts); },
         async SaveWorkspaceHost(profile) {
             calls.save.push(structuredClone(profile));
             if (window.hostSaveFailure) throw new Error('Fixture save failed');
@@ -54,6 +55,8 @@ def run():
                 settings=page.locator('#providerSettingsPage')
                 settings.locator('[data-section=hosts]').click()
                 expect(settings).to_contain_text('Execution available')
+                list_count = page.evaluate('hostCalls.list')
+                page.evaluate('window.hostListFailure=true')
                 assert page.evaluate('hostCalls.test.length === 0 && hostCalls.discover === 0')
                 settings.get_by_role('button',name='+ Add host',exact=True).click()
                 settings.get_by_label('Display name').fill('Preserved draft')
@@ -89,6 +92,8 @@ def run():
                 page.evaluate('window.hostSaveFailure=false')
                 settings.get_by_role('button',name='Save profile').click()
                 expect(settings).to_contain_text('Fixture WSL')
+                expect(settings).to_contain_text('Profile saved. No connection was made.')
+                assert page.evaluate('hostCalls.list') == list_count
                 expect(settings).to_contain_text('Saved profile · remote execution unavailable')
                 assert page.evaluate('hostCalls.test.length === 0 && hostCalls.discover === 4')
                 assert page.evaluate("hostCalls.save.every(p=>p.kind!=='wsl' || !p.host && !p.user && !p.port)")
@@ -117,6 +122,8 @@ def run():
                 row.get_by_role('button',name='Remove',exact=True).click()
                 row.get_by_role('button',name='Confirm remove',exact=True).click()
                 expect(row).to_have_count(0)
+                expect(settings).to_contain_text('Profile removed.')
+                assert page.evaluate('hostCalls.list') == list_count
                 assert page.evaluate('hostCalls.remove.length') == 1
                 assert page.evaluate('providerTest.calls.send') == 0
                 assert not errors, errors
