@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 
 export type Mascot = 'black' | 'orange' | 'cat4' | 'calico' | 'cat5' | 'cat6';
 
@@ -74,18 +74,16 @@ export const MASCOTS: readonly Mascot[] = ['black', 'orange', 'cat4', 'calico', 
 export function permissionDescription(providerId: string): string {
     switch (providerId) {
         case 'claude':
-            return t('Can read and search files. File edits and shell commands are disabled.',
-                'Có thể đọc và tìm kiếm tệp. Không được sửa tệp hoặc chạy lệnh shell.');
+            return translate('roster_client_can_read_and_search_files_file_edits');
         case 'codex':
-            return t('Can inspect files and run read-only commands. File edits are blocked.',
-                'Có thể kiểm tra tệp và chạy lệnh chỉ đọc. Không được sửa tệp.');
+            return translate('roster_client_can_inspect_files_and_run_read_only');
         default:
-            return t('Select a provider to use this agent.', 'Chọn provider để sử dụng agent này.');
+            return translate('roster_client_select_a_provider_to_use_this_agent');
     }
 }
 
 export function permissionLimit(): string {
-    return t('Direct writes are blocked. Where supported, reviewed project changes are applied only in Tasks after explicit approval.', 'Ghi trực tiếp bị chặn. Nếu nền tảng hỗ trợ, thay đổi dự án có duyệt chỉ được áp dụng trong Tác vụ sau khi phê duyệt rõ ràng.');
+    return translate('roster_client_direct_writes_are_blocked_where_supported_reviewed');
 }
 
 // Native picker and backend revalidate the resolved folder. This lexical check
@@ -98,6 +96,5 @@ export function safeProjectFolder(path: string): boolean {
 }
 
 export function projectFolderHint(): string {
-    return t('Choose a normal project folder, not hidden settings or credentials (such as .aws).',
-        'Chọn thư mục dự án thường, không chọn thư mục cấu hình ẩn hoặc chứa thông tin xác thực (như .aws).');
+    return translate('roster_client_choose_a_normal_project_folder_not_hidden');
 }

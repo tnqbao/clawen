@@ -1,4 +1,5 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
+import type { TranslationKey } from './translations.js';
 import { MASCOTS, safeProjectFolder, projectFolderHint, permissionDescription, permissionLimit, type AgentInput, type Mascot, type ProjectInput, type RosterBinding,
     type AgentRoleCatalog, type StoredAgent, type StoredProject, type StoredWorkspace, type WorkspaceInput,
 } from './roster-client.js';
@@ -7,9 +8,9 @@ type Mode = 'agents' | 'projects' | 'choose';
 
 function titleFor(mode: Mode): string {
     const titles: Record<Mode, string> = {
-        agents: 'AI agents',
-        projects: t('Projects and workspaces', 'Dự án và workspace'),
-        choose: t('Choose workspace', 'Chọn workspace'),
+        agents: translate('roster_dialog_ai_agents'),
+        projects: translate('roster_dialog_projects_and_workspaces'),
+        choose: translate('roster_dialog_choose_workspace'),
     };
     return titles[mode];
 }
@@ -105,39 +106,51 @@ function select(options: { value: string; label: string }[], selected = ''): HTM
 
 function mascotLabel(mascot: Mascot): string {
     const labels: Record<Mascot, string> = {
-        black: t('Black cat', 'Mèo đen'),
-        orange: t('Orange cat', 'Mèo cam'),
-        cat4: t('Gray tabby', 'Mướp xám'),
-        calico: t('Calico', 'Tam thể'),
-        cat5: t('Siamese', 'Mèo Xiêm'),
-        cat6: t('White cat', 'Mèo trắng'),
+        black: translate('roster_dialog_black_cat'),
+        orange: translate('roster_dialog_orange_cat'),
+        cat4: translate('roster_dialog_gray_tabby'),
+        calico: translate('roster_dialog_calico'),
+        cat5: translate('roster_dialog_siamese'),
+        cat6: translate('roster_dialog_white_cat'),
     };
 
     return labels[mascot];
 }
 
-const ROLE_LABELS: Record<string, [string, string]> = {
-    general: ['General', 'Đa năng'], lead: ['Planning', 'Lập kế hoạch'],
-    design: ['Design', 'Thiết kế'], code: ['Code', 'Lập trình'],
-    research: ['Research', 'Nghiên cứu'], qa: ['QA', 'Kiểm thử'], media: ['Media', 'Truyền thông'],
+const ROLE_LABELS: Record<string, TranslationKey> = {
+    general: 'roster_dialog_role_general', lead: 'roster_dialog_role_lead',
+    design: 'roster_dialog_role_design', code: 'roster_dialog_role_code',
+    research: 'roster_dialog_role_research', qa: 'roster_dialog_role_qa', media: 'roster_dialog_role_media',
 };
 
 function roleLabel(id = 'general', fallback?: string): string {
     const labels = ROLE_LABELS[id];
-    return labels ? t(...labels) : fallback || id;
+    return labels ? translate(labels) : fallback || id;
 }
 
 function roleBadge(id?: string): HTMLElement {
     return element('span', 'roster-role-badge', roleLabel(id));
 }
 
-const VI_SKILLS: Record<string, string> = {
-    research: 'Nghiên cứu', analysis: 'Phân tích', documentation: 'Tài liệu',
-    planning: 'Lập kế hoạch', delegation: 'Phân công', synthesis: 'Tổng hợp',
-    'ui-design': 'Thiết kế UI', 'visual-design': 'Thiết kế hình ảnh', prototyping: 'Prototype',
-    coding: 'Lập trình', debugging: 'Gỡ lỗi', testing: 'Kiểm thử', architecture: 'Kiến trúc',
-    'quality-assurance': 'Đảm bảo chất lượng', 'code-review': 'Review code',
-    'video-editing': 'Biên tập video', 'creative-direction': 'Định hướng sáng tạo', copywriting: 'Viết nội dung',
+const SKILL_LABELS: Readonly<Record<string, TranslationKey>> = {
+    "research": 'roster_dialog_skill_research',
+    "analysis": 'roster_dialog_skill_analysis',
+    "documentation": 'roster_dialog_skill_documentation',
+    "planning": 'roster_dialog_skill_planning',
+    "delegation": 'roster_dialog_skill_delegation',
+    "synthesis": 'roster_dialog_skill_synthesis',
+    "ui-design": 'roster_dialog_skill_ui_design',
+    "visual-design": 'roster_dialog_skill_visual_design',
+    "prototyping": 'roster_dialog_skill_prototyping',
+    "coding": 'roster_dialog_skill_coding',
+    "debugging": 'roster_dialog_skill_debugging',
+    "testing": 'roster_dialog_skill_testing',
+    "architecture": 'roster_dialog_skill_architecture',
+    "quality-assurance": 'roster_dialog_skill_quality_assurance',
+    "code-review": 'roster_dialog_skill_code_review',
+    "video-editing": 'roster_dialog_skill_video_editing',
+    "creative-direction": 'roster_dialog_skill_creative_direction',
+    "copywriting": 'roster_dialog_skill_copywriting',
 };
 
 function roleSkillsEditor(catalog: AgentRoleCatalog, agent?: StoredAgent) {
@@ -149,7 +162,7 @@ function roleSkillsEditor(catalog: AgentRoleCatalog, agent?: StoredAgent) {
     const node = element('section', 'roster-role-skills');
     const group = element('div', 'roster-skills');
     const summary = element('strong');
-    const reset = button(t('Reset defaults', 'Khôi phục mặc định'), resetDefaults);
+    const reset = button(translate('roster_dialog_reset_defaults'), resetDefaults);
     reset.classList.add('roster-reset');
     const toolbar = element('div', 'roster-skills-heading');
     toolbar.append(summary, reset);
@@ -161,7 +174,7 @@ function roleSkillsEditor(catalog: AgentRoleCatalog, agent?: StoredAgent) {
 
     function render(): void {
         const defaultIds = new Set(roles.find(item => item.id === role.value)?.defaultSkillIds || []);
-        const update = () => summary.textContent = t(`Skills · ${active.size} enabled`, `Kỹ năng · ${active.size} đã bật`);
+        const update = () => summary.textContent = translate('roster_dialog_skills_size_enabled', { size: active.size });
         const defaults = element('div', 'roster-skill-grid');
         const others = element('div', 'roster-skill-grid');
         for (const skill of catalog.skills) {
@@ -169,7 +182,8 @@ function roleSkillsEditor(catalog: AgentRoleCatalog, agent?: StoredAgent) {
             const checkbox = element('input');
             checkbox.type = 'checkbox';
             checkbox.checked = active.has(skill.id);
-            const title = t(skill.label, VI_SKILLS[skill.id] || skill.label);
+            const labelKey = SKILL_LABELS[skill.id];
+            const title = labelKey ? translate(labelKey) : skill.label;
             checkbox.setAttribute('aria-label', title);
             checkbox.addEventListener('change', () => {
                 if (checkbox.checked) active.add(skill.id);
@@ -182,7 +196,7 @@ function roleSkillsEditor(catalog: AgentRoleCatalog, agent?: StoredAgent) {
         }
 
         const additional = element('details', 'roster-skill-extra');
-        additional.append(element('summary', '', t('Other skills', 'Kỹ năng khác')), others);
+        additional.append(element('summary', '', translate('roster_dialog_other_skills')), others);
         additional.open = [...active].some(id => !defaultIds.has(id));
         group.replaceChildren(defaults, additional);
         update();
@@ -190,29 +204,28 @@ function roleSkillsEditor(catalog: AgentRoleCatalog, agent?: StoredAgent) {
 
     role.addEventListener('change', resetDefaults);
     render();
-    node.append(labeled(t('Role', 'Vai trò'), role), element('p', 'roster-muted',
-        t('Changing role applies its default skills.', 'Đổi vai trò sẽ áp dụng bộ kỹ năng mặc định.')), toolbar, group,
-        element('p', 'roster-muted', t('Skills describe capabilities for task routing, not authority or tool access. Every agent can coordinate a chat.',
-            'Kỹ năng mô tả năng lực phân công, không phải cấp bậc hay quyền công cụ. Mọi agent đều có thể điều phối hội thoại.')));
+    node.append(labeled(translate('roster_dialog_role'), role), element('p', 'roster-muted',
+        translate('roster_dialog_changing_role_applies_its_default_skills')), toolbar, group,
+        element('p', 'roster-muted', translate('roster_dialog_skills_describe_capabilities_for_task_routing_not')));
     return { node, value: () => ({ role: role.value, skillIds: [...active] }) };
 }
 
 function message(error: unknown): string {
     const detail = error instanceof Error ? error.message : error;
-    if (typeof detail !== 'string') return t('Unable to save changes.', 'Không thể lưu thay đổi.');
+    if (typeof detail !== 'string') return translate('roster_dialog_unable_to_save_changes');
 
     const knownErrors: Record<string, string> = {
         "invalid roster data: use a supported provider, mascot and read-only permissions":
-            t('Use a supported provider, avatar and read-only permissions.', 'Hãy dùng provider, avatar được hỗ trợ và quyền chỉ đọc.'),
-        "could not access conversation history": t("Unable to access conversation history.", "Không thể truy cập lịch sử hội thoại."),
-        "agent runtime is closed": t("Agent runtime is closed.", "Runtime agent đã đóng."),
-        "select an existing workspace directory": t("Select an existing workspace folder.", "Hãy chọn thư mục workspace hiện có."),
-        "roster item not found": t('Item not found.', 'Không tìm thấy mục này.'),
+            translate('roster_dialog_use_a_supported_provider_avatar_and_read'),
+        "could not access conversation history": translate('roster_dialog_unable_to_access_conversation_history'),
+        "agent runtime is closed": translate('roster_dialog_agent_runtime_is_closed'),
+        "select an existing workspace directory": translate('roster_dialog_select_an_existing_workspace_folder'),
+        "roster item not found": translate('roster_dialog_item_not_found'),
         "this item still has associated conversations or workspaces":
-            t('This item still has associated conversations or workspaces.', 'Mục này vẫn có hội thoại hoặc workspace liên quan.'),
-        "this folder is already registered": t('This folder is already registered.', 'Thư mục này đã được đăng ký.'),
+            translate('roster_dialog_this_item_still_has_associated_conversations_or'),
+        "this folder is already registered": translate('roster_dialog_this_folder_is_already_registered'),
         "choose the folder using Clawen's native directory picker":
-            t("Choose the folder using Clawen's folder picker.", 'Hãy chọn thư mục bằng hộp thoại chọn thư mục của Clawen.'),
+            translate('roster_dialog_choose_the_folder_using_clawen_s_folder'),
     };
 
     return knownErrors[detail] ?? detail;
@@ -244,7 +257,7 @@ class RosterDialog {
         this.subtitle.hidden = true;
         heading.append(this.title, this.subtitle);
         header.append(heading);
-        if (this.modal) header.append(iconButton(t('Close', 'Đóng'), 'close', () => this.close(), true));
+        if (this.modal) header.append(iconButton(translate('roster_dialog_close'), 'close', () => this.close(), true));
 
         this.error.setAttribute('role', 'alert');
         this.dialog.append(header, this.error, this.body);
@@ -279,7 +292,7 @@ class RosterDialog {
         this.subtitle.hidden = true;
         this.title.textContent = titleFor(this.mode);
         this.dialog.setAttribute('aria-label', titleFor(this.mode));
-        this.body.replaceChildren(element('p', 'roster-message', t('Loading…', 'Đang tải…')));
+        this.body.replaceChildren(element('p', 'roster-message', translate('roster_dialog_loading')));
 
         try {
             if (this.mode === 'agents') {
@@ -353,20 +366,19 @@ class RosterDialog {
 
     private confirmDelete(label: string, action: () => Promise<void>): void {
         const prompt = element('div', 'roster-confirm');
-        prompt.append(element('p', '', t(`Delete ${label} from Clawen? Local files and related conversation history will not be deleted.`,
-            `Xóa ${label} khỏi Clawen? Tệp trên máy và lịch sử liên quan sẽ không bị xóa.`)));
-        prompt.append(button(t('Cancel', 'Hủy'), () => prompt.remove()), button(t('Confirm deletion', 'Xác nhận xóa'), () => void this.act(action)));
+        prompt.append(element('p', '', translate('roster_dialog_delete_label_from_clawen_local_files_and', { label })));
+        prompt.append(button(translate('roster_dialog_cancel'), () => prompt.remove()), button(translate('roster_dialog_confirm_deletion'), () => void this.act(action)));
         this.body.querySelector('.roster-confirm')?.remove();
         this.body.prepend(prompt);
     }
 
     private renderAgents(agents: StoredAgent[]): void {
         const list = element('div', 'roster-list');
-        const create = commandButton(t('Create AI agent', 'Tạo AI agent'), 'plus', () => this.agentForm());
+        const create = commandButton(translate('roster_dialog_create_ai_agent'), 'plus', () => this.agentForm());
         const toolbar = element('div', 'roster-list-toolbar');
-        toolbar.append(element('p', '', t('Configure each agent’s role, skills and AI provider.', 'Thiết lập vai trò, kỹ năng và provider AI riêng cho từng agent.')), create);
+        toolbar.append(element('p', '', translate('roster_dialog_configure_each_agent_s_role_skills_and')), create);
         list.append(toolbar);
-        if (!agents.length) list.append(element('p', 'roster-message', t('No AI agents yet. Create your first agent to start a conversation.', 'Chưa có AI agent. Tạo agent đầu tiên để bắt đầu một hội thoại.')));
+        if (!agents.length) list.append(element('p', 'roster-message', translate('roster_dialog_no_ai_agents_yet_create_your_first')));
 
         for (const agent of agents) {
             const row = element('article', 'roster-row');
@@ -377,14 +389,13 @@ class RosterDialog {
             const heading = element('div', 'roster-name');
             heading.append(element('strong', '', agent.name), roleBadge(agent.role));
             description.append(heading,
-                element('small', '', (agent.purpose || t('No purpose set', 'Chưa đặt mục đích')) + ' · ' + (agent.provider || t('No provider selected', 'Chưa chọn provider'))));
-            if (agent.role && agent.skillIds) description.append(element('small', '', t(
-                `${agent.skillIds.length} skills enabled`, `${agent.skillIds.length} kỹ năng đã bật`)));
-            if (agent.legacy) description.append(element('small', 'roster-muted', t('Imported from previous conversations', 'Nhập từ hội thoại cũ')));
+                element('small', '', (agent.purpose || translate('roster_dialog_no_purpose_set')) + ' · ' + (agent.provider || translate('roster_dialog_no_provider_selected'))));
+            if (agent.role && agent.skillIds) description.append(element('small', '', translate('roster_dialog_skillidscount_skills_enabled', { skillIdsCount: agent.skillIds.length })));
+            if (agent.legacy) description.append(element('small', 'roster-muted', translate('roster_dialog_imported_from_previous_conversations')));
             const actions = element('div', 'roster-actions');
-            actions.append(iconButton(t('Open conversation', 'Mở hội thoại'), 'open', () => this.openAgent(agent)),
-                iconButton(t('Edit', 'Sửa'), 'edit', () => this.agentForm(agent)),
-                iconButton(t('Delete', 'Xóa'), 'delete', () => this.confirmDelete(agent.name, () => this.binding.DeleteAgent(agent.id)), true));
+            actions.append(iconButton(translate('roster_dialog_open_conversation'), 'open', () => this.openAgent(agent)),
+                iconButton(translate('roster_dialog_edit'), 'edit', () => this.agentForm(agent)),
+                iconButton(translate('roster_dialog_delete'), 'delete', () => this.confirmDelete(agent.name, () => this.binding.DeleteAgent(agent.id)), true));
             row.append(image, description, actions);
             list.append(row);
         }
@@ -399,7 +410,7 @@ class RosterDialog {
         const purpose = textarea(agent?.purpose, 1024);
         const persona = textarea(agent?.persona, 16 * 1024);
         const provider = select([
-            { value: '', label: t('Not configured', 'Chưa cấu hình') },
+            { value: '', label: translate('roster_dialog_not_configured') },
             { value: 'codex', label: 'Codex' },
             { value: 'claude', label: 'Claude Code' },
         ], agent?.provider);
@@ -407,7 +418,7 @@ class RosterDialog {
         let avatar: Mascot = agent && MASCOTS.includes(agent.avatar) ? agent.avatar : 'black';
         const tiles = element('div', 'roster-mascots');
         tiles.setAttribute('role', 'group');
-        tiles.setAttribute('aria-label', t('Choose avatar', 'Chọn avatar'));
+        tiles.setAttribute('aria-label', translate('roster_dialog_choose_avatar'));
 
         for (const mascot of MASCOTS) {
             const tile = button('', () => {
@@ -429,8 +440,8 @@ class RosterDialog {
         }
 
         const skills = this.catalog?.roles.length ? roleSkillsEditor(this.catalog, agent) : undefined;
-        const title = agent ? t('Edit AI agent', 'Sửa AI agent') : t('Create AI agent', 'Tạo AI agent');
-        const submitLabel = agent ? t('Save changes', 'Lưu thay đổi') : t('Create agent', 'Tạo agent');
+        const title = agent ? translate('roster_dialog_edit_ai_agent') : translate('roster_dialog_create_ai_agent');
+        const submitLabel = agent ? translate('roster_dialog_save_changes') : translate('roster_dialog_create_agent');
         const save = async () => {
             const input: AgentInput = {
                 name: name.value, avatar, purpose: purpose.value, persona: persona.value,
@@ -441,13 +452,13 @@ class RosterDialog {
         };
         const form = this.form(title, save, undefined, submitLabel);
 
-        name.placeholder = t('e.g. Research assistant', 'VD: Trợ lý nghiên cứu');
+        name.placeholder = translate('roster_dialog_e_g_research_assistant');
         purpose.rows = 2;
-        purpose.placeholder = t('What should this agent help with?', 'Agent này sẽ phụ trách việc gì?');
-        persona.placeholder = t('How should it approach its work?', 'Agent nên làm việc theo cách nào?');
+        purpose.placeholder = translate('roster_dialog_what_should_this_agent_help_with');
+        persona.placeholder = translate('roster_dialog_how_should_it_approach_its_work');
 
         const avatarField = element('div', 'roster-avatar-field');
-        avatarField.append(element('span', 'roster-field-title', t('Avatar', 'Ảnh đại diện')), tiles);
+        avatarField.append(element('span', 'roster-field-title', translate('roster_dialog_avatar')), tiles);
 
         const providerField = element('div', 'roster-provider-field');
         const providerLabel = labeled('Provider', provider);
@@ -461,7 +472,7 @@ class RosterDialog {
         provider.addEventListener('change', describePermission);
         describePermission();
         permissionCopy.append(
-            element('strong', '', t('Read-only access', 'Quyền chỉ đọc')),
+            element('strong', '', translate('roster_dialog_read_only_access')),
             permissionHint,
             element('p', '', permissionLimit()),
         );
@@ -470,24 +481,24 @@ class RosterDialog {
 
         const fields = element('div', 'roster-fields');
         fields.append(
-            labeled(t('AI agent name', 'Tên AI agent'), name),
+            labeled(translate('roster_dialog_ai_agent_name'), name),
             avatarField,
-            labeled(t('Purpose', 'Mục đích'), purpose),
-            labeled(t('Persona / working style', 'Persona / phong cách làm việc'), persona),
+            labeled(translate('roster_dialog_purpose'), purpose),
+            labeled(translate('roster_dialog_persona_working_style'), persona),
             providerField,
         );
         if (skills) fields.insertBefore(skills.node, fields.children[2]);
         form.prepend(fields);
 
         this.dialog.classList.add('roster-agent-editor');
-        this.subtitle.textContent = t('Choose an avatar, define a role, and connect a provider.', 'Chọn ảnh đại diện, xác định vai trò và kết nối provider.');
+        this.subtitle.textContent = translate('roster_dialog_choose_an_avatar_define_a_role_and');
         this.subtitle.hidden = false;
         this.body.replaceChildren(form);
         name.focus();
     }
 
     private form(
-        title: string, save: () => Promise<unknown>, after?: () => void, submitLabel = t('Save', 'Lưu'),
+        title: string, save: () => Promise<unknown>, after?: () => void, submitLabel = translate('roster_dialog_save'),
     ): HTMLFormElement {
         if (!this.modal) this.dialog.classList.add('roster-detail-view');
         const form = element('form', 'roster-form');
@@ -496,7 +507,7 @@ class RosterDialog {
         const actions = element('div', 'roster-form-actions');
         const submit = element('button', 'roster-primary', submitLabel);
         submit.type = 'submit';
-        actions.append(button(t('Back', 'Quay lại'), () => this.teamCoordinator ? this.close() : void this.refresh()), submit);
+        actions.append(button(translate('roster_dialog_back'), () => this.teamCoordinator ? this.close() : void this.refresh()), submit);
         form.append(actions);
         form.addEventListener('submit', event => {
             event.preventDefault();
@@ -508,10 +519,10 @@ class RosterDialog {
     private folderField(value: string, onPick?: (path: string) => void): { wrapper: HTMLElement; path: HTMLInputElement } {
         const path = textInput(value, 32768);
         path.readOnly = true;
-        path.setAttribute('aria-label', t('Local folder', 'Thư mục trên máy'));
-        path.placeholder = t('No folder selected', 'Chưa chọn thư mục');
+        path.setAttribute('aria-label', translate('roster_dialog_local_folder'));
+        path.placeholder = translate('roster_dialog_no_folder_selected');
         const wrapper = element('div', 'roster-folder');
-        const picker = iconButton(t('Choose folder…', 'Chọn thư mục…'), 'folder', () => {
+        const picker = iconButton(translate('roster_dialog_choose_folder'), 'folder', () => {
             picker.disabled = true;
             this.error.textContent = '';
             void this.binding.PickWorkspace().then(picked => {
@@ -522,17 +533,16 @@ class RosterDialog {
             }).catch(error => this.error.textContent = message(error)).finally(() => picker.disabled = false);
         });
         wrapper.append(path, picker);
-        return { wrapper: labeled(t('Local folder', 'Thư mục trên máy'), wrapper), path };
+        return { wrapper: labeled(translate('roster_dialog_local_folder'), wrapper), path };
     }
 
     private renderProjects(projects: StoredProject[], workspaces: StoredWorkspace[]): void {
         const list = element('div', 'roster-list');
         const commands = element('div', 'roster-commands');
-        commands.append(commandButton(t('Create project', 'Tạo dự án'), 'plus', () => this.projectForm()),
-            commandButton(t('Add folder', 'Thêm thư mục'), 'folder', () => this.workspaceForm(projects)));
+        commands.append(commandButton(translate('roster_dialog_create_project'), 'plus', () => this.projectForm()),
+            commandButton(translate('roster_dialog_add_folder'), 'folder', () => this.workspaceForm(projects)));
         const toolbar = element('div', 'roster-list-toolbar roster-project-toolbar');
-        toolbar.append(element('p', '', t('Choose who works together in each project, then start a chat using that workspace.',
-            'Chọn đội ngũ cho từng dự án, rồi mở hội thoại trong workspace đó.')), commands);
+        toolbar.append(element('p', '', translate('roster_dialog_choose_who_works_together_in_each_project')), commands);
         list.append(toolbar);
 
         const standalone = workspaces.filter(workspace => !workspace.projectId);
@@ -545,7 +555,7 @@ class RosterDialog {
         }
 
         if (!projects.length && !standalone.length) {
-            list.append(element('p', 'roster-message', t('No folders yet. Choose a local folder or create a project to get started.', 'Chưa có thư mục. Chọn thư mục trên máy hoặc tạo dự án để bắt đầu.')));
+            list.append(element('p', 'roster-message', translate('roster_dialog_no_folders_yet_choose_a_local_folder')));
         }
 
         for (const project of projects) {
@@ -556,28 +566,27 @@ class RosterDialog {
             if (project.description) description.append(element('small', '', project.description));
             const actions = element('div', 'roster-actions');
             if (this.binding.ListProjectAgents && this.binding.SetProjectAgents) {
-                const team = iconButton(t('Manage team', 'Quản lý đội ngũ'), 'team', () => void this.projectTeam(project));
+                const team = iconButton(translate('roster_dialog_manage_team'), 'team', () => void this.projectTeam(project));
                 team.classList.add('roster-team-action');
                 actions.append(team);
             }
-            actions.append(iconButton(t('Add workspace', 'Thêm workspace'), 'plus', () => this.workspaceForm(projects, undefined, project.id), true),
-                iconButton(t('Edit', 'Sửa'), 'edit', () => this.projectForm(project), true),
-                iconButton(t('Delete', 'Xóa'), 'delete', () => this.confirmDelete(project.name, () => this.binding.DeleteProject(project.id)), true));
+            actions.append(iconButton(translate('roster_dialog_add_workspace'), 'plus', () => this.workspaceForm(projects, undefined, project.id), true),
+                iconButton(translate('roster_dialog_edit'), 'edit', () => this.projectForm(project), true),
+                iconButton(translate('roster_dialog_delete'), 'delete', () => this.confirmDelete(project.name, () => this.binding.DeleteProject(project.id)), true));
             row.append(icon('folder'), description, actions);
             wrapper.append(row);
             if (this.binding.ListProjectAgents && this.binding.SetProjectAgents) {
-                const hint = element('p', 'roster-project-team-hint roster-muted', t('Set up this project’s team before asking a lead to delegate.',
-                    'Thiết lập đội ngũ cho dự án trước khi yêu cầu trưởng nhóm phân công.'));
+                const hint = element('p', 'roster-project-team-hint roster-muted', translate('roster_dialog_set_up_this_project_s_team_before'));
                 wrapper.append(hint);
             }
             const items = byProject.get(project.id) || [];
-            if (!items.length) wrapper.append(element('p', 'roster-muted', t('No workspaces in this project yet.', 'Chưa có workspace trong project.')));
+            if (!items.length) wrapper.append(element('p', 'roster-muted', translate('roster_dialog_no_workspaces_in_this_project_yet')));
             for (const workspace of items) wrapper.append(this.workspaceRow(projects, workspace));
             list.append(wrapper);
         }
 
         if (standalone.length) {
-            list.append(element('h4', '', t('Standalone folders', 'Thư mục độc lập')));
+            list.append(element('h4', '', translate('roster_dialog_standalone_folders')));
             for (const workspace of standalone) list.append(this.workspaceRow(projects, workspace));
         }
 
@@ -592,7 +601,7 @@ class RosterDialog {
 
         const revision = ++this.revision;
         this.error.textContent = '';
-        this.body.replaceChildren(element('p', 'roster-message', t('Loading…', 'Đang tải…')));
+        this.body.replaceChildren(element('p', 'roster-message', translate('roster_dialog_loading')));
 
         try {
             const [agents, members] = await Promise.all([
@@ -612,39 +621,37 @@ class RosterDialog {
             }
 
             let targetWorkspace: StoredWorkspace | undefined;
-            const form = this.form(t('Project team', 'Đội ngũ dự án'), async () => {
+            const form = this.form(translate('roster_dialog_project_team'), async () => {
                 if (coordinator && (!configured.some(agent => agent.id === coordinator && selected.has(agent.id)) || configured.filter(agent => selected.has(agent.id)).length < 2)) {
-                    throw new Error(t('Select the coordinator and at least one configured teammate.', 'Chọn agent điều phối và ít nhất một agent đã cấu hình.'));
+                    throw new Error(translate('roster_dialog_select_the_coordinator_and_at_least_one'));
                 }
                 if (coordinator) {
                     const workspaces = await this.binding.ListWorkspaces(project.id);
                     targetWorkspace = workspaces?.find(workspace => workspace.path === this.teamWorkspacePath)
                         || workspaces?.find(workspace => workspace.path === project.rootDir);
-                    if (!targetWorkspace) throw new Error(t('The project folder is unavailable.', 'Không tìm thấy thư mục dự án.'));
+                    if (!targetWorkspace) throw new Error(translate('roster_dialog_the_project_folder_is_unavailable'));
                 }
                 await setProjectAgents.call(this.binding, project.id, [...selected]);
             }, coordinator ? () => {
                 if (targetWorkspace) this.openWorkspace(targetWorkspace, coordinator);
-            } : undefined, coordinator ? t('Save & return to chat', 'Lưu và quay lại chat') : t('Save team', 'Lưu đội ngũ'));
+            } : undefined, coordinator ? translate('roster_dialog_save_return_to_chat') : translate('roster_dialog_save_team'));
             const fields = element('div', 'roster-team');
             const summary = element('p', 'roster-muted');
             const readiness = element('p', 'roster-team-readiness');
             const update = () => {
-                summary.textContent = t(`${selected.size} selected`, `Đã chọn ${selected.size}`);
+                summary.textContent = translate('roster_dialog_size_selected', { size: selected.size });
                 const configuredCount = configured.filter(agent => selected.has(agent.id)).length;
                 readiness.textContent = configuredCount < 2
-                    ? t('Choose at least two agents with providers.', 'Chọn ít nhất hai agent có provider.')
-                    : t('Team selected. Save, open the project workspace and chat with any member.', 'Đã chọn đội ngũ. Lưu, mở workspace dự án rồi chat với agent bất kỳ.');
+                    ? translate('roster_dialog_choose_at_least_two_agents_with_providers')
+                    : translate('roster_dialog_team_selected_save_open_the_project_workspace');
             };
             update();
             fields.append(element('h4', '', project.name), element('p', 'roster-muted',
-                coordinator ? t('Choose teammates for this chat. Your current agent will coordinate the work.', 'Chọn đồng đội cho hội thoại này. Agent hiện tại sẽ điều phối công việc.')
-                    : t('Choose the agents that can collaborate in this project. The active chat agent coordinates each session.',
-                        'Chọn các agent được cộng tác trong dự án này. Agent trong hội thoại hiện tại điều phối phiên đó.')), summary);
+                coordinator ? translate('roster_dialog_choose_teammates_for_this_chat_your_current')
+                    : translate('roster_dialog_choose_the_agents_that_can_collaborate_in')), summary);
 
             if (!agents?.length) {
-                fields.append(element('p', 'roster-message', t('No agents yet. Create agents in AI settings, then return here.',
-                    'Chưa có agent. Tạo agent trong cài đặt AI, sau đó quay lại đây.')));
+                fields.append(element('p', 'roster-message', translate('roster_dialog_no_agents_yet_create_agents_in_ai')));
             }
 
             for (const agent of agents || []) {
@@ -665,7 +672,7 @@ class RosterDialog {
                 const content = element('div', 'roster-row-text');
                 const heading = element('div', 'roster-name');
                 heading.append(element('strong', '', agent.name), roleBadge(agent.role));
-                content.append(heading, element('small', '', agent.provider || t('No provider selected', 'Chưa chọn provider')));
+                content.append(heading, element('small', '', agent.provider || translate('roster_dialog_no_provider_selected')));
                 item.append(checkbox, image, content);
                 fields.append(item);
             }
@@ -675,7 +682,7 @@ class RosterDialog {
             this.body.replaceChildren(form);
         } catch (error) {
             if (revision !== this.revision) return;
-            this.body.replaceChildren(button(t('Back', 'Quay lại'), () => void this.refresh()));
+            this.body.replaceChildren(button(translate('roster_dialog_back'), () => void this.refresh()));
             this.error.textContent = message(error);
         }
     }
@@ -684,11 +691,11 @@ class RosterDialog {
         const row = element('article', 'roster-row roster-workspace');
         const description = element('div', 'roster-row-text');
         description.append(element('strong', '', workspace.name), element('small', '', workspace.path));
-        if (workspace.legacy) description.append(element('small', 'roster-muted', t('Imported from previous conversations', 'Nhập từ hội thoại cũ')));
+        if (workspace.legacy) description.append(element('small', 'roster-muted', translate('roster_dialog_imported_from_previous_conversations')));
         const actions = element('div', 'roster-actions');
-        actions.append(iconButton(t('Open', 'Mở'), 'open', () => this.openWorkspace(workspace)),
-            iconButton(t('Edit', 'Sửa'), 'edit', () => this.workspaceForm(projects, workspace), true),
-            iconButton(t('Delete', 'Xóa'), 'delete', () => this.confirmDelete(workspace.name, () => this.binding.DeleteWorkspace(workspace.id)), true));
+        actions.append(iconButton(translate('roster_dialog_open'), 'open', () => this.openWorkspace(workspace)),
+            iconButton(translate('roster_dialog_edit'), 'edit', () => this.workspaceForm(projects, workspace), true),
+            iconButton(translate('roster_dialog_delete'), 'delete', () => this.confirmDelete(workspace.name, () => this.binding.DeleteWorkspace(workspace.id)), true));
         row.append(icon('folder'), description, actions);
         return row;
     }
@@ -703,16 +710,16 @@ class RosterDialog {
         });
         let saved: StoredProject;
         const assignTeam = !project && !!this.binding.ListProjectAgents && !!this.binding.SetProjectAgents;
-        const form = this.form(project ? t('Edit project', 'Sửa dự án') : t('Create project', 'Tạo dự án'), async () => {
-            if (!folder.path.value) throw new Error(t('Choose a project folder.', 'Hãy chọn thư mục project.'));
+        const form = this.form(project ? translate('roster_dialog_edit_project') : translate('roster_dialog_create_project'), async () => {
+            if (!folder.path.value) throw new Error(translate('roster_dialog_choose_a_project_folder'));
             if (!safeProjectFolder(folder.path.value)) throw new Error(projectFolderHint());
             const input: ProjectInput = { name: name.value, description: description.value, rootDir: folder.path.value };
             saved = project ? await this.binding.UpdateProject(project.id, input) : await this.binding.CreateProject(input);
         }, assignTeam ? () => void this.projectTeam(saved) : undefined,
-        assignTeam ? t('Create and choose team', 'Tạo và chọn đội ngũ') : t('Save', 'Lưu'));
+        assignTeam ? translate('roster_dialog_create_and_choose_team') : translate('roster_dialog_save'));
         const fields = element('div', 'roster-fields');
-        fields.append(labeled(t('Project name', 'Tên dự án'), name), labeled(t('Description', 'Mô tả'), description), folder.wrapper,
-            element('p', 'roster-muted', t('Choose the actual project folder, not hidden settings or credential folders. Its root becomes a workspace; no files are moved.', 'Chọn thư mục dự án thật, không chọn thư mục cấu hình ẩn hoặc chứa thông tin xác thực. Thư mục gốc sẽ thành workspace; không di chuyển tệp.')));
+        fields.append(labeled(translate('roster_dialog_project_name'), name), labeled(translate('roster_dialog_description'), description), folder.wrapper,
+            element('p', 'roster-muted', translate('roster_dialog_choose_the_actual_project_folder_not_hidden')));
         form.insertBefore(fields, form.lastChild);
         this.body.replaceChildren(form);
         name.focus();
@@ -720,17 +727,17 @@ class RosterDialog {
 
     private workspaceForm(projects: StoredProject[], workspace?: StoredWorkspace, projectId = ''): void {
         const name = textInput(workspace?.name);
-        name.placeholder = t('Uses the folder name if left blank', 'Theo tên thư mục nếu để trống');
+        name.placeholder = translate('roster_dialog_uses_the_folder_name_if_left_blank');
         const folder = this.folderField(workspace?.path || '');
         const project = select([
-            { value: '', label: t('Standalone folder', 'Thư mục độc lập') },
+            { value: '', label: translate('roster_dialog_standalone_folder') },
             ...projects.map(item => ({ value: item.id, label: item.name })),
         ], workspace?.projectId || projectId);
 
         let saved: StoredWorkspace | undefined;
         const choose = this.mode === 'choose';
-        const form = this.form(workspace ? t('Edit workspace', 'Sửa workspace') : t('Add workspace', 'Thêm workspace'), async () => {
-            if (!folder.path.value) throw new Error(t('Choose a workspace folder.', 'Hãy chọn thư mục workspace.'));
+        const form = this.form(workspace ? translate('roster_dialog_edit_workspace') : translate('roster_dialog_add_workspace'), async () => {
+            if (!folder.path.value) throw new Error(translate('roster_dialog_choose_a_workspace_folder'));
             const input: WorkspaceInput = { name: name.value, path: folder.path.value, projectId: project.value };
             saved = workspace
                 ? await this.binding.UpdateWorkspace(workspace.id, input)
@@ -739,8 +746,8 @@ class RosterDialog {
             if (saved) this.openWorkspace(saved);
         } : undefined);
         const fields = element('div', 'roster-fields');
-        fields.append(labeled(t('Workspace name', 'Tên workspace'), name), labeled(t('Project', 'Thuộc project'), project), folder.wrapper,
-            element('p', 'roster-muted', t('Register an existing folder. Clawen does not create or delete local folders.', 'Đăng ký đường dẫn thư mục hiện có. Clawen không tạo hoặc xóa thư mục trên máy.')));
+        fields.append(labeled(translate('roster_dialog_workspace_name'), name), labeled(translate('roster_dialog_project'), project), folder.wrapper,
+            element('p', 'roster-muted', translate('roster_dialog_register_an_existing_folder_clawen_does_not')));
         form.insertBefore(fields, form.lastChild);
         this.body.replaceChildren(form);
         name.focus();
@@ -776,7 +783,7 @@ export function installRosterControls(binding: RosterBinding): void {
 
 export function mountRosterSettings(host: HTMLElement, mode: 'agents' | 'projects', leave: () => void, agentId?: string, projectId?: string, projectFolder?: string): void {
     if (!installedBinding) {
-        host.append(element('p', 'roster-message', t('Open Clawen desktop to manage local data.', 'Mở Clawen desktop để quản lý dữ liệu cục bộ.')));
+        host.append(element('p', 'roster-message', translate('roster_dialog_open_clawen_desktop_to_manage_local_data')));
         return;
     }
 
