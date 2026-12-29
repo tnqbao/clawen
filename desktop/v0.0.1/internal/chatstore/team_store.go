@@ -174,6 +174,17 @@ func commitTeamSnapshot(ctx context.Context, tx *sql.Tx, runID string) (teamdoma
 	return snap, tx.Commit()
 }
 
+// TeamLastSequence returns a run's event cursor without loading its tasks,
+// attempts or approvals. A missing run is still reported as not found.
+func (s *Store) TeamLastSequence(ctx context.Context, runID string) (int64, error) {
+	var sequence int64
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(
+        (SELECT MAX(sequence) FROM task_events WHERE run_id=team_runs.id),0)
+        FROM team_runs WHERE id=?`, runID).Scan(&sequence)
+
+	return sequence, scanError(err)
+}
+
 // TeamEvents returns the next page of committed, sanitized state events.
 func (s *Store) TeamEvents(ctx context.Context, runID string, after int64) ([]teamdomain.Event, error) {
 	if after < 0 {

@@ -300,3 +300,64 @@ func TestTeamMigrationV4PreservesHistoryAndRollback(t *testing.T) {
 		t.Fatal("migration invented team runs")
 	}
 }
+
+// Batch cancellation preloads a mix of live and queued tasks and preserves
+// descendant event order and attempt attribution across idempotent replay.
+func TestCancelTeamRunBatchPreservesAttemptEvents(t *testing.T) {
+	ctx := context.Background()
+	f := makeTeamFixture(t, filepath.Join(t.TempDir(), "cancel-batch.sqlite"))
+	plan := f.plan()
+	plan.Tasks[1].Dependencies = nil
+	proposal, err := f.store.CreateTeamRun(ctx, plan)
+	must(t, err)
+	queued := approveTeam(t, f.store, proposal, "batch-approve")
+	first := startAttempt(t, f.store, queued.Tasks[0].ID, f.first.Provider, "batch-start-first")
+	second := startAttempt(t, f.store, queued.Tasks[1].ID, f.second.Provider, "batch-start-second")
+
+	before, err := f.store.TeamLastSequence(ctx, queued.Run.ID)
+	must(t, err)
+	command := teamdomain.RunCommand{RunID: queued.Run.ID, Key: "batch-cancel"}
+	cancelled, err := f.store.CancelTeamRun(ctx, command)
+	must(t, err)
+
+	if cancelled.Run.Status != teamdomain.Cancelled || len(cancelled.Attempts) != 2 {
+		t.Fatal(cancelled)
+	}
+
+	for _, task := range cancelled.Tasks {
+		if task.Status != teamdomain.Cancelled {
+			t.Fatalf("task %s was not cancelled", task.ID)
+		}
+	}
+
+	for _, attempt := range cancelled.Attempts {
+		if attempt.Status != teamdomain.Cancelled {
+			t.Fatalf("attempt %s was not cancelled", attempt.ID)
+		}
+	}
+
+	events, err := f.store.TeamEvents(ctx, queued.Run.ID, before)
+	must(t, err)
+	expectedKinds := []string{"team-cancelled", "attempt-finished", "task-cancelled", "attempt-finished", "task-cancelled", "task-cancelled"}
+	expectedAttempts := []string{"", first.ID, first.ID, second.ID, second.ID, ""}
+	if len(events) != len(expectedKinds) {
+		t.Fatal(events)
+	}
+
+	for i, event := range events {
+		if event.Kind != expectedKinds[i] || event.AttemptID != expectedAttempts[i] || event.Status != teamdomain.Cancelled {
+			t.Fatalf("event %d: %+v", i, event)
+		}
+	}
+
+	replay, err := f.store.CancelTeamRun(ctx, command)
+	must(t, err)
+	cursor, err := f.store.TeamLastSequence(ctx, queued.Run.ID)
+	must(t, err)
+	if cursor != cancelled.LastSequence || cursor != replay.LastSequence {
+		t.Fatal("replay changed event cursor")
+	}
+
+	_, err = f.store.TeamLastSequence(ctx, "missing-run")
+	wantError(t, err, ErrNotFound)
+}

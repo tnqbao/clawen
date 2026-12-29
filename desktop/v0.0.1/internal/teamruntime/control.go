@@ -74,8 +74,8 @@ func (s *Service) Decide(ctx context.Context, decision teamdomain.RunDecision) (
 	if err != nil {
 		return teamdomain.Snapshot{}, err
 	}
-	if err := s.seedSequence(ctx, decision.RunID); err != nil {
-		return teamdomain.Snapshot{}, err
+	if _, exists := s.sequences[decision.RunID]; !exists {
+		s.sequences[decision.RunID] = before.LastSequence
 	}
 
 	snapshot, err := s.store.DecideTeamRun(ctx, decision)
@@ -185,11 +185,11 @@ func (s *Service) seedSequence(ctx context.Context, id string) error {
 	if _, exists := s.sequences[id]; exists {
 		return nil
 	}
-	snapshot, err := s.store.TeamSnapshot(ctx, id)
+	sequence, err := s.store.TeamLastSequence(ctx, id)
 	if err != nil {
 		return err
 	}
-	s.sequences[id] = snapshot.LastSequence
+	s.sequences[id] = sequence
 	return nil
 }
 
