@@ -17,7 +17,10 @@ window.received = [];
 window.opened = [];
 window.updated = [];
 window.go = {main:{OfficeWindow:{
- Active:async()=>false,Open:async state=>opened.push(structuredClone(state)),
+ Active:async()=>false,Open:async state=>{
+    opened.push(structuredClone(state));
+    if (window.deferOpen) await new Promise(resolve=>window.finishOpen=resolve);
+ },
  Update:async state=>updated.push(structuredClone(state)),Dock:async()=>{}
 }}};
 window.runtime = {EventsOn:(name, callback)=>{window.nativeEvent=callback;return ()=>{}}};
@@ -87,6 +90,38 @@ def run():
             page.wait_for_function(count + "===3")
             page.wait_for_function(team_count + "===3")
             assert page.evaluate("updated.length") == 1
+
+            # While native Open has not accepted the child, retain the latest
+            # desired state even if the ready event arrives before its promise.
+            page.evaluate("window.deferOpen=true;void controller.detach()")
+            page.wait_for_function("opened.length===2 && !!window.finishOpen")
+            page.evaluate("""roster[1]={...roster[1],openChats:3};
+                controller.roster(roster.slice());
+                controller.summon({type:'clawen-agent-summon',id:'b',token:41});
+                nativeEvent({type:'ready'});
+                controller.summon({type:'clawen-agent-summon',id:'a',token:42})""")
+            page.wait_for_timeout(100)
+            assert page.evaluate("updated.length") == 1
+            page.evaluate("finishOpen()")
+            page.wait_for_function("updated.length===2")
+            assert page.evaluate("updated[1].agents[1].openChats") == 3
+            assert page.evaluate("updated[1].summon") == {"id": "a", "token": 42}
+            page.evaluate("controller.roster(structuredClone(roster))")
+            page.wait_for_timeout(100)
+            assert page.evaluate("updated.length") == 2
+
+            # Open resolves before ready: do not transmit until the renderer
+            # owns the presentation; then send one latest snapshot.
+            page.evaluate("nativeEvent({type:'closed'});window.finishOpen=null;void controller.detach()")
+            page.wait_for_function("opened.length===3 && !!window.finishOpen")
+            page.evaluate("""controller.summon({type:'clawen-agent-summon',id:'b',token:43});
+                finishOpen()""")
+            page.wait_for_timeout(100)
+            assert page.evaluate("updated.length") == 2
+            page.evaluate("nativeEvent({type:'ready'})")
+            page.wait_for_function("updated.length===3")
+            assert page.evaluate("updated[2].summon") == {"id": "b", "token": 43}
+            page.evaluate("nativeEvent({type:'closed'})")
             expect(page.locator("#officeStatus")).to_have_text("1 working")
             assert not errors, errors
             browser.close()
