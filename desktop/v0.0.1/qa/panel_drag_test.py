@@ -14,7 +14,7 @@ def center(locator):
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
-def grip(page, panel):
+def header(page, panel):
     return page.locator(f'[data-drag-panel="{panel}"]:visible').first
 
 
@@ -26,7 +26,20 @@ def order(page):
 
 
 def start_drag(page, source):
-    x, y = center(grip(page, source))
+    # Drag the actual noninteractive title/text or empty tab strip.
+    point = header(page, source).evaluate("""node => {
+        const rect = node.getBoundingClientRect();
+        const y = rect.y + rect.height / 2;
+        for (let x = rect.x + 3; x < rect.right - 3; x += 4) {
+            const target = document.elementFromPoint(x, y);
+            if (target?.closest('[data-drag-panel]') !== node) continue;
+            if (!target.closest('button,a,summary,[role=tab],.native-window-controls,.pane-layout-menu')) {
+                return [x, y];
+            }
+        }
+        throw new Error('No draggable title/blank header area');
+    }""")
+    x, y = point
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x + 8, y + 8, steps=2)
@@ -44,7 +57,15 @@ def verify(base):
         page.wait_for_function("window.__ready?.ready")
         page.locator("#railOffice").click()
         assert order(page) == ["conversations", "chat", "office"]
-        expect(grip(page, "chat")).to_be_visible()
+        expect(header(page, "chat")).to_be_visible()
+        assert page.locator(".panel-drag-grip").count() == 0
+        tab = page.locator(".pane-tab-label:visible").first
+        tab.click()
+        expect(page.locator("#workspace")).not_to_have_class("workspace panel-drag-active")
+        layout = page.locator(".pane-layout-menu > summary:visible").first
+        layout.click()
+        expect(page.locator(".pane-layout-options:visible")).to_be_visible()
+        layout.press("Escape")
 
         start_drag(page, "office")
         chat = page.locator("#panel-chat").bounding_box()
@@ -57,7 +78,7 @@ def verify(base):
         page.reload()
         page.wait_for_function("window.__ready?.ready")
         assert order(page) == ["conversations", "office", "chat"]
-        grip(page, "conversations").press("ArrowRight")
+        header(page, "conversations").press("Alt+ArrowRight")
         assert order(page) == ["office", "conversations", "chat"]
         expect(page.locator(".panel-drag-announcement")).to_contain_text("position 2")
 
@@ -81,7 +102,7 @@ def verify(base):
 
         page.set_viewport_size({"width": 570, "height": 720})
         expect(page.locator("#workspace")).to_have_attribute("data-panel-reorder", "false")
-        expect(grip(page, "chat")).to_have_count(0)
+        expect(header(page, "chat")).to_have_attribute("tabindex", "-1")
         page.set_viewport_size({"width": 1440, "height": 850})
         expect(page.locator("#workspace")).to_have_attribute("data-panel-reorder", "true")
         assert order(page) == ["office", "conversations", "chat"]

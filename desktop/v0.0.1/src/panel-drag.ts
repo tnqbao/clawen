@@ -17,7 +17,7 @@ interface PanelDragOptions {
 
 interface Drag {
     source: Panel;
-    handle: HTMLButtonElement;
+    handle: HTMLElement;
     pointer: number;
     x: number;
     y: number;
@@ -28,7 +28,7 @@ type Destination = { type: 'slot'; slot: PanelSlot; x: number } | { type: 'detac
 
 const START_DISTANCE = 6;
 const EDGE_MARGIN = 9;
-const GRIP_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01"/></svg>';
+const INTERACTIVE = 'button, a, input, textarea, select, summary, [role="tab"], [contenteditable], [data-action], .native-window-controls, .pane-layout-menu';
 
 export function placePanel(order: readonly Panel[], source: Panel, { panel, side }: PanelSlot): Panel[] {
     if (source === panel || !order.includes(source) || !order.includes(panel)) return [...order];
@@ -59,32 +59,28 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
     const paneWorkspace = document.getElementById('paneWorkspace');
     let drag: Drag | undefined;
 
-    function addGrip(panel: Panel, host: HTMLElement | null | undefined): void {
-        if (!host || host.querySelector('.panel-drag-grip')) return;
+    function markHeader(panel: Panel, header: HTMLElement | null | undefined): void {
+        if (!header) return;
 
-        const grip = document.createElement('button');
-        grip.type = 'button';
-        grip.className = 'panel-drag-grip';
-        grip.dataset.dragPanel = panel;
-        grip.title = t('Drag to move ', 'Kéo để di chuyển ') + labels[panel];
-        grip.setAttribute('aria-label', t('Move ', 'Di chuyển ') + labels[panel]);
-        grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
-        grip.innerHTML = GRIP_ICON;
-        host.prepend(grip);
+        header.dataset.dragPanel = panel;
+        header.setAttribute('role', 'group');
+        header.setAttribute('aria-label', labels[panel]);
+        header.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
+        updateHeader(header, panel);
     }
 
-    function mountChatGrip(): void {
+    function mountChatHeaders(): void {
         for (const header of paneWorkspace?.querySelectorAll<HTMLElement>('.pane-tabbar') ?? []) {
-            addGrip('chat', header);
+            markHeader('chat', header);
         }
     }
 
-    addGrip('conversations', document.getElementById('runtimeRosterControls'));
-    addGrip('conversations', document.getElementById('conversationLabel'));
-    addGrip('office', panels.office.querySelector<HTMLElement>('.panel-header'));
-    addGrip('chat', panels.chat.querySelector<HTMLElement>('.chat-header'));
-    if (paneWorkspace) new MutationObserver(mountChatGrip).observe(paneWorkspace, { childList: true });
-    mountChatGrip();
+    markHeader('conversations', document.getElementById('runtimeRosterControls'));
+    markHeader('conversations', document.getElementById('conversationLabel'));
+    markHeader('office', panels.office.querySelector<HTMLElement>('.panel-header'));
+    markHeader('chat', panels.chat.querySelector<HTMLElement>('.chat-header'));
+    if (paneWorkspace) new MutationObserver(mountChatHeaders).observe(paneWorkspace, { childList: true });
+    mountChatHeaders();
 
     function visibleOrder(): Panel[] {
         return options.order().filter(key => !panels[key].hidden);
@@ -92,6 +88,20 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
 
     function sync(): void {
         workspace.dataset.panelReorder = String(!workspace.classList.contains('workspace-compact') && visibleOrder().length > 1);
+        for (const header of workspace.querySelectorAll<HTMLElement>('[data-drag-panel]')) {
+            updateHeader(header, header.dataset.dragPanel as Panel);
+        }
+    }
+
+    function updateHeader(header: HTMLElement, panel: Panel): void {
+        header.tabIndex = canReorder() ? 0 : -1;
+        if (canDetach(panel)) {
+            header.title = t('Drag Office to rearrange or open in a separate window', 'Kéo Văn phòng để đổi vị trí hoặc mở cửa sổ riêng');
+        } else if (canReorder()) {
+            header.title = t('Drag to move ', 'Kéo để di chuyển ') + labels[panel];
+        } else {
+            header.removeAttribute('title');
+        }
     }
 
     function canReorder(): boolean {
@@ -102,8 +112,10 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
         return panel === 'office' && document.documentElement.dataset.officeDetachAvailable === 'true';
     }
 
-    function readHandle(event: Event): HTMLButtonElement | null {
-        return event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.panel-drag-grip') : null;
+    function readHeader(event: Event): HTMLElement | null {
+        const target = event.target;
+        if (!(target instanceof Element) || target.closest(INTERACTIVE)) return null;
+        return target.closest<HTMLElement>('[data-drag-panel]');
     }
 
     function contains(rect: DOMRect, x: number, y: number): boolean {
@@ -146,7 +158,7 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
         if (!previous) return;
 
         drag = undefined;
-        if (previous.handle.hasPointerCapture(previous.pointer)) previous.handle.releasePointerCapture(previous.pointer);
+        if (workspace.hasPointerCapture(previous.pointer)) workspace.releasePointerCapture(previous.pointer);
         previous.handle.classList.remove('panel-drag-grabbing');
         workspace.classList.remove('panel-drag-active');
         line.hidden = true;
@@ -164,12 +176,15 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
     }
 
     workspace.addEventListener('pointerdown', event => {
-        const handle = readHandle(event);
+        const handle = readHeader(event);
         const source = handle?.dataset.dragPanel as Panel | undefined;
-        if (!handle || !source || drag || event.button !== 0 || !event.isPrimary) return;
+        if (!handle || !source || drag || event.button !== 0 || event.ctrlKey || !event.isPrimary) return;
         if (!canReorder() && !canDetach(source)) return;
 
-        handle.setPointerCapture(event.pointerId);
+        // Capture on the stable workspace, not a tab strip which may be
+        // rerendered while an agent updates or a chat gains focus.
+        event.preventDefault();
+        workspace.setPointerCapture(event.pointerId);
         drag = { source, handle, pointer: event.pointerId, x: event.clientX, y: event.clientY, started: false };
     });
 
@@ -202,6 +217,8 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
         });
     }
 
+    window.addEventListener('blur', reset);
+
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && drag) {
             event.preventDefault();
@@ -210,8 +227,10 @@ export function mountPanelDrag(workspace: HTMLElement, options: PanelDragOptions
     });
 
     workspace.addEventListener('keydown', event => {
-        const source = readHandle(event)?.dataset.dragPanel as Panel | undefined;
-        if (!source || !canReorder() || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+        const header = readHeader(event);
+        const source = header?.dataset.dragPanel as Panel | undefined;
+        if (!header || event.target !== header || !source || !canReorder() || !event.altKey
+            || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
 
         event.preventDefault();
         const visible = visibleOrder();

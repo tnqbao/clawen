@@ -53,14 +53,18 @@ export class OfficeWindowController {
         const native = window as NativeOffice;
         if (!this.binding || !native.runtime?.EventsOn) return;
 
-        const title = t('Detach office', 'Tách văn phòng');
+        const title = t('Open Office in a separate window', 'Mở văn phòng trong cửa sổ riêng');
         const button = document.createElement('button');
         button.id = 'detachOffice';
         button.type = 'button';
         button.className = 'icon-btn';
         button.title = title;
         button.setAttribute('aria-label', title);
-        button.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="7" width="10" height="10" rx="2"/><path d="M10 3h7v7m0-7-7 7"/></svg>';
+        button.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5.5" width="9" height="11" rx="1.5"/><rect x="8.5" y="2.5" width="9" height="11" rx="1.5" fill="var(--chat)"/><path d="M9 6h8"/></svg>';
+        const label = document.createElement('span');
+        label.className = 'office-window-action-label';
+        label.textContent = t('New window', 'Cửa sổ riêng');
+        button.append(label);
         document.getElementById('maximizeOffice')?.before(button);
 
         button.addEventListener('click', () => void this.detach());
