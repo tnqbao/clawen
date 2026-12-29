@@ -53,7 +53,7 @@ run_phase() {
     local phase="$1" log="$fixture/proof/$1.log" handled=0
     local screenshot
     setsid env -i HOME="$fixture/home" PATH="$fixture/bin:/usr/bin:/bin" \
-        LANG=C.UTF-8 TERM=xterm-256color DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
+        LANG=C.UTF-8 TERM=xterm-256color GOMAXPROCS="${GOMAXPROCS:-2}" DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" \
         XDG_DATA_HOME="$fixture/data" XDG_CONFIG_HOME="$fixture/config" \
         XDG_CACHE_HOME="$fixture/cache" XDG_RUNTIME_DIR="$fixture/runtime" \
         GDK_BACKEND=x11 GIO_USE_VFS=local CLAWEN_NATIVE_QA_ROOT="$fixture" CLAWEN_NATIVE_QA_PHASE="$phase" \
