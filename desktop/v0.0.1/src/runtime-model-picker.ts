@@ -24,7 +24,7 @@ export interface ModelOptions {
     effort?: string;
 }
 
-interface PickerState extends ModelOptions {
+export interface PickerState extends ModelOptions {
     tabId: string;
     provider?: Provider;
     capabilities?: ModelCapabilities;
@@ -34,6 +34,42 @@ interface PickerState extends ModelOptions {
     busy: boolean;
     teamManaged: boolean;
     supported: boolean;
+}
+
+export const modelAction = {
+    model: 'select-model',
+    effort: 'select-effort',
+    newChat: 'new-model-chat',
+} as const;
+
+type ModelAction = typeof modelAction[keyof typeof modelAction];
+
+export function modelSelectionDisabled(state: PickerState): boolean {
+    return !state.supported || state.teamManaged || !providerAvailable(state.provider)
+        || state.busy || state.locked || state.loading || state.unavailable;
+}
+
+export function selectedModelOptions(tab: ModelOptions, session?: ModelOptions): Required<ModelOptions> {
+    const source = session ?? tab;
+
+    return {model: source.model ?? '', effort: source.effort ?? ''};
+}
+
+export function allowsSelection(state: PickerState, model: string, effort: string): boolean {
+    if (modelSelectionDisabled(state)) return false;
+    if (!model) return !effort;
+
+    const selected = state.capabilities?.models.find(item => item.id === model);
+    return !!selected && (!effort || selected.efforts.includes(effort));
+}
+
+function samePickerState(previous: PickerState, next: PickerState): boolean {
+    return previous.tabId === next.tabId && previous.provider === next.provider
+        && previous.capabilities === next.capabilities
+        && previous.model === next.model && previous.effort === next.effort
+        && previous.loading === next.loading && previous.unavailable === next.unavailable
+        && previous.locked === next.locked && previous.busy === next.busy
+        && previous.teamManaged === next.teamManaged && previous.supported === next.supported;
 }
 
 export function effortLabel(value: string): string {
@@ -47,7 +83,7 @@ export function effortLabel(value: string): string {
     }
 }
 
-function choice(action: string, value: string, label: string, selected: boolean, disabled: boolean): HTMLButtonElement {
+function choice(action: ModelAction, value: string, label: string, selected: boolean, disabled: boolean): HTMLButtonElement {
     const button = create('button', 'model-choice') as HTMLButtonElement;
     button.type = 'button';
     button.dataset.action = action;
@@ -81,7 +117,6 @@ export class ModelPicker {
     private readonly effort = create('div', 'model-effort');
     private readonly note = create('p', 'model-note');
     private readonly heading = create('div', 'model-menu-heading');
-    private key = '';
     private state?: PickerState;
 
     constructor() {
@@ -108,12 +143,14 @@ export class ModelPicker {
         if (!options.length) return;
         const index = options.indexOf(document.activeElement as HTMLButtonElement);
         const delta = event.key === 'ArrowDown' ? 1 : -1;
-        const next = index === -1 ? (delta === 1 ? 0 : options.length - 1) : (index + delta + options.length) % options.length;
+        const start = index === -1 && delta === -1 ? 0 : index;
+        const next = (start + delta + options.length) % options.length;
         event.preventDefault();
         options[next].focus();
     }
 
     update(state: PickerState): void {
+        const previous = this.state;
         this.state = state;
         this.root.hidden = state.teamManaged || !state.provider || !state.supported;
         const model = state.capabilities?.models.find(item => item.id === state.model);
@@ -121,16 +158,14 @@ export class ModelPicker {
         const name = selected + (state.effort ? ' · ' + effortLabel(state.effort) : '');
         this.summary.title = (state.provider?.name || '') + ' · ' + name;
         this.summary.setAttribute('aria-label', t('Select model', 'Chọn model') + ': ' + this.summary.title);
-        const key = JSON.stringify([state.tabId, state.provider, state.capabilities, state.model, state.effort, state.loading, state.unavailable, state.locked, state.busy, state.supported]);
-        if (key === this.key) return;
+        if (previous && samePickerState(previous, state)) return;
 
-        if (this.key && this.root.dataset.tab !== state.tabId) {
+        if (previous && previous.tabId !== state.tabId) {
             this.input.value = '';
             this.root.open = false;
         }
 
-        if (this.root.dataset.provider !== state.provider?.id) this.input.value = '';
-        this.key = key;
+        if (previous?.provider?.id !== state.provider?.id) this.input.value = '';
         this.root.dataset.tab = state.tabId;
         this.root.dataset.provider = state.provider?.id || '';
         const focus = this.root.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
@@ -153,17 +188,17 @@ export class ModelPicker {
         if (!state) return;
         const available = providerAvailable(state.provider);
         const models = state.capabilities?.models || [];
-        const disabled = !available || state.busy || state.locked || state.loading || state.unavailable;
+        const disabled = modelSelectionDisabled(state);
         const search = this.input.value.trim().toLocaleLowerCase();
         const match = (value: string) => !search || value.toLocaleLowerCase().includes(search);
         this.input.hidden = !models.length || !available;
         this.input.disabled = state.loading;
         const buttons: HTMLElement[] = [];
         const defaultLabel = t('Provider default', 'Mặc định provider');
-        if (match(defaultLabel)) buttons.push(choice('select-model', '', defaultLabel, !state.model, disabled));
+        if (match(defaultLabel)) buttons.push(choice(modelAction.model, '', defaultLabel, !state.model, disabled));
         for (const model of models) {
             if (!match(model.label + ' ' + model.id)) continue;
-            const button = choice('select-model', model.id, model.label, state.model === model.id, disabled);
+            const button = choice(modelAction.model, model.id, model.label, state.model === model.id, disabled);
             button.title = model.id;
             if (model.availability === 'unknown') {
                 button.append(create('small', 'model-choice-source', t('Access unverified', 'Chưa xác minh quyền')));
@@ -188,22 +223,24 @@ export class ModelPicker {
         if (state.locked && !state.teamManaged) {
             const button = create('button', 'model-new-chat', t('New chat to change model', 'Chat mới để đổi model')) as HTMLButtonElement;
             button.type = 'button';
-            button.dataset.action = 'new-model-chat';
+            button.dataset.action = modelAction.newChat;
             this.note.append(button);
         }
     }
 
     private renderEffort(): void {
-        const state = this.state!;
+        const state = this.state;
+        if (!state) return;
+
         const model = state.capabilities?.models.find(item => item.id === state.model);
-        const disabled = state.busy || state.locked || state.loading || state.unavailable || !providerAvailable(state.provider);
+        const disabled = modelSelectionDisabled(state);
         this.effort.hidden = !model?.efforts.length;
         if (!model?.efforts.length) return;
         const label = create('strong', 'model-section-label', t('Reasoning effort', 'Mức suy luận'));
         const controls = create('div', 'model-effort-choices');
         const defaultLabel = model.defaultEffort ? effortLabel(model.defaultEffort) + ' · ' + t('Default', 'Mặc định') : t('Default', 'Mặc định');
-        controls.append(choice('select-effort', '', defaultLabel, !state.effort, disabled));
-        for (const effort of model.efforts) controls.append(choice('select-effort', effort, effortLabel(effort), state.effort === effort, disabled));
+        controls.append(choice(modelAction.effort, '', defaultLabel, !state.effort, disabled));
+        for (const effort of model.efforts) controls.append(choice(modelAction.effort, effort, effortLabel(effort), state.effort === effort, disabled));
         this.effort.replaceChildren(label, controls);
     }
 }
