@@ -1,4 +1,4 @@
-import { liveRun, subscribeToTeam, type TeamBinding, type TeamEvent, type TeamRun, type TeamSnapshot } from './team-client.js';
+import { liveRun, getTeamSnapshots, TEAM_SNAPSHOT_BATCH_SIZE, subscribeToTeam, type TeamBinding, type TeamEvent, type TeamRun, type TeamSnapshot } from './team-client.js';
 
 const OFFICE_EVENT = 'clawen:team-office-state';
 const OFFICE_TASK_LIMIT = 512;
@@ -54,13 +54,17 @@ export class TeamState {
         // Old finished runs stay in the list; fetch details only for the active workspace
         // and on explicit selection. No per-archived-run startup requests.
         const live = this.runs.filter(run => liveRun(run.status));
-        await Promise.all(live.map(run => this.load(run.id)));
+        await this.loadMany(live.map(run => run.id));
         if (!this.draining && (this.initializing || !this.queue.length)) this.publish([]);
         this.change();
     }
 
+    private async loadMany(ids: string[]): Promise<TeamSnapshot[]> {
+        return (await getTeamSnapshots(this.binding, ids)).map(snapshot => this.accept(snapshot));
+    }
+
     async load(runId: string): Promise<TeamSnapshot> {
-        const snapshot = await this.binding.GetTeamRun(runId);
+        const [snapshot] = await getTeamSnapshots(this.binding, [runId]);
         return this.accept(snapshot);
     }
 
@@ -110,23 +114,27 @@ export class TeamState {
                 if (!events.length) continue;
 
                 const ids = [...new Set(events.map(event => event.runId))];
-                await Promise.all(ids.map(async id => {
-                    const snapshot = await this.load(id);
-                    // Notifications can arrive one at a time while a single
-                    // transaction commits several task events before GetTeamRun.
-                    // Pull the actual committed suffix; never infer missing cues.
-                    if (!this.binding.TeamEvents) return;
-                    try {
-                        const committed = await this.binding.TeamEvents(id, after) || [];
-                        for (const event of committed) {
-                            const safe = sanitizedEvent(event);
-                            if (safe && safe.runId === id && safe.sequence > after
-                                && safe.sequence <= snapshot.lastSequence) events.push(safe);
+                const snapshots = await this.loadMany(ids);
+                // Pull committed suffixes with one batched query per bounded
+                // chunk; snapshots cap the sequence accepted for each run.
+                const cursors = new Map(snapshots.map(snapshot => [snapshot.run.id, snapshot.lastSequence]));
+                try {
+                    const committed: TeamEvent[] = [];
+                    if (this.binding.TeamEventsBatch) {
+                        for (let i = 0; i < ids.length; i += TEAM_SNAPSHOT_BATCH_SIZE) {
+                            committed.push(...await this.binding.TeamEventsBatch(ids.slice(i, i + TEAM_SNAPSHOT_BATCH_SIZE), after) || []);
                         }
-                    } catch {
-                        // Emitted notifications still reconcile the snapshot.
+                    } else if (this.binding.TeamEvents) {
+                        const suffixes = await Promise.all(ids.map(id => this.binding.TeamEvents!(id, after)));
+                        suffixes.forEach(suffix => committed.push(...suffix || []));
                     }
-                }));
+                    for (const event of committed) {
+                        const safe = sanitizedEvent(event);
+                        if (safe && safe.sequence > after && safe.sequence <= (cursors.get(safe.runId) || 0)) events.push(safe);
+                    }
+                } catch {
+                    // Emitted notifications still reconcile the snapshot.
+                }
 
                 // Include notifications received while the snapshot was loading
                 // if their committed state is already represented by that load.
