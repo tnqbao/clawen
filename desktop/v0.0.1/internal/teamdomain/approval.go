@@ -5,11 +5,14 @@ import "time"
 type ApprovalStatus string
 
 const (
-	ApprovalProposed ApprovalStatus = "proposed"
-	ApprovalApproved ApprovalStatus = "approved"
-	ApprovalRejected ApprovalStatus = "rejected"
-	ApprovalRevoked  ApprovalStatus = "revoked"
-	ApprovalConsumed ApprovalStatus = "consumed"
+	ApprovalProposed         ApprovalStatus = "proposed"
+	ApprovalApproved         ApprovalStatus = "approved"
+	ApprovalRejected         ApprovalStatus = "rejected"
+	ApprovalRevoked          ApprovalStatus = "revoked"
+	ApprovalConsumed         ApprovalStatus = "consumed"
+	ApprovalApplied          ApprovalStatus = "applied"
+	ApprovalApplyFailed      ApprovalStatus = "apply-failed"
+	ApprovalRecoveryRequired ApprovalStatus = "recovery-required"
 )
 
 type Approval struct {
@@ -57,4 +60,10 @@ type ApprovalConsume struct {
 	AttemptID     string
 	CanonicalRoot string
 	ChangeHash    string
+}
+
+type ApprovalFinalize struct {
+	RecoveryRequired bool
+	ApprovalID       string
+	Applied          bool
 }
