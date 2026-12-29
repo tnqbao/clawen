@@ -68,7 +68,7 @@ def run():
             expect(page.locator("#officeStatus")).to_have_text("1 present")
             page.evaluate("postTeam(team);postTeam(structuredClone(team));controller.roster(structuredClone(roster))")
             # No microtask overwrite: the durable running task remains present.
-            expect(page.locator("#officeStatus")).to_have_text("1 working")
+            expect(page.locator("#officeStatus")).to_have_text("1 working · 1 coordinating")
             expect(page.locator("#activityText")).to_contain_text("A")
             page.wait_for_function(team_count + "===1")
             assert page.evaluate(count) == 1
@@ -122,7 +122,7 @@ def run():
             page.wait_for_function("updated.length===3")
             assert page.evaluate("updated[2].summon") == {"id": "b", "token": 43}
             page.evaluate("nativeEvent({type:'closed'})")
-            expect(page.locator("#officeStatus")).to_have_text("1 working")
+            expect(page.locator("#officeStatus")).to_have_text("1 working · 1 coordinating")
             assert not errors, errors
             browser.close()
     finally:

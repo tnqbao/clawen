@@ -97,7 +97,7 @@ def run():
             colors = check_palette(page)
             blocks.first.locator('button.runtime-code-copy').click()
             expect(blocks.first.locator('button.runtime-code-copy')).to_have_text('Copied')
-            assert page.evaluate('navigator.clipboard.readText()') == SAMPLES['typescript']
+            assert page.evaluate('navigator.clipboard.readText()').replace('\r\n', '\n') == SAMPLES['typescript']
 
             # A split/narrow viewport must contain horizontal code scrolling.
             page.set_viewport_size({'width': 620, 'height': 700})
