@@ -64,14 +64,16 @@ export class TeamState {
 
         // Live events are authoritative for handoff cues. A command response can
         // update the state before an event, but it never invents a cue.
-        this.publish([]);
+        if (!this.connected) this.publish([]);
         this.change();
     }
 
     private receive(event: TeamEvent): void {
         if (!event || !Number.isSafeInteger(event.sequence) || !event.runId || event.sequence <= this.sequence) return;
 
-        this.queue.push(event);
+        // Wails events cross a separate Office boundary; never forward raw objects.
+        this.queue.push({ sequence: event.sequence, runId: event.runId, taskId: event.taskId || '',
+            attemptId: event.attemptId || '', kind: event.kind, status: event.status });
         if (!this.draining) void this.drain();
     }
 

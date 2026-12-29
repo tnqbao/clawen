@@ -284,6 +284,23 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
 }
 
 export function updateComposer(view: PaneView, state: ComposerState): void {
+    view.root.classList.toggle('team-managed', !!state.session?.teamManaged);
+    if (state.session?.teamManaged) {
+        view.draft.disabled = true;
+        view.send.disabled = true;
+        view.cancel.hidden = true;
+        view.availability.hidden = true;
+        view.root.querySelectorAll<HTMLButtonElement>('[data-action=retry-turn]').forEach(button => { button.disabled = true; });
+        view.status.hidden = false;
+        view.status.replaceChildren(
+            statusDot(state.session.status),
+            create('span', '', t('Team-owned transcript · Manage execution in Tasks', 'Hội thoại nhóm · Điều khiển thực thi trong Tác vụ')),
+            actionButton('open-team-tasks', t('Tasks', 'Tác vụ'), 'pane-call-agent'),
+        );
+        view.root.classList.toggle('pane-running', state.working);
+        return;
+    }
+
     view.draft.disabled = state.pending || state.picking;
     view.send.disabled = !state.enabled;
     view.cancel.hidden = !state.working && !state.queued;
