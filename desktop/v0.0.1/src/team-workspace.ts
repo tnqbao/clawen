@@ -53,8 +53,12 @@ export class TeamWorkspace {
     private rosterRevision = 0;
     private started = false;
     private readonly sessionStatuses = new Map<string, RunStatus>();
+    private readonly projectRouting: boolean;
 
     constructor(private readonly binding: TeamBinding, private readonly hooks: Hooks) {
+        this.projectRouting = typeof (binding as TeamBinding & { RequestProjectPlan?: unknown }).RequestProjectPlan === 'function';
+        if (this.projectRouting) this.selected = '';
+
         this.state = new TeamState(binding, () => this.render(), error => this.fail(error));
         this.edit = new TeamEdit(binding, { refresh: id => this.state.afterCommand(id), changed: () => this.renderDetail(), fail: error => this.fail(error) });
         this.form = new TeamPlanForm(input => void this.requestPlan(input), () => this.select(this.state.runs[0]?.id || ''));
@@ -69,7 +73,11 @@ export class TeamWorkspace {
         this.rail.setAttribute('aria-pressed', 'false');
         this.rail.append(tasksIcon(), node('span', 'rail-label', t('Tasks', 'Tác vụ')));
         this.rail.addEventListener('click', () => this.open());
-        window.addEventListener('clawen:open-team-tasks', () => this.open());
+        window.addEventListener('clawen:open-team-tasks', event => {
+            this.open();
+            const id = (event as CustomEvent<{ runId?: string }>).detail?.runId;
+            if (id) this.select(id);
+        });
         subscribeToRuns(event => {
             if (!event?.sessionId || !event.status) return;
             this.sessionStatuses.set(event.sessionId, event.status);
@@ -86,7 +94,10 @@ export class TeamWorkspace {
         const refresh = action(t('Refresh', 'Làm mới'), () => void this.refresh());
         this.newRun.id = 'teamNewRun';
         this.newRun.addEventListener('click', () => this.select(NEW));
-        header.append(label, refresh, this.newRun);
+        if (this.projectRouting) {
+            this.newRun.textContent = t('Manual plan', 'Kế hoạch thủ công');
+            header.append(label, refresh, this.newRun, action(t('Plan in chat', 'Lập kế hoạch trong chat'), () => this.close(), true));
+        } else header.append(label, refresh, this.newRun);
 
         const sidebar = node('aside', 'team-runs');
         sidebar.setAttribute('aria-label', t('Team runs', 'Các tác vụ nhóm'));
@@ -144,7 +155,7 @@ export class TeamWorkspace {
             await Promise.all([this.state.start(), this.refreshRoster(), this.edit.start()]);
             if (!this.state.hasLiveEvents) this.setNotice(t('Live task events are unavailable. Use Refresh to read persisted state.',
                 'Không có luồng sự kiện trực tiếp. Dùng Làm mới để đọc trạng thái đã lưu.'));
-            if (this.selected === NEW && this.state.runs.length) this.select(this.state.runs[0].id);
+            if ((this.selected === NEW || !this.selected) && this.state.runs.length) this.select(this.state.runs[0].id);
             else this.render();
             let pendingId: string | null = null;
             try { pendingId = sessionStorage.getItem(PENDING_REQUEST); } catch {}
@@ -252,7 +263,8 @@ export class TeamWorkspace {
             const snapshot = this.state.snapshots.get(this.selected);
             if (!snapshot) {
                 const label = this.selected ? t('Loading run…', 'Đang tải tác vụ…')
-                    : t('Select a run or create a new one.', 'Chọn hoặc tạo một tác vụ nhóm.');
+                    : this.projectRouting ? t('Team runs appear here after the lead proposes a plan in chat.', 'Tác vụ nhóm sẽ xuất hiện ở đây khi trưởng nhóm đề xuất kế hoạch trong chat.')
+                        : t('Select a run or create a new one.', 'Chọn hoặc tạo một tác vụ nhóm.');
                 this.detail.replaceChildren(node('p', 'team-placeholder', label));
                 return;
             }
