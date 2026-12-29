@@ -68,7 +68,10 @@ def run():
             expect(empty.locator(".welcome-action")).to_be_visible()
             empty.screenshot(path=str(ROOT/"qa/refinement-empty.png"))
             empty.locator(".welcome-action").click()
-            expect(empty.locator("dialog[open]")).to_be_visible()
+            expect(empty.get_by_role("heading", name="AI agents")).to_be_visible()
+            settings = empty.locator(".roster-list")
+            expect(settings.get_by_role("button", name="Tạo AI agent", exact=True)).to_be_visible()
+            expect(empty.locator("dialog[open]")).to_have_count(0)
             assert empty.evaluate("__testCounters.sends")==0
             assert not errors,errors
             browser.close()

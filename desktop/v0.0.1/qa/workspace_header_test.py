@@ -32,6 +32,7 @@ def run(base):
         page.add_init_script("window.addEventListener('clawen:runtime-ready',e=>window.__ready=e.detail);" + FIXTURE + """
             if (window === window.top) {
                 Object.assign(window.runtime, {
+                        Environment: async () => ({platform: 'linux'}),
                     WindowMinimise(){}, WindowToggleMaximise(){},
                     WindowIsMaximised:async()=>false, Quit(){},
                 });
@@ -81,13 +82,15 @@ def run(base):
         tab = chat.locator(".pane-tab:visible").first
         expect(tab).to_be_visible()
         assert size(tab)["width"] >= 45
-        menu = chat.locator(".pane-layout-menu summary")
+        layout_menu = chat.locator(".pane-layout-menu")
+        menu = layout_menu.locator("summary")
+        options = layout_menu.locator(".pane-layout-options")
         menu.click()
-        expect(chat.locator(".pane-layout-options")).to_be_visible()
-        fits(page, chat, ".pane-layout-option")
+        expect(options).to_be_visible()
+        fits(page, chat, ".pane-layout-menu .pane-layout-option")
         page.screenshot(path=str(ROOT / "qa/workspace-header-compact.png"))
         menu.press("Escape")
-        expect(chat.locator(".pane-layout-options")).to_be_hidden()
+        expect(options).to_be_hidden()
         click_layout(chat, "split-horizontal")
         expect(page.locator(".chat-pane")).to_have_count(2)
         expect(page.locator(".pane-focused [data-action=next-pane]")).to_be_visible()

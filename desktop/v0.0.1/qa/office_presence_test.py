@@ -76,8 +76,9 @@ def verify(base):
         page.goto(base + "/fixture")
         page.wait_for_function(API + "?.stats().assetsReady", timeout=90000)
         assert snapshot(page)["controlled"] and snapshot(page)["deskCount"] == 0
-        assert page.evaluate(API + ".manifest.clips && Object.keys(" + API + ".manifest.clips).length") == 50
-        print("Empty roster and 50 native clips PASS", flush=True)
+        assert page.evaluate(API + ".manifest.clips && Object.keys(" + API + ".manifest.clips).length") == 51
+        assert page.evaluate(API + ".manifest.clips.toiletPhone !== undefined")
+        print("Empty roster and 51 native clips including toiletPhone PASS", flush=True)
 
         records = roster(7)
         update(page, records)

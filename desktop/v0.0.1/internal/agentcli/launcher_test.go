@@ -52,7 +52,7 @@ process.stdin.on('end', () => {
 	// The application's GUI PATH has neither the CLI nor Node; package-local
 	// interpreter discovery still works and uses stdin for the prompt.
 	t.Setenv("PATH", t.TempDir())
-	r := NewRegistry()
+	r := newTestRegistry()
 	setting, err := r.Configure(ProviderConfig{ID: Codex, Enabled: true, ExecutablePath: launcher})
 	if err != nil || !setting.Installed || setting.Source != SourceCustom {
 		t.Fatalf("provider setting: %+v, %v", setting, err)

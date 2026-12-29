@@ -60,14 +60,14 @@ def main():
             for theme in ("light", "dark", "dracula"):
                 page.evaluate("async mode => (await import('/theme.js')).setTheme(mode)", theme)
                 assert tasks.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
-                tasks.screenshot(path=f"/tmp/clawen-team-empty-polish-{theme}.png")
+                tasks.screenshot(path=str(ROOT / "qa" / f"clawen-team-empty-polish-{theme}.png"))
             page.evaluate("async ()=>(await import('/theme.js')).setTheme('dark')")
             page.set_viewport_size({"width":390,"height":780})
             expect(folder).to_be_visible()
             assert tasks.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
-            tasks.screenshot(path="/tmp/clawen-team-empty-polish-narrow.png")
+            tasks.screenshot(path=str(ROOT / "qa" / "clawen-team-empty-polish-narrow.png"))
             page.set_viewport_size({"width":610,"height":780})
-            page.screenshot(path="/tmp/clawen-team-folder-empty.png")
+            page.screenshot(path=str(ROOT / "qa" / "clawen-team-folder-empty.png"))
 
             folder.click() # native cancel
             expect(folder).to_be_enabled()
@@ -78,7 +78,7 @@ def main():
             expect(launcher.get_by_role("status").filter(has_text="Choose a normal project folder")).to_be_visible()
             expect(settings).not_to_be_visible()
             assert page.evaluate("folderCalls.created") == 0
-            tasks.screenshot(path="/tmp/clawen-team-empty-polish-invalid.png")
+            tasks.screenshot(path=str(ROOT / "qa" / "clawen-team-empty-polish-invalid.png"))
 
             folder.click() # native success, create form prefilled
             expect(settings).to_be_visible()
@@ -100,7 +100,7 @@ def main():
             expect(launcher.locator("option[value=protected-ws]")).to_have_count(0)
             expect(launcher.get_by_role("heading", name="Start with a project")).not_to_be_visible()
             expect(launcher.get_by_role("heading", name="Start a team task")).to_be_visible()
-            tasks.screenshot(path="/tmp/clawen-team-empty-polish-populated.png")
+            tasks.screenshot(path=str(ROOT / "qa" / "clawen-team-empty-polish-populated.png"))
             folder.click() # cancelling add must preserve current project
             expect(folder).to_be_enabled()
             expect(launcher.locator("#teamLaunchWorkspace")).to_have_value("ws-1")
@@ -112,7 +112,7 @@ def main():
             if not launcher.is_visible():page.locator("#railTasks").click()
             expect(launcher.locator("#teamLaunchWorkspace")).to_have_value("ws-1")
             page.set_viewport_size({"width":390,"height":780})
-            page.screenshot(path="/tmp/clawen-team-folder-selected-narrow.png")
+            page.screenshot(path=str(ROOT / "qa" / "clawen-team-folder-selected-narrow.png"))
             assert not errors,errors
             print("PASS empty/invalid project, native picker cancellation, direct create+team, valid selection and add folder")
             browser.close()

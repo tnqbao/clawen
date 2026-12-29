@@ -5,7 +5,7 @@ import functools
 import hashlib
 import http.server
 import threading
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from runtime_chat_test import FIXTURE, Handler, click_layout, wait_presence
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -139,16 +139,18 @@ def run():
             assert page.locator('[data-session]').count() == 0
             provider = page.locator('[data-part=provider-choice]')
             menu = page.locator('.pane-menu').filter(has=provider)
-            closed_arrow = provider.evaluate("el => getComputedStyle(el,'::after').transform")
-            assert closed_arrow != "none"
+            arrow = provider.locator('.control-chevron')
+            expect(arrow).to_be_visible()
+            expect(arrow).to_have_css("transform", "none")
             provider.focus()
             page.keyboard.press('Enter')
             assert menu.evaluate("el => el.open")
-            assert provider.evaluate("el => getComputedStyle(el,'::after').transform") != closed_arrow
+            expect(arrow).to_have_css("transform", "matrix(-1, 0, 0, -1, 0, 0)")
             assert page.locator('[data-action=pick-provider][data-value=codex]').is_disabled()
             assert page.locator('[data-action=pick-provider][data-value=claude]').is_disabled()
             page.keyboard.press('Enter')
             assert not menu.evaluate("el => el.open")
+            expect(arrow).to_have_css("transform", "none")
             page.locator('[data-action=provider-settings]').click()
             assert page.evaluate("window.__settingsOpen.section") == 'providers'
             assert page.locator('#providerSettingsPage').is_visible()

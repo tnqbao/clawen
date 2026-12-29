@@ -41,6 +41,8 @@ func openTestRegistry(t *testing.T, path string) *Registry {
 		return executable, nil
 	}
 
+	r.lookupPackage = func(ProviderID) (string, error) { return "", exec.ErrNotFound }
+
 	return r
 }
 
@@ -150,7 +152,7 @@ func TestCustomExecutableSettingsSurviveRemovalAndReset(t *testing.T) {
 }
 
 func TestExecutablePathValidation(t *testing.T) {
-	r := NewRegistry()
+	r := newTestRegistry()
 	path := nativeFixture(t, Codex)
 
 	if _, err := r.ValidateExecutable(Claude, path); !errors.Is(err, ErrExecutable) {
@@ -200,7 +202,7 @@ func TestApprovedNodePackageLauncher(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r := NewRegistry()
+	r := newTestRegistry()
 	canonical, err := r.ValidateExecutable(Codex, link)
 
 	want, resolveErr := filepath.EvalSymlinks(path)
@@ -289,7 +291,7 @@ func TestConcurrentSettingsUpdatesPreserveAllProviders(t *testing.T) {
 }
 
 func TestSettingsJSONContract(t *testing.T) {
-	r := NewRegistry()
+	r := newTestRegistry()
 	data, err := json.Marshal(r.ListSettings()[0])
 	if err != nil {
 		t.Fatal(err)

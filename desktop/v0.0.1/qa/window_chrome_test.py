@@ -20,6 +20,7 @@ def run():
                 if (window === window.top) {
                     window.windowTest = { minimized: 0, maximized: false, closed: 0 };
                     Object.assign(window.runtime, {
+                        Environment: async () => ({platform: 'linux'}),
                         WindowMinimise: () => windowTest.minimized++,
                         WindowToggleMaximise: () => windowTest.maximized = !windowTest.maximized,
                         WindowIsMaximised: async () => windowTest.maximized,

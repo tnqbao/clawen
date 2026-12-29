@@ -68,7 +68,7 @@ func TestModelCacheBoundedAndRegular(t *testing.T) {
 }
 
 func TestClaudeModelAliasesAreDocumentedNotVerified(t *testing.T) {
-	caps := NewRegistry().ModelCapabilities(Claude)
+	caps := newTestRegistry().ModelCapabilities(Claude)
 	if caps.Source != "documented" || caps.FastSupported || len(caps.Models) != 3 {
 		t.Fatalf("unexpected capability definition: %+v", caps)
 	}

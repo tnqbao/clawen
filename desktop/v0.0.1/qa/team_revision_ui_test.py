@@ -30,7 +30,7 @@ def run():
             expect(page.locator("#teamLaunchWorkspace")).to_have_value("fixture-workspace")
             expect(page.locator("#teamLaunchWorkspace option[value=fixture-credentials-workspace]")).to_have_count(0)
             expect(page.get_by_role("button", name="Open lead chat")).to_be_enabled()
-            page.screenshot(path="/tmp/clawen-guided-team-setup.png")
+            page.screenshot(path=str(ROOT / "qa" / "clawen-guided-team-setup.png"))
             page.get_by_role("button", name="Open lead chat").click()
             expect(page.locator("#teamTasksPage")).not_to_be_visible()
             page.set_viewport_size({"width": 1440, "height": 860})
@@ -58,7 +58,7 @@ def run():
             for theme in ("dark", "dracula", "light"):
                 page.evaluate("theme=>document.documentElement.dataset.theme=theme", theme)
                 assert editor.evaluate("el=>el.scrollWidth<=el.clientWidth+1"), theme
-                page.screenshot(path="/tmp/clawen-revision-editor-"+theme+".png")
+                page.screenshot(path=str(ROOT / "qa" / "clawen-revision-editor-")+theme+".png")
             page.set_viewport_size({"width":1440,"height":860})
             page.evaluate("window.__rejectRevision=true")
             editor.get_by_role("button",name="Save revised plan").click()
@@ -95,7 +95,7 @@ def run():
             expect(page.locator(".team-task").last).to_contain_text("Skipped: Dependency failed")
             expect(page.locator(".team-task").last.get_by_role("button",name="Retry task")).to_have_count(0)
             page.set_viewport_size({"width":570,"height":850})
-            page.screenshot(path="/tmp/clawen-revision-narrow.png")
+            page.screenshot(path=str(ROOT / "qa" / "clawen-revision-narrow.png"))
             assert page.evaluate("window.__testCounters.sends")==0
             assert not errors, errors
             print("PASS: revision diff, failed revision preserves plan, reapproval, persisted history, blocked skip reason, no retry, no extra worker.")
