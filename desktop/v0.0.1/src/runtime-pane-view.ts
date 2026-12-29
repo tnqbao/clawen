@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { shortcutLabel } from './shortcuts.js';
 import { ModelPicker } from './runtime-model-picker.js';
 
 import { createConversationMenu, type ConversationMenu } from './chat-fork-view.js';
@@ -236,6 +237,7 @@ export function renderTabs(
             const close = actionButton('close-tab', '', 'pane-tab-close');
             close.dataset.tab = tab.id;
             labelControl(close, t('Close chat ', 'Đóng hội thoại ') + title);
+            close.title += ' (' + shortcutLabel('closeChat') + ')';
             const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             icon.setAttribute('viewBox', '0 0 16 16');
             icon.setAttribute('aria-hidden', 'true');
