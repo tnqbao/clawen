@@ -9,7 +9,7 @@ import (
 )
 
 const sessionColumns = `sessions.id, agent_id, provider, working_dir, title, provider_session_id,
-	sessions.status, sessions.created_at, sessions.updated_at, COALESCE(workspace_id,''), COALESCE(workspaces.project_id,''), sessions.personal, sessions.team_managed`
+	sessions.status, sessions.created_at, sessions.updated_at, COALESCE(workspace_id,''), COALESCE(workspaces.project_id,''), sessions.personal, sessions.team_managed, sessions.model, sessions.effort`
 const sessionJoin = ` FROM sessions LEFT JOIN workspaces ON sessions.workspace_id = workspaces.id`
 
 func (s *Store) CreateSession(ctx context.Context, input SessionInput) (Session, error) {
@@ -38,6 +38,9 @@ func (s *Store) CreateTeamSession(ctx context.Context, input SessionInput) (Sess
 func (s *Store) createSession(ctx context.Context, input SessionInput, personalFolder string, teamManaged bool) (Session, error) {
 	input.AgentID = strings.TrimSpace(input.AgentID)
 	input.Provider = strings.TrimSpace(input.Provider)
+	if !validModelOptions(input.Model, input.Effort) {
+		return Session{}, fmt.Errorf("%w: invalid model or effort", ErrInvalid)
+	}
 	if input.AgentID == "" || input.Provider == "" {
 		return Session{}, fmt.Errorf("%w: agent and provider required", ErrInvalid)
 	}
@@ -72,9 +75,10 @@ func (s *Store) createSession(ctx context.Context, input SessionInput, personalF
 
 	now := time.Now().UTC()
 	session := Session{
-		ID:          id,
-		AgentID:     input.AgentID,
-		Provider:    input.Provider,
+		ID:       id,
+		AgentID:  input.AgentID,
+		Provider: input.Provider,
+		Model:    input.Model, Effort: input.Effort,
 		WorkingDir:  workspace.Path,
 		WorkspaceID: workspace.ID,
 		ProjectID:   workspace.ProjectID,
@@ -92,10 +96,10 @@ func (s *Store) createSession(ctx context.Context, input SessionInput, personalF
 	}
 
 	_, err = tx.ExecContext(ctx, `INSERT INTO sessions (
-		id, agent_id, provider, working_dir, title, status, created_at, updated_at, workspace_id, personal, team_managed
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, agent_id, provider, working_dir, title, status, created_at, updated_at, workspace_id, personal, team_managed, model, effort
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		session.ID, session.AgentID, session.Provider, session.WorkingDir,
-		session.Title, session.Status, now.UnixNano(), now.UnixNano(), workspaceID, session.Personal, session.TeamManaged)
+		session.Title, session.Status, now.UnixNano(), now.UnixNano(), workspaceID, session.Personal, session.TeamManaged, session.Model, session.Effort)
 	if err != nil {
 		return Session{}, fmt.Errorf("create session: %w", err)
 	}
@@ -195,7 +199,7 @@ func scanSession(row scanner) (Session, error) {
 	var session Session
 	var created, updated int64
 	err := row.Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir,
-		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal, &session.TeamManaged)
+		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal, &session.TeamManaged, &session.Model, &session.Effort)
 	if err != nil {
 		return Session{}, err
 	}
@@ -206,7 +210,7 @@ func scanSession(row scanner) (Session, error) {
 	return session, nil
 }
 
-const messageColumns = `id, session_id, turn_id, role, content, error, status, sequence, created_at, updated_at`
+const messageColumns = `id, session_id, turn_id, role, content, error, status, sequence, created_at, updated_at, model, effort`
 
 // ListMessages returns a conversation's transcript in stable insertion order.
 // An unknown or empty session returns an empty transcript.
@@ -238,7 +242,7 @@ func scanMessage(row scanner) (Message, error) {
 	var message Message
 	var created, updated int64
 	err := row.Scan(&message.ID, &message.SessionID, &message.TurnID, &message.Role,
-		&message.Content, &message.Error, &message.Status, &message.Sequence, &created, &updated)
+		&message.Content, &message.Error, &message.Status, &message.Sequence, &created, &updated, &message.Model, &message.Effort)
 	if err != nil {
 		return Message{}, err
 	}

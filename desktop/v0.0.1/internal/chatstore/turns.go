@@ -15,6 +15,16 @@ const maxTitleRunes = 80
 // message followed by a running assistant message. Only one turn per session
 // can be running at a time, including across SQLite connections.
 func (s *Store) StartTurn(ctx context.Context, sessionID, prompt string) (Turn, error) {
+	return s.startTurn(ctx, sessionID, prompt, nil)
+}
+
+// StartTurnWithModelOptions binds admission to the exact selection prepared by
+// the runtime, preventing a concurrent settings change from altering evidence.
+func (s *Store) StartTurnWithModelOptions(ctx context.Context, sessionID, prompt, model, effort string) (Turn, error) {
+	return s.startTurn(ctx, sessionID, prompt, &Session{Model: model, Effort: effort})
+}
+
+func (s *Store) startTurn(ctx context.Context, sessionID, prompt string, expected *Session) (Turn, error) {
 	if strings.TrimSpace(prompt) == "" {
 		return Turn{}, fmt.Errorf("%w: prompt required", ErrInvalid)
 	}
@@ -48,6 +58,18 @@ func (s *Store) StartTurn(ctx context.Context, sessionID, prompt string) (Turn, 
 	if affected != 1 {
 		return Turn{}, sessionTransitionError(ctx, tx, sessionID)
 	}
+
+	var model, effort string
+	if err := tx.QueryRowContext(ctx, "SELECT model, effort FROM sessions WHERE id = ?", sessionID).Scan(&model, &effort); err != nil {
+		return Turn{}, err
+	}
+
+	if expected != nil && (model != expected.Model || effort != expected.Effort) {
+		return Turn{}, fmt.Errorf("%w: model options changed; retry", ErrConflict)
+	}
+
+	turn.User.Model, turn.User.Effort = model, effort
+	turn.Assistant.Model, turn.Assistant.Effort = model, effort
 
 	var next int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence), 0) + 1
@@ -125,11 +147,11 @@ func sessionTransitionError(ctx context.Context, tx *sql.Tx, sessionID string) e
 
 func insertMessage(ctx context.Context, tx *sql.Tx, message Message) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO messages (
-		id, session_id, turn_id, role, content, error, status, sequence, created_at, updated_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, session_id, turn_id, role, content, error, status, sequence, created_at, updated_at, model, effort
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		message.ID, message.SessionID, message.TurnID, message.Role, message.Content,
 		message.Error, message.Status, message.Sequence,
-		message.CreatedAt.UnixNano(), message.UpdatedAt.UnixNano())
+		message.CreatedAt.UnixNano(), message.UpdatedAt.UnixNano(), message.Model, message.Effort)
 	if err != nil {
 		return fmt.Errorf("insert message: %w", err)
 	}

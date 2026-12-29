@@ -230,17 +230,38 @@ func createV4Fixture(t *testing.T, path string) (Session, []Message) {
 	_, err = db.ExecContext(ctx, `INSERT INTO sessions(id,agent_id,provider,working_dir,title,status,created_at,updated_at,workspace_id,personal) VALUES(?,?,?,?,'','idle',?,?,?,0)`, id, agent.ID, agent.Provider, workspace.Path, now, now, workspace.ID)
 	must(t, err)
 	session := Session{ID: id}
-	turn := startTestTurn(t, s, session.ID, "old chat")
+	// Create authentic v4 data using its schema rather than the current
+	// StartTurn insert, which snapshots fields introduced much later.
+	turn, err := newTurn(session.ID, "old chat")
+	must(t, err)
+	turn.User.Sequence, turn.Assistant.Sequence = 1, 2
+	_, err = db.ExecContext(ctx, "UPDATE sessions SET status='running', title='old chat', updated_at=? WHERE id=?", turn.User.CreatedAt.UnixNano(), id)
+	must(t, err)
+	for _, m := range []Message{turn.User, turn.Assistant} {
+		_, err = db.ExecContext(ctx, `INSERT INTO messages(id,session_id,turn_id,role,content,error,status,sequence,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+			m.ID, m.SessionID, m.TurnID, m.Role, m.Content, m.Error, m.Status, m.Sequence, m.CreatedAt.UnixNano(), m.UpdatedAt.UnixNano())
+		must(t, err)
+	}
 	must(t, s.AppendAssistant(ctx, turn.ID, "old result"))
 	must(t, s.SaveProviderSession(ctx, turn.ID, "historical-provider-id"))
 	must(t, s.FinishTurn(ctx, turn.ID, StatusCompleted, ""))
 	// Read the authentic v4 columns before the additive migration.
 	var created, updated int64
-	err = db.QueryRowContext(ctx, "SELECT "+strings.TrimSuffix(sessionColumns, ", sessions.team_managed")+sessionJoin+" WHERE sessions.id=?", id).Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir, &session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal)
+	err = db.QueryRowContext(ctx, "SELECT "+strings.TrimSuffix(sessionColumns, ", sessions.team_managed, sessions.model, sessions.effort")+sessionJoin+" WHERE sessions.id=?", id).Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir, &session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal)
 	must(t, err)
 	session.CreatedAt, session.UpdatedAt = timestamp(created), timestamp(updated)
-	messages, err := s.ListMessages(ctx, session.ID)
+	rows, err := db.QueryContext(ctx, "SELECT "+strings.TrimSuffix(messageColumns, ", model, effort")+" FROM messages WHERE session_id=? ORDER BY sequence", session.ID)
 	must(t, err)
+	var messages []Message
+	for rows.Next() {
+		var m Message
+		var created, updated int64
+		must(t, rows.Scan(&m.ID, &m.SessionID, &m.TurnID, &m.Role, &m.Content, &m.Error, &m.Status, &m.Sequence, &created, &updated))
+		m.CreatedAt, m.UpdatedAt = timestamp(created), timestamp(updated)
+		messages = append(messages, m)
+	}
+	must(t, rows.Err())
+	must(t, rows.Close())
 	must(t, s.Close())
 	return session, messages
 }
