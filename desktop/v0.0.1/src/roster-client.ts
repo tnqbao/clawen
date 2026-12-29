@@ -85,7 +85,7 @@ export function permissionDescription(providerId: string): string {
 }
 
 export function permissionLimit(): string {
-    return t('Writing to projects is not available yet.', 'Chưa hỗ trợ ghi tệp trong dự án.');
+    return t('Direct writes are blocked. Where supported, reviewed project changes are applied only in Tasks after explicit approval.', 'Ghi trực tiếp bị chặn. Nếu nền tảng hỗ trợ, thay đổi dự án có duyệt chỉ được áp dụng trong Tác vụ sau khi phê duyệt rõ ràng.');
 }
 
 // Native picker and backend revalidate the resolved folder. This lexical check

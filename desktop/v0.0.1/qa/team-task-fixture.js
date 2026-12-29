@@ -150,16 +150,22 @@
         const task = snapshot.tasks.find(item=>item.id===input.taskId);
         const attempt = snapshot.attempts.find(item=>item.id===input.attemptId);
         if (!task || task.status !== 'completed' || !attempt || attempt.status !== 'completed') throw new Error('Task not complete');
+        if (!Array.isArray(input.files) || !input.files.length || input.files.length > 8) throw new Error('Invalid files');
+        if (input.files.some(file=>file.replacement==='Old contents')) throw new Error('No changes');
         const id = 'approval-'+(++data.number);
         const approval = {id,runId:input.runId,workspaceId:workspace.id,agentId:attempt.agentId,taskId:task.id,attemptId:attempt.id,
-            mode:'reviewed-edit',changeHash:'fixture-hash-'+id,canonicalRoot:workspace.path,status:'proposed',expiresAt:new Date(Date.now()+600000).toISOString()};
+            mode:'reviewed-edit',changeHash:'fixture-hash-'+id,canonicalRoot:workspace.path,status:'proposed',expiresAt:new Date(Date.now()+(window.__teamEditExpired ? -60000 : 600000)).toISOString()};
         snapshot.approvals.push(approval);
         data.reviews[id] = {approvalId:id,runId:input.runId,workspaceId:workspace.id,agentId:attempt.agentId,taskId:task.id,attemptId:attempt.id,
-            changeHash:approval.changeHash,files:[{path:input.path,before:'Old contents',after:input.replacement}],status:approval.status,expiresAt:approval.expiresAt};
+            changeHash:approval.changeHash,files:input.files.map(file=>({path:file.path,before:'Old contents',after:file.replacement})),status:approval.status,expiresAt:approval.expiresAt};
         emit(snapshot,task,attempt,'approval-proposed','waiting-approval');
         return clone(data.reviews[id]);
     };
-    api.GetTeamEdit = async input => clone(data.reviews[input.approvalId]);
+    api.GetTeamEdit = async input => {
+        const review = clone(data.reviews[input.approvalId]);
+        if (window.__teamEditMismatch) review.workspaceId='wrong-workspace';
+        return review;
+    };
     api.DecideTeamEdit = async input => {
         const snapshot = snapshotOfRun(input.runId);
         const approval = snapshot.approvals.find(item=>item.id===input.approvalId);
@@ -169,10 +175,20 @@
         emit(snapshot,null,null,'approval-decided','completed');
         return clone(data.reviews[approval.id]);
     };
+    api.RevokeTeamEdit = async input => {
+        const snapshot = snapshotOfRun(input.runId);
+        const approval = snapshot.approvals.find(item=>item.id===input.approvalId);
+        if (!approval || approval.changeHash!==input.changeHash || approval.status!=='approved') throw new Error('Bad grant');
+        approval.status='revoked';
+        data.reviews[approval.id].status=approval.status;
+        emit(snapshot,null,null,'approval-revoked','completed');
+        return clone(data.reviews[approval.id]);
+    };
     api.ApplyTeamEdit = async input => {
         const snapshot = snapshotOfRun(input.runId);
         const approval = snapshot.approvals.find(item=>item.id===input.approvalId);
         if (!approval || approval.status!=='approved' || approval.changeHash!==input.changeHash) throw new Error('Bad grant');
+        if (window.__teamEditConflict) throw new Error('Workspace changed since review');
         data.calls.apply++;
         approval.status='applied';
         data.reviews[approval.id].status=approval.status;

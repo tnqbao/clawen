@@ -107,8 +107,13 @@ export interface EditIdentity {
 }
 export interface EditReview {
     approvalId: string;
+    runId: string;
+    workspaceId: string;
+    agentId: string;
+    taskId: string;
+    attemptId: string;
     changeHash: string;
-    files: { path: string; before: string; after: string }[];
+    files: { path: string; before: string; after: string; beforeSHA256?: string; afterSHA256?: string }[];
     status: TeamApproval['status'];
     expiresAt: string;
 }
@@ -116,8 +121,7 @@ export interface EditProposal {
     runId: string;
     taskId: string;
     attemptId: string;
-    path: string;
-    replacement: string;
+    files: { path: string; replacement: string }[];
     key: string;
 }
 export interface EditDecision extends EditIdentity {
@@ -126,6 +130,7 @@ export interface EditDecision extends EditIdentity {
     key: string;
 }
 export interface EditApply extends EditIdentity { changeHash: string }
+export interface EditRevoke extends EditApply { key: string }
 
 interface RunCommand { runId: string; key: string }
 interface TaskCommand { taskId: string; key: string }
@@ -150,6 +155,7 @@ export interface TeamBinding extends RuntimeBinding {
     GetTeamEdit?(input: EditIdentity): Promise<EditReview>;
     DecideTeamEdit?(input: EditDecision): Promise<unknown>;
     ApplyTeamEdit?(input: EditApply): Promise<unknown>;
+    RevokeTeamEdit?(input: EditRevoke): Promise<unknown>;
 }
 
 const required: readonly (keyof TeamBinding)[] = [
