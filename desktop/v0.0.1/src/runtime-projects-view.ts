@@ -70,6 +70,15 @@ export function projectSidebar(model: ProjectSidebar): HTMLElement {
 
         if (!projectMatch && !children.length) continue;
 
+        const root = children.find(workspace => workspace.path === project.rootDir);
+        if (root && children.length === 1) {
+            const row = workspaceRow({...root, name: project.name}, model.selectedWorkspace);
+            row.dataset.projectId = project.id;
+            row.classList.add('project-sidebar-root');
+            section.append(row);
+            continue;
+        }
+
         const group = element('details', 'project-sidebar-group');
         group.dataset.projectId = project.id;
         group.open = !!model.query || (model.previous.get(project.id) ?? true);
@@ -81,15 +90,20 @@ export function projectSidebar(model: ProjectSidebar): HTMLElement {
         group.append(heading);
 
         const list = element('div', 'project-sidebar-children');
-        for (const workspace of children) list.append(workspaceRow(workspace, model.selectedWorkspace));
+        for (const workspace of children) {
+            const item = workspace.id === root?.id ? {...workspace, name: t('Main folder', 'Thư mục gốc')} : workspace;
+            list.append(workspaceRow(item, model.selectedWorkspace));
+        }
         if (!children.length && !model.query) list.append(element('small', 'project-sidebar-empty', t('No workspaces', 'Chưa có workspace')));
         group.append(list);
         section.append(group);
     }
 
-    for (const workspace of folders.get('') || []) {
-        if (matches(workspace)) section.append(workspaceRow(workspace, model.selectedWorkspace));
-    }
+    const projectRoots = new Set(model.projects.map(project => project.rootDir));
+    const standalone = (folders.get('') || []).filter(workspace => matches(workspace)
+        && (!projectRoots.has(workspace.path) || workspace.id === model.selectedWorkspace));
+    if (standalone.length && model.projects.length) section.append(element('span', 'project-sidebar-subheading', t('Folders', 'Thư mục')));
+    for (const workspace of standalone) section.append(workspaceRow(workspace, model.selectedWorkspace));
 
     const addFolder = element('button', 'project-workspace-row project-add-folder');
     addFolder.type = 'button';

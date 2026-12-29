@@ -245,7 +245,7 @@ export class ProviderSettings {
         if (this.operation) return;
 
         this.section = section;
-        this.selectedAgent = section === 'agents' ? agentId : undefined;
+        this.selectedAgent = section === 'agents' || section === 'projects' ? agentId : undefined;
         this.selectedProject = section === 'projects' ? projectId : undefined;
         this.selectedProjectFolder = section === 'projects' ? projectFolder : undefined;
         this.draft = undefined;
@@ -325,7 +325,8 @@ export class ProviderSettings {
                 this.selectedAgent = undefined;
                 return;
             case 'projects':
-                mountRosterSettings(this.body, 'projects', () => this.close(), undefined, this.selectedProject, this.selectedProjectFolder);
+                mountRosterSettings(this.body, 'projects', () => this.close(), this.selectedAgent, this.selectedProject, this.selectedProjectFolder);
+                this.selectedAgent = undefined;
                 this.selectedProject = undefined;
                 this.selectedProjectFolder = undefined;
                 return;

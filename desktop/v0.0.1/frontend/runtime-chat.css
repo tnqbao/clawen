@@ -203,6 +203,15 @@
 .agent-session-row:hover time, .agent-session-row:focus-visible time { display: inline; }
 .agent-session-row .session-dot { width: 6px; height: 6px; }
 .agent-draft-row .draft-dot { width: 6px; height: 6px; border: 1px solid var(--muted); border-radius: 50%; flex: none; }
+.agent-team-history { margin: 2px 0 4px; }
+.agent-team-summary { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 7px; border-radius: 5px; color: var(--muted); font-size: 11.5px; cursor: pointer; list-style: none; }
+.agent-team-summary::before { content: ''; width: 6px; height: 6px; border-right: 1.3px solid currentColor; border-bottom: 1.3px solid currentColor; transform: rotate(-45deg); flex: none; }
+.agent-team-history[open] > .agent-team-summary::before { transform: rotate(45deg); }
+.agent-team-summary::-webkit-details-marker { display: none; }
+.agent-team-summary:hover { background: var(--hover); }
+.agent-team-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.agent-team-history .agent-session-row { padding-left: 14px; }
+.project-sidebar-subheading { display: block; padding: 7px 7px 3px; font-size: 10px; color: var(--muted); }
 .agent-draft-label { font-size: 10px; color: var(--muted); flex: none; }
 .session-dot { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 .agent-row .status-idle, .agent-session-row .status-idle { background: transparent; border: 1px solid color-mix(in srgb, var(--muted) 45%, transparent); }
@@ -655,6 +664,14 @@
 .lead-plan-skill { color: var(--muted); font-size: 11px; padding: 4px 0; }
 .lead-plan-card > .team-actions { margin-top: 12px; }
 
+.lead-plan-progress { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+.lead-plan-progress progress { flex: 1; min-width: 32px; height: 5px; accent-color: var(--status); }
+.lead-plan-progress small { font-variant-numeric: tabular-nums; flex: none; }
+.lead-plan-task .lead-plan-goal { line-height: 1.45; margin: 5px 0 3px; }
+.lead-plan-detail { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.lead-plan-detail summary { padding: 4px 0; font-size: 11px; cursor: pointer; }
+.lead-plan-detail small { margin: 3px 0; }
+.lead-plan-task > .team-action { min-height: 25px; font-size: 11px; padding: 2px 7px; }
 .lead-plan-coordinator { margin-top: 4px; }
 .lead-plan-review { color: var(--muted); padding: 4px 0; }
 .lead-plan-person { display: flex; min-width: 0; gap: 6px; align-items: center; }

@@ -520,20 +520,27 @@ export class RuntimeChat {
             void this.refreshRoster().then(open).catch(error => this.hooks.toast(errorText(error)));
         });
         window.addEventListener('clawen:workspace-open', event => {
-            const selected = (event as CustomEvent<{id: string; path: string}>).detail;
+            const selected = (event as CustomEvent<{id: string; path: string; coordinator?: string}>).detail;
             if (!selected?.id || !selected.path) return;
 
-            let pane = this.workspace.focused();
-            const active = this.workspace.active();
-            if (!pane || !active || active.sessionID || active.hostId || this.queuedPrompts.has(active.id)) {
-                pane = this.workspace.openNew(active?.agentId ?? this.agents[0]?.id ?? '', pane);
-                this.renderChat();
-            }
-            const tab = this.workspace.active(pane);
-            tab.workspaceId = selected.id;
-            tab.workingDir = selected.path;
-            this.workspace.save();
-            this.activatePane(pane);
+            const open = () => {
+                let pane = this.workspace.focused();
+                const active = this.workspace.active();
+                const agentId = selected.coordinator || active?.agentId || this.agents[0]?.id || '';
+                if (!pane || !active || active.sessionID || active.hostId || this.queuedPrompts.has(active.id) || active.agentId !== agentId) {
+                    pane = this.workspace.openNew(agentId, pane);
+                    this.renderChat();
+                }
+                const tab = this.workspace.active(pane);
+                tab.workspaceId = selected.id;
+                tab.workingDir = selected.path;
+                if (selected.coordinator) this.lead.setMode(this.leadContext(tab), 'team');
+                this.workspace.save();
+                this.activatePane(pane);
+                if (selected.coordinator) this.views.get(pane.id)?.draft.focus();
+            };
+            if (selected.coordinator) void this.refreshRoster(false).then(open).catch(error => this.hooks.toast(errorText(error)));
+            else open();
         });
         window.addEventListener('clawen:roster-changed', () => {
             void this.refreshRoster().catch(error => this.hooks.toast(errorText(error)));

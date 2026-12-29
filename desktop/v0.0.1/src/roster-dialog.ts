@@ -223,6 +223,8 @@ function changed(): void {
 }
 
 class RosterDialog {
+    private teamCoordinator?: string;
+    private teamWorkspacePath?: string;
     private readonly dialog: HTMLElement;
     private readonly modal?: HTMLDialogElement;
     private readonly title = element('h2');
@@ -257,6 +259,8 @@ class RosterDialog {
 
     open(mode: Mode, agentId?: string, projectId?: string, projectFolder?: string): void {
         this.mode = mode;
+        this.teamCoordinator = mode === 'projects' ? agentId : undefined;
+        this.teamWorkspacePath = this.teamCoordinator ? projectFolder : undefined;
         this.title.textContent = titleFor(mode);
         this.dialog.setAttribute('aria-label', titleFor(mode));
         if (this.modal && !this.modal.open) this.modal.showModal();
@@ -295,9 +299,9 @@ class RosterDialog {
             ]);
             if (revision !== this.revision) return;
             const project = projects?.find(item => item.id === projectId || item.rootDir === projectFolder);
-            if (projectFolder && !project) {
-                if (!safeProjectFolder(projectFolder)) throw new Error(projectFolderHint());
-                this.projectForm(undefined, projectFolder);
+            if (!project && (projectFolder || this.teamCoordinator)) {
+                if (projectFolder && !safeProjectFolder(projectFolder)) throw new Error(projectFolderHint());
+                this.projectForm(undefined, projectFolder || '');
                 return;
             }
             if (project && this.binding.ListProjectAgents && this.binding.SetProjectAgents) {
@@ -340,10 +344,10 @@ class RosterDialog {
         window.dispatchEvent(new CustomEvent('clawen:agent-open', { detail: { id: agent.id } }));
     }
 
-    private openWorkspace(workspace: StoredWorkspace): void {
+    private openWorkspace(workspace: StoredWorkspace, coordinator?: string): void {
         this.close();
         window.dispatchEvent(new CustomEvent('clawen:workspace-open', {
-            detail: { id: workspace.id, path: workspace.path, projectId: workspace.projectId },
+            detail: { id: workspace.id, path: workspace.path, projectId: workspace.projectId, coordinator },
         }));
     }
 
@@ -492,7 +496,7 @@ class RosterDialog {
         const actions = element('div', 'roster-form-actions');
         const submit = element('button', 'roster-primary', submitLabel);
         submit.type = 'submit';
-        actions.append(button(t('Back', 'Quay lại'), () => void this.refresh()), submit);
+        actions.append(button(t('Back', 'Quay lại'), () => this.teamCoordinator ? this.close() : void this.refresh()), submit);
         form.append(actions);
         form.addEventListener('submit', event => {
             event.preventDefault();
@@ -501,7 +505,7 @@ class RosterDialog {
         return form;
     }
 
-    private folderField(value: string): { wrapper: HTMLElement; path: HTMLInputElement } {
+    private folderField(value: string, onPick?: (path: string) => void): { wrapper: HTMLElement; path: HTMLInputElement } {
         const path = textInput(value, 32768);
         path.readOnly = true;
         path.setAttribute('aria-label', t('Local folder', 'Thư mục trên máy'));
@@ -511,7 +515,10 @@ class RosterDialog {
             picker.disabled = true;
             this.error.textContent = '';
             void this.binding.PickWorkspace().then(picked => {
-                if (picked) path.value = picked;
+                if (picked) {
+                    path.value = picked;
+                    onPick?.(picked);
+                }
             }).catch(error => this.error.textContent = message(error)).finally(() => picker.disabled = false);
         });
         wrapper.append(path, picker);
@@ -594,21 +601,46 @@ class RosterDialog {
             if (revision !== this.revision) return;
 
             const selected = new Set((members || []).map(agent => agent.id));
-            const form = this.form(t('Project team', 'Đội ngũ dự án'), () => setProjectAgents.call(this.binding, project.id, [...selected]), undefined, t('Save team', 'Lưu đội ngũ'));
+            const configured = (agents || []).filter(agent => agent.provider && !agent.legacy);
+            const coordinator = this.teamCoordinator;
+            if (coordinator) {
+                if (!selected.size) {
+                    const teammate = configured.find(agent => agent.id !== coordinator);
+                    if (teammate) selected.add(teammate.id);
+                }
+                selected.add(coordinator);
+            }
+
+            let targetWorkspace: StoredWorkspace | undefined;
+            const form = this.form(t('Project team', 'Đội ngũ dự án'), async () => {
+                if (coordinator && (!configured.some(agent => agent.id === coordinator && selected.has(agent.id)) || configured.filter(agent => selected.has(agent.id)).length < 2)) {
+                    throw new Error(t('Select the coordinator and at least one configured teammate.', 'Chọn agent điều phối và ít nhất một agent đã cấu hình.'));
+                }
+                if (coordinator) {
+                    const workspaces = await this.binding.ListWorkspaces(project.id);
+                    targetWorkspace = workspaces?.find(workspace => workspace.path === this.teamWorkspacePath)
+                        || workspaces?.find(workspace => workspace.path === project.rootDir);
+                    if (!targetWorkspace) throw new Error(t('The project folder is unavailable.', 'Không tìm thấy thư mục dự án.'));
+                }
+                await setProjectAgents.call(this.binding, project.id, [...selected]);
+            }, coordinator ? () => {
+                if (targetWorkspace) this.openWorkspace(targetWorkspace, coordinator);
+            } : undefined, coordinator ? t('Save & return to chat', 'Lưu và quay lại chat') : t('Save team', 'Lưu đội ngũ'));
             const fields = element('div', 'roster-team');
             const summary = element('p', 'roster-muted');
             const readiness = element('p', 'roster-team-readiness');
             const update = () => {
                 summary.textContent = t(`${selected.size} selected`, `Đã chọn ${selected.size}`);
-                const configured = (agents || []).filter(agent => selected.has(agent.id) && agent.provider && !agent.legacy);
-                readiness.textContent = configured.length < 2
+                const configuredCount = configured.filter(agent => selected.has(agent.id)).length;
+                readiness.textContent = configuredCount < 2
                     ? t('Choose at least two agents with providers.', 'Chọn ít nhất hai agent có provider.')
                     : t('Team selected. Save, open the project workspace and chat with any member.', 'Đã chọn đội ngũ. Lưu, mở workspace dự án rồi chat với agent bất kỳ.');
             };
             update();
             fields.append(element('h4', '', project.name), element('p', 'roster-muted',
-                t('Choose the agents that can collaborate in this project. The active chat agent coordinates each session.',
-                    'Chọn các agent được cộng tác trong dự án này. Agent trong hội thoại hiện tại điều phối phiên đó.')), summary);
+                coordinator ? t('Choose teammates for this chat. Your current agent will coordinate the work.', 'Chọn đồng đội cho hội thoại này. Agent hiện tại sẽ điều phối công việc.')
+                    : t('Choose the agents that can collaborate in this project. The active chat agent coordinates each session.',
+                        'Chọn các agent được cộng tác trong dự án này. Agent trong hội thoại hiện tại điều phối phiên đó.')), summary);
 
             if (!agents?.length) {
                 fields.append(element('p', 'roster-message', t('No agents yet. Create agents in AI settings, then return here.',
@@ -620,6 +652,7 @@ class RosterDialog {
                 const checkbox = element('input');
                 checkbox.type = 'checkbox';
                 checkbox.checked = selected.has(agent.id);
+                checkbox.disabled = agent.id === coordinator;
                 checkbox.setAttribute('aria-label', agent.name);
                 checkbox.addEventListener('change', () => {
                     if (checkbox.checked) selected.add(agent.id);
@@ -665,7 +698,9 @@ class RosterDialog {
         const name = textInput(project?.name || initialName);
         name.required = true;
         const description = textarea(project?.description);
-        const folder = this.folderField(project?.rootDir || projectFolder);
+        const folder = this.folderField(project?.rootDir || projectFolder, path => {
+            if (!name.value.trim()) name.value = path.split(/[\\/]/).filter(Boolean).pop() || '';
+        });
         let saved: StoredProject;
         const assignTeam = !project && !!this.binding.ListProjectAgents && !!this.binding.SetProjectAgents;
         const form = this.form(project ? t('Edit project', 'Sửa dự án') : t('Create project', 'Tạo dự án'), async () => {

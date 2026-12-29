@@ -214,6 +214,9 @@ export function renderSidebar(
     const previous = new Map([...list.querySelectorAll<HTMLElement>('[data-agent-group]')].map(group => [
         group.dataset.agentGroup, group.dataset.userCollapsed,
     ]));
+    const previousTeam = new Map([...list.querySelectorAll<HTMLDetailsElement>('details[data-team-history]')].map(group => [
+        group.dataset.teamHistory, group.dataset.userExpanded,
+    ]));
     const providerNames = new Map(providers.map(provider => [provider.id, provider.name]));
     const byAgent = new Map<string, ChatSession[]>();
     const draftsByAgent = new Map<string, SidebarDraft[]>();
@@ -283,7 +286,24 @@ export function renderSidebar(
         const children = create('div', 'agent-session-list');
         children.hidden = !expanded;
         for (const draft of pending) children.append(draftRow(draft));
-        for (const session of chats) children.append(sessionRow(session, selected, openSessions));
+        const teamChats = chats.filter(session => session.teamManaged);
+        for (const session of chats) {
+            if (!session.teamManaged) children.append(sessionRow(session, selected, openSessions));
+        }
+        if (teamChats.length) {
+            const team = create('details', 'agent-team-history');
+            team.dataset.teamHistory = agent.id;
+            const preference = previousTeam.get(agent.id);
+            if (preference !== undefined) team.dataset.userExpanded = preference;
+            team.open = !!query || teamChats.some(session => session.id === selected) || preference === 'true';
+            const runningCount = teamChats.filter(session => session.status === 'running').length;
+            const summary = create('summary', 'agent-team-summary', t('Team activity', 'Hoạt động nhóm'));
+            summary.append(create('span', 'agent-team-count', String(teamChats.length)));
+            summary.addEventListener('click', () => team.dataset.userExpanded = String(!team.open));
+            if (runningCount) summary.append(statusDot('running'));
+            team.append(summary, ...teamChats.map(session => sessionRow(session, selected, openSessions)));
+            children.append(team);
+        }
         group.append(header, children);
         groups.push(group);
     }
@@ -298,7 +318,7 @@ export function renderSidebar(
         groups.push(empty);
     }
 
-    const projectPreferences = new Map([...list.querySelectorAll<HTMLDetailsElement>('[data-project-id]')].map(group => [group.dataset.projectId || '', group.open]));
+    const projectPreferences = new Map([...list.querySelectorAll<HTMLDetailsElement>('details[data-project-id]')].map(group => [group.dataset.projectId || '', group.open]));
     list.replaceChildren(...groups, projectSidebar({
         projects, workspaces, selectedWorkspace, query, previous: projectPreferences,
     }));
