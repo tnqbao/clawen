@@ -1,0 +1,148 @@
+/** Team runtime contract. No production fallback or synthetic task state. */
+import { runtimeBinding, type RuntimeBinding } from './runtime-client.js';
+
+export type TeamStatus = 'proposed' | 'queued' | 'running' | 'completed' | 'failed'
+    | 'cancelled' | 'interrupted' | 'rejected' | 'waiting-approval' | 'blocked'
+    | 'report-ready' | 'acknowledged';
+
+export interface TeamRun {
+    id: string;
+    leadAgentId: string;
+    workspaceId: string;
+    leadSessionId: string;
+    reportSessionId?: string;
+    reportTurnId?: string;
+    goal: string;
+    status: TeamStatus;
+    revision: number;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface TeamTask {
+    id: string;
+    runId: string;
+    workerAgentId: string;
+    goal: string;
+    deliverable: string;
+    dependencies: string[] | null;
+    position: number;
+    status: TeamStatus;
+    result: string;
+    error: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface TeamAttempt {
+    id: string;
+    taskId: string;
+    runId: string;
+    agentId: string;
+    provider: string;
+    sessionId: string;
+    turnId: string;
+    permission: string;
+    result: string;
+    error: string;
+    number: number;
+    status: TeamStatus;
+    updatedAt: string;
+}
+
+export interface TeamApproval {
+    id: string;
+    runId: string;
+    taskId: string;
+    attemptId: string;
+    workspaceId: string;
+    agentId: string;
+    mode: string;
+    changeHash: string;
+    canonicalRoot: string;
+    status: 'proposed' | 'approved' | 'rejected' | 'revoked' | 'consumed';
+    expiresAt: string;
+}
+
+export interface TeamSnapshot {
+    run: TeamRun;
+    tasks: TeamTask[] | null;
+    attempts: TeamAttempt[] | null;
+    approvals: TeamApproval[] | null;
+    lastSequence: number;
+}
+
+export interface TeamEvent {
+    sequence: number;
+    runId: string;
+    taskId: string;
+    attemptId: string;
+    kind: string;
+    status: TeamStatus;
+}
+
+export interface PlanInput {
+    leadAgentId: string;
+    workspaceId: string;
+    workerAgentIds: string[];
+    goal: string;
+}
+
+export interface PlanRequest extends PlanInput {
+    id: string;
+    sessionId: string;
+    turnId: string;
+    status: TeamStatus;
+    error?: string;
+}
+
+export interface ProposalResult {
+    request: PlanRequest;
+    snapshot?: TeamSnapshot | null;
+}
+
+interface RunCommand { runId: string; key: string }
+interface TaskCommand { taskId: string; key: string }
+interface RunDecision extends RunCommand { revision: number; approve: boolean }
+
+export interface TeamBinding extends RuntimeBinding {
+    ListTeamRuns(workspaceId: string): Promise<TeamRun[] | null>;
+    GetTeamRun(runId: string): Promise<TeamSnapshot>;
+    RequestTeamPlan(input: PlanInput): Promise<PlanRequest>;
+    CollectTeamPlan(requestId: string): Promise<ProposalResult>;
+    CancelTeamPlan(requestId: string): Promise<PlanRequest>;
+    DecideTeamRun(input: RunDecision): Promise<TeamSnapshot | void>;
+    CancelTeamRun(input: RunCommand): Promise<TeamSnapshot | void>;
+    CancelTeamTask(input: TaskCommand): Promise<TeamSnapshot | void>;
+    RetryTeamTask(input: TaskCommand): Promise<TeamSnapshot | void>;
+    ResumeTeamRun?(runId: string): Promise<TeamSnapshot | void>;
+    RequestTeamReport?(input: RunCommand): Promise<TeamSnapshot | void>;
+}
+
+const required: readonly (keyof TeamBinding)[] = [
+    'ListTeamRuns', 'GetTeamRun', 'RequestTeamPlan', 'CollectTeamPlan',
+    'CancelTeamPlan', 'DecideTeamRun', 'CancelTeamRun', 'CancelTeamTask', 'RetryTeamTask',
+];
+
+export function teamBinding(): TeamBinding | undefined {
+    const binding = runtimeBinding() as TeamBinding | undefined;
+    return binding && required.every(key => typeof binding[key] === 'function') ? binding : undefined;
+}
+
+interface EventWindow extends Window {
+    runtime?: {
+        EventsOn(name: string, callback: (event: TeamEvent) => void): () => void;
+    };
+}
+
+export function subscribeToTeam(callback: (event: TeamEvent) => void): (() => void) | undefined {
+    return (window as EventWindow).runtime?.EventsOn('clawen:team-event', callback);
+}
+
+export function key(): string {
+    // Idempotency keys are request identifiers, not credentials.
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
+}
+
+export const liveRun = (status: TeamStatus): boolean =>
+    ['queued', 'running', 'waiting-approval', 'blocked', 'interrupted', 'report-ready'].includes(status);

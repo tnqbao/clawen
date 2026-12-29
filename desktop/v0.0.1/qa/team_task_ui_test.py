@@ -1,0 +1,128 @@
+"""Explicit task-runtime fixture: lifecycle, approvals, navigation, locale, responsive UI."""
+import functools
+import http.server
+import threading
+
+from playwright.sync_api import sync_playwright, expect
+
+from runtime_chat_test import ROOT, FIXTURE, Handler
+
+TEAM_FIXTURE = (ROOT / "qa" / "team-task-fixture.js").read_text()
+
+
+def setup(browser, url, width, enabled=True, locale="en"):
+    page = browser.new_page(viewport={"width": width, "height": 860})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.add_init_script(
+        "localStorage.setItem('clawen.ui.language.v1','" + locale + "');"
+        "window.addEventListener('clawen:runtime-ready', e => window.__ready=e.detail);"
+        "window.__teamOffice=[];window.addEventListener('clawen:team-office-state',e=>window.__teamOffice.push(e.detail));"
+        + FIXTURE + (TEAM_FIXTURE if enabled else "")
+    )
+    page.goto(url, wait_until="domcontentloaded")
+    page.wait_for_function("window.__ready?.ready")
+    if page.locator("#onboardingDialog[open]").is_visible():
+        page.locator("#onboardingSkip").click()
+    return page, errors
+
+
+def start_plan(page):
+    page.locator("#teamWorkspace").select_option("fixture-workspace")
+    page.locator("#teamLeadAgent").select_option("black")
+    expect(page.locator(".team-worker input[value='black']")).to_be_disabled()
+    expect(page.locator(".team-worker input[value='cat6']")).to_be_disabled()
+    page.locator(".team-worker input[value='orange']").check()
+    page.locator(".team-worker input[value='cat4']").check()
+    page.locator("#teamGoal").fill("Review the project's tests and docs")
+    page.locator("#teamRequestPlan").click()
+    expect(page.locator("#teamTasksPage")).to_contain_text("Workers have not started")
+    assert page.evaluate("window.__teamFixture.calls.worker") == 0
+    page.evaluate("window.__teamFixture.finishPlan()")
+    expect(page.get_by_role("button", name="Approve & run")).to_be_visible(timeout=10000)
+
+
+def run():
+    server = http.server.HTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=ROOT / "frontend"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/"
+
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, args=["--no-sandbox", "--disable-gpu", "--renderer-process-limit=1"])
+            page, errors = setup(browser, url, 1440, enabled=False)
+            expect(page.locator("#railTasks")).to_have_count(0)
+            assert not errors, errors
+            page.close()
+
+            page, errors = setup(browser, url, 1440)
+            page.locator("#railTasks").click()
+            expect(page.locator("#teamTasksPage")).to_be_visible()
+            expect(page.locator("#paneWorkspace")).not_to_be_visible()
+            expect(page.locator("#teamRequestPlan")).to_be_disabled()
+            start_plan(page)
+            assert page.evaluate("window.__teamFixture.calls.worker") == 0
+            assert page.locator("#injected-team").count() == 0
+            page.get_by_role("button", name="Reject plan").click()
+            expect(page.locator(".team-run-header .team-status")).to_have_text("Rejected")
+            assert page.evaluate("window.__teamFixture.calls.worker") == 0
+
+            page.locator("#teamNewRun").click()
+            start_plan(page)
+            page.get_by_role("button", name="Approve & run").click()
+            expect(page.locator(".team-task").first.locator(".team-status")).to_have_text("Running")
+            expect(page.locator(".team-task").nth(1).locator(".team-status")).to_have_text("Queued")
+            expect(page.locator(".team-task").first).to_contain_text("Read-only")
+            page.get_by_role("button", name="Stop task").first.click()
+            expect(page.locator(".team-task").first.locator(".team-status")).to_have_text("Cancelled")
+            page.get_by_role("button", name="Retry task").first.click()
+            expect(page.locator(".team-task").first).to_contain_text("Attempt 2")
+            expect(page.locator(".team-task").first.locator(".team-status")).to_have_text("Running")
+
+            run_id = page.locator(".team-run-entry[aria-current=true]").get_attribute("data-team-run")
+            # Navigate to the actual persisted worker session, no fresh send.
+            page.get_by_role("button", name="Open conversation").first.click()
+            expect(page.locator("#teamTasksPage")).not_to_be_visible()
+            expect(page.locator("#paneWorkspace")).to_be_visible()
+            page.evaluate("(id)=>window.__teamFixture.finishTask(id)", run_id)
+            page.wait_for_function("""id=>window.__teamOffice.at(-1)?.tasks.find(task=>task.runId===id&&task.status==='completed')""", arg=run_id)
+            assert page.evaluate("""()=>window.__teamOffice.every(state=>state.tasks.every(task=>Object.keys(task).sort().join()===
+                'attemptId,id,leadId,runId,status,workerId'))""")
+            assert page.locator("#injected-team-result").count() == 0
+
+            page.locator("#railTasks").click()
+            expect(page.locator(".team-task").nth(1).locator(".team-status")).to_have_text("Running")
+            page.evaluate("(id)=>window.__teamFixture.finishTask(id)", run_id)
+            expect(page.get_by_role("button", name="Generate report")).to_be_visible()
+            page.get_by_role("button", name="Generate report").click()
+            expect(page.locator(".team-run-header .team-status")).to_have_text("Reported")
+            assert page.evaluate("window.__teamFixture.calls.report") == 1
+            assert page.evaluate("window.__teamFixture.calls.approve") == 1
+
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function("window.__ready?.ready")
+            page.locator("#railTasks").click()
+            expect(page.locator(".team-run-entry").first).to_contain_text("Reported")
+            assert page.evaluate("window.__teamFixture.calls.worker") == 3
+            assert not errors, errors
+            page.close()
+
+            page, errors = setup(browser, url, 390, locale="vi")
+            expect(page.locator("#railTasks")).to_have_attribute("aria-label", "Tác vụ nhóm")
+            page.locator("#railTasks").click()
+            expect(page.locator("#teamTasksPage")).to_be_visible()
+            expect(page.locator("#teamRequestPlan")).to_have_text("Yêu cầu kế hoạch")
+            for mode in ("light", "dark", "dracula"):
+                page.evaluate("mode=>document.documentElement.dataset.theme=mode", mode)
+                assert page.evaluate("""()=>{const p=document.querySelector('#teamTasksPage');return p.scrollWidth<=p.clientWidth;}""")
+            assert not errors, errors
+            page.close()
+            browser.close()
+        print("PASS Team Tasks feature detection, proposal/reject/approve, stop/retry, real session link, hidden event projection, persisted reload, Vietnamese + themes + mobile")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+if __name__ == "__main__":
+    run()
