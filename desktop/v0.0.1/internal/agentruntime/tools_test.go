@@ -25,7 +25,7 @@ func TestToolActivityIsolatedTurnsCancellationAndHistory(t *testing.T) {
 
 	fixture := `#!/bin/sh
 set -eu
-prompt="$(/bin/cat)"
+prompt="$(/bin/cat | /usr/bin/tail -n 1)"
 case "$prompt" in
 hold)
   printf '%s\n' '{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}'

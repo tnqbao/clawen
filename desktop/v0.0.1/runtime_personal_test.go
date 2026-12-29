@@ -40,7 +40,7 @@ case "$PWD" in
   *) exit 9 ;;
 esac
 test ! -f sessions.sqlite3
-prompt="$(/bin/cat)"
+prompt="$(/bin/cat | /usr/bin/tail -n 1)"
 case "$prompt" in
   'xin chào') case "$*" in *"exec --color never resume"*) exit 11 ;; esac ;;
   'follow-up') case "$*" in *"exec --color never resume"*"550e8400-e29b-41d4-a716-446655440000"*) ;; *) exit 12 ;; esac ;;
