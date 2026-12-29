@@ -37,6 +37,8 @@ type Store interface {
 	ProjectPlanRoster(context.Context, string, string, string) ([]chatstore.Agent, error)
 	CreateTeamRun(context.Context, teamdomain.CreateRun) (teamdomain.Snapshot, error)
 	DecideTeamRun(context.Context, teamdomain.RunDecision) (teamdomain.Snapshot, error)
+	ReviseTeamPlan(context.Context, teamdomain.RevisePlan) (teamdomain.Snapshot, error)
+	SkipBlockedTeamTask(context.Context, teamdomain.SkipBlockedTask) (teamdomain.Snapshot, error)
 	ListTeamRuns(context.Context, string) ([]teamdomain.Run, error)
 	TeamSnapshot(context.Context, string) (teamdomain.Snapshot, error)
 	TeamEvents(context.Context, string, int64) ([]teamdomain.Event, error)

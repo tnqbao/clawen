@@ -61,6 +61,47 @@ func (s *Service) Decide(ctx context.Context, decision teamdomain.RunDecision) (
 	return snapshot, nil
 }
 
+// Revision only changes an awaiting-approval draft; it never activates a run.
+func (s *Service) RevisePlan(ctx context.Context, input teamdomain.RevisePlan) (teamdomain.Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return teamdomain.Snapshot{}, ErrClosed
+	}
+	if err := s.seedSequence(ctx, input.RunID); err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	snapshot, err := s.store.ReviseTeamPlan(ctx, input)
+	if err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	s.publishEvents(ctx, snapshot.Run.ID)
+	return snapshot, nil
+}
+
+// Skip preserves unsatisfied dependencies and never activates an inactive run.
+func (s *Service) SkipBlockedTask(ctx context.Context, input teamdomain.SkipBlockedTask) (teamdomain.Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return teamdomain.Snapshot{}, ErrClosed
+	}
+	runID, err := s.store.TeamTaskRunID(ctx, input.TaskID)
+	if err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	if err = s.seedSequence(ctx, runID); err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	snapshot, err := s.store.SkipBlockedTeamTask(ctx, input)
+	if err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+	s.publishEvents(ctx, snapshot.Run.ID)
+	s.signal()
+	return snapshot, nil
+}
+
 func (s *Service) ResumeRun(ctx context.Context, id string) (teamdomain.Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

@@ -35,7 +35,7 @@ func (s *Store) RetryTeamTask(ctx context.Context, input teamdomain.TaskCommand)
 	if run.Status == teamdomain.Cancelled || run.Status == teamdomain.Rejected || run.Status == teamdomain.Proposed || run.ReportSessionID != "" {
 		return empty, ErrConflict
 	}
-	if task.Status != teamdomain.Failed && task.Status != teamdomain.Cancelled && task.Status != teamdomain.Interrupted {
+	if task.Skipped || (task.Status != teamdomain.Failed && task.Status != teamdomain.Cancelled && task.Status != teamdomain.Interrupted) {
 		return empty, ErrConflict
 	}
 

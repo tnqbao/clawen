@@ -146,11 +146,15 @@ func validateProjectAssignments(ctx context.Context, db teamReader, run teamdoma
 	}
 	for _, task := range tasks {
 		worker, ok := byID[task.WorkerAgentID]
-		if !ok || worker.Role != task.WorkerRole || !HasRequiredSkills(worker, task.RequiredSkillIDs) || !validNonempty(task.AssignmentReason, teamdomain.MaxAssignmentReasonBytes) {
+		if !ok || !projectAssignmentMatches(worker, task) {
 			return fmt.Errorf("%w: project membership, role or enabled skills changed", ErrInvalid)
 		}
 	}
 	return nil
+}
+
+func projectAssignmentMatches(worker Agent, task teamdomain.TaskSpec) bool {
+	return worker.Role == task.WorkerRole && HasRequiredSkills(worker, task.RequiredSkillIDs) && validNonempty(task.AssignmentReason, teamdomain.MaxAssignmentReasonBytes)
 }
 
 func assignmentSpec(task teamdomain.Task) teamdomain.TaskSpec {

@@ -3,7 +3,6 @@ package chatstore
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -167,30 +166,8 @@ func (s *Store) CreateTeamRun(ctx context.Context, input teamdomain.CreateRun) (
 		return empty, err
 	}
 
-	ids := make(map[string]string, len(input.Tasks))
-	for i, task := range input.Tasks {
-		id, err := newID()
-		if err != nil {
-			return empty, err
-		}
-		ids[task.ID] = id
-		skillJSON, err := json.Marshal(task.RequiredSkillIDs)
-		if err != nil {
-			return empty, err
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO team_tasks(id,run_id,worker_agent_id,goal,deliverable,position,status,created_at,updated_at,required_skill_ids_json,assignment_reason,worker_role)
-			VALUES(?,?,?,?,?,?,'proposed',?,?,?,?,?)`, id, runID, task.WorkerAgentID, task.Goal, task.Deliverable, i, now, now, string(skillJSON), task.AssignmentReason, task.WorkerRole)
-		if err != nil {
-			return empty, err
-		}
-	}
-	for _, task := range input.Tasks {
-		for _, dep := range task.Dependencies {
-			_, err := tx.ExecContext(ctx, "INSERT INTO team_task_dependencies(run_id,task_id,depends_on_id) VALUES(?,?,?)", runID, ids[task.ID], ids[dep])
-			if err != nil {
-				return empty, err
-			}
-		}
+	if err := installTeamTasks(ctx, tx, runID, input.Tasks, nil, now); err != nil {
+		return empty, err
 	}
 	if err := recordTeamEvent(ctx, tx, runID, "", "", "team-proposed", "", teamdomain.Proposed, now); err != nil {
 		return empty, err
