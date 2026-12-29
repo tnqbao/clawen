@@ -3,6 +3,7 @@ package teamruntime
 import (
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 const validPlan = `{"version":1,"tasks":[{"id":"inspect","workerAgentId":"worker-a","goal":"Inspect","deliverable":"Report","dependencies":[]},{"id":"review","workerAgentId":"worker-b","goal":"Review","deliverable":"Report","dependencies":["inspect"]}]}`
@@ -33,5 +34,17 @@ func TestParsePlan(t *testing.T) {
 				t.Fatal("unsafe plan accepted")
 			}
 		})
+	}
+}
+
+func TestTeamConversationTitle(t *testing.T) {
+	if got := teamConversationTitle("Task", "Inspect\n source"); got != "Task: Inspect source" {
+		t.Fatalf("unexpected title %q", got)
+	}
+	if got := teamConversationTitle("Plan", " "); got != "Plan" {
+		t.Fatalf("missing fallback: %q", got)
+	}
+	if got := teamConversationTitle("Report", strings.Repeat("🐈", 64)); len(got) > 80 || !utf8.ValidString(got) {
+		t.Fatalf("unbounded or invalid title %q", got)
 	}
 }

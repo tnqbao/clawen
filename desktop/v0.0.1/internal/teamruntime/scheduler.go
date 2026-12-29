@@ -166,6 +166,15 @@ func truncate(text string, max int) string {
 	return text[:max]
 }
 
+// Keep worker transcripts identifiable without a second provider call.
+func teamConversationTitle(kind, goal string) string {
+	clean := strings.Join(strings.Fields(goal), " ")
+	if clean == "" {
+		return kind
+	}
+	return truncate(kind+": "+clean, 80)
+}
+
 func (s *Service) dispatch(ctx context.Context, snapshot teamdomain.Snapshot, task teamdomain.Task) bool {
 	agent, err := s.store.GetAgent(ctx, task.WorkerAgentID)
 	if err != nil || agent.Provider == "" {
@@ -187,7 +196,7 @@ func (s *Service) dispatch(ctx context.Context, snapshot teamdomain.Snapshot, ta
 		return nil
 	}
 
-	_, _, err = s.runner.StartTeamTurn(ctx, chatstore.SessionInput{AgentID: task.WorkerAgentID, WorkspaceID: snapshot.Run.WorkspaceID, Provider: agent.Provider, Title: "Team task"}, workerPrompt(snapshot, task), beforeLaunch)
+	_, _, err = s.runner.StartTeamTurn(ctx, chatstore.SessionInput{AgentID: task.WorkerAgentID, WorkspaceID: snapshot.Run.WorkspaceID, Provider: agent.Provider, Title: teamConversationTitle("Task", task.Goal)}, workerPrompt(snapshot, task), beforeLaunch)
 	if err == nil {
 		s.live[attempt.ID] = liveAttempt{attempt: attempt}
 		s.publishEvents(ctx, snapshot.Run.ID)
