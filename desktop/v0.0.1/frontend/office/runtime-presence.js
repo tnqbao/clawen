@@ -1,5 +1,5 @@
 // Agent identity belongs to the runtime. A mascot skin is only visual data.
-export const PRESENCE = Object.freeze({ work: 'work', ready: 'ready', leisure: 'leisure', absent: 'absent' });
+export const PRESENCE = Object.freeze({ work: 'work', coordinating: 'coordinating', ready: 'ready', leisure: 'leisure', absent: 'absent' });
 
 const SKINS = new Set(['black', 'orange', 'calico', 'cat4', 'cat5', 'cat6']);
 

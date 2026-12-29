@@ -56,6 +56,10 @@ def verify(base):
                                all(agent(s, f"agent-{i}")["mode"] == "seatedIdle" for i in (0, 1)))
         assert agent(baseline, "agent-1")["desired"] == "ready"
         assert agent(baseline, "agent-1")["screenKey"] is None
+        lead = agent(baseline, "agent-0")
+        assert lead["desired"] == "coordinating" and lead["screenKey"] == "team-progress"
+        assert lead["status"] != "running" and lead["coordination"]["pending"] == 1
+        assert not any(v["id"] == "agent-0" for v in baseline["screens"])
         assert transfer(page) is None
         assert page.evaluate(API + ".startTransfer('dispatch','agent-0','agent-1')") is False
 
@@ -83,8 +87,14 @@ def verify(base):
         state(page, 5, [task("running", "attempt-a")],
               [event(5, "attempt-started", "running", "attempt-a")])
         running, _ = wait_for(page, lambda s: agent(s, "agent-1")["mode"] == "typing"
-                              and agent(s,"agent-1")["screenKey"] == "work-main")
+                              and agent(s,"agent-1")["screenKey"] == "work-main"
+                              and agent(s,"agent-0")["mode"] == "seatedIdle")
         assert agent(running, "agent-1")["status"] == "running"
+        lead = agent(running, "agent-0")
+        assert lead["desired"] == "coordinating" and lead["screenKey"] == "team-progress"
+        assert lead["coordination"]["running"] == 1 and not lead["standby"]
+        assert not any(v["id"] == "agent-0" for v in running["screens"])
+        page.wait_for_function("document.querySelector('iframe').contentDocument.querySelector('#compactOfficeCount').textContent.includes('1 coordinating')")
         assert transfer(page)["cue"]["sequence"] == 2
         state(page, 6, [task("failed", "attempt-a")],
               [event(6, "attempt-finished", "failed", "attempt-a")])

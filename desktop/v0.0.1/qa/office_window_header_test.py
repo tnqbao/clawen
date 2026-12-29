@@ -64,11 +64,14 @@ def verify(base):
             # the detached renderer receives an initial baseline, then live state.
             team = {"sequence": 10, "tasks": [{"id": "task", "runId": "run", "leadId": "lead",
                      "workerId": "a", "attemptId": "attempt", "status": "running"}], "events": []}
-            page.evaluate("state => fixture.push(state)", {**updated, "team": team})
-            expect(page.locator("#officeWindowStatus")).to_have_text(status)
+            lead = {**agent("idle", 0), "id": "lead", "name": "Coordinator"}
+            with_lead = {**updated, "agents": [*updated["agents"], lead]}
+            page.evaluate("state => fixture.push(state)", {**with_lead, "team": team})
+            expected = status + (" · 1 coordinating" if locale == "en" else " · 1 đang điều phối")
+            expect(page.locator("#officeWindowStatus")).to_have_text(expected)
             page.wait_for_function("document.querySelector('iframe').contentWindow.received.some(e=>e.type==='clawen-team-state'&&e.reconcile&&e.team.sequence===10)")
             team = {"sequence": 11, "tasks": [{**team["tasks"][0], "status": "cancelled"}], "events": []}
-            page.evaluate("state => fixture.push(state)", {**updated, "team": team})
+            page.evaluate("state => fixture.push(state)", {**with_lead, "team": team})
             expect(page.locator("#officeWindowStatus")).to_have_text(
                 "1 present" if locale == "en" else "1 đang có mặt")
             page.wait_for_function("document.querySelector('iframe').contentWindow.received.some(e=>e.type==='clawen-team-state'&&!e.reconcile&&e.team.sequence===11)")

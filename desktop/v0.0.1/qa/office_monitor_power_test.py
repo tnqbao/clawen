@@ -75,12 +75,18 @@ def verify_docked(browser, base):
     # a queued task is not a running work clip. Completion releases power.
     state(page, 1, [task("queued", worker="agent-2")], reconcile=True)
     s, _ = wait_for(page, lambda s: agent(s, "agent-2")["desired"] == "ready")
-    assert all(agent(s, i)["standby"] and agent(s, i)["screenKey"] is None
-               for i in ("agent-0", "agent-2"))
+    assert agent(s, "agent-2")["standby"] and agent(s, "agent-2")["screenKey"] is None
+    assert agent(s, "agent-0")["desired"] == "coordinating"
+    assert agent(s, "agent-0")["screenKey"] == "team-progress"
+    assert not agent(s, "agent-0")["standby"]
+    assert_power(page, 0, True)
     assert_power(page, 2, True)
     state(page, 2, [task("cancelled", worker="agent-2")], reconcile=True)
     s, _ = wait_for(page, lambda s: agent(s, "agent-2")["desired"] == "absent")
     assert not agent(s, "agent-2")["standby"]
+    assert agent(s, "agent-0")["coordination"] is None
+    assert not agent(s, "agent-0")["standby"]
+    assert_power(page, 0, False)
     assert_power(page, 2, False)
     assert not errors, errors
     page.close()

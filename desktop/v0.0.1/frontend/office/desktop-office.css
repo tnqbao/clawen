@@ -29,6 +29,7 @@ html[data-theme=dark] .desktop-office .stage-wrap{background:#292b2b}
 }
 .compact-office-summary::before{content:"";width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#a0a6a3}
 .compact-office-summary[data-state=work]::before{background:#709a83}
+.compact-office-summary[data-state=coordinating]::before{background:#718cb4}
 .compact-office-summary[data-state=ready]::before{background:#a3a58a}
 .compact-office-summary[data-state=leisure]::before{background:#b9a184}
 .compact-office-summary strong{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}

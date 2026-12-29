@@ -2,7 +2,7 @@ import { locale, t, type Locale } from './i18n.js';
 import type { OfficeAgent } from './runtime-roster.js';
 import type { SummonCommand } from './runtime-summon.js';
 import { localizeActivityLabel } from './tool-display.js';
-import { normalizeOfficeTeamState, type OfficeTeamState } from './team-office-state.js';
+import { normalizeOfficeTeamState, officeCoordinationLabel, type OfficeTeamState } from './team-office-state.js';
 import { officeStatusLabel, projectOfficeHeader, sameOfficeRoster } from './office-header.js';
 
 export type OfficeTheme = 'light' | 'dark' | 'dracula';
@@ -190,9 +190,11 @@ export class OfficeWindowController {
         }
 
         const activity = document.getElementById('activityText');
-        const detail = header.running.length
-            ? header.running.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)).join(', ')
-            : t('No tasks running', 'Không có tác vụ đang chạy');
+        const activities = [
+            ...header.running.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)),
+            ...header.coordinating.map(({agent, progress}) => agent.name + ' · ' + officeCoordinationLabel(progress, this.state.locale)),
+        ];
+        const detail = activities.join(', ') || t('No tasks running', 'Không có tác vụ đang chạy');
         if (activity && activity.textContent !== detail) activity.textContent = detail;
     }
 
