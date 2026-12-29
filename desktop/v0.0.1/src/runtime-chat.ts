@@ -15,7 +15,7 @@ import {
     updateVisibleMessage, updateRunningDuration,
 } from './runtime-chat-view.js';
 import { ToolActivityIndex } from './runtime-tools.js';
-import { localizeActivityLabel, officeToolDisplay } from './tool-display.js';
+import { officeToolDisplay } from './tool-display.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
@@ -965,16 +965,6 @@ export class RuntimeChat {
 
         this.hooks.syncOffice(roster);
         this.syncDesk();
-        document.querySelector<HTMLElement>('.office-caption')!.textContent = roster.length + t(roster.length === 1 ? ' agent' : ' agents', ' agent');
-        const active = roster.filter(agent => agent.status === 'running');
-        const present = roster.filter(agent => agent.status === 'running' || agent.openChats > 0);
-        const officeStatus = element('officeStatus');
-        const status = active.length ? active.length + t(' working', ' đang làm việc') : present.length + t(' present', ' đang có mặt');
-        officeStatus.textContent = status;
-        officeStatus.title = status;
-        element('activityText').textContent = active.length
-            ? active.map(agent => agent.name + ' · ' + localizeActivityLabel(agent.activityLabel)).join(', ')
-            : t('No tasks running', 'Không có tác vụ đang chạy');
     }
 
     private openRegisteredWorkspace(workspace: StoredWorkspace): void {
