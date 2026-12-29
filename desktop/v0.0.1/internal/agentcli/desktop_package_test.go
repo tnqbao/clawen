@@ -7,7 +7,7 @@ import (
 )
 
 func TestAutomaticProviderPackageFallback(t *testing.T) {
-	registry := NewRegistry()
+	registry := newTestRegistry()
 	packaged := nativeFixture(t, Codex)
 	onPath := nativeFixture(t, Codex)
 	custom := nativeFixture(t, Codex)

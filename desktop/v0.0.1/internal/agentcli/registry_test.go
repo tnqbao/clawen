@@ -13,13 +13,22 @@ import (
 	"time"
 )
 
+// Unit fixtures must never fall back to a real installed provider. Each test
+// opts in explicitly to synthetic PATH or desktop-package lookup.
+func newTestRegistry() *Registry {
+	registry := NewRegistry()
+	registry.lookPath = func(string) (string, error) { return "", exec.ErrNotFound }
+	registry.lookupPackage = func(ProviderID) (string, error) { return "", exec.ErrNotFound }
+	return registry
+}
+
 func TestProviderDetection(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "codex")
 	if err := os.WriteFile(path, nil, 0700); err != nil {
 		t.Fatal(err)
 	}
 
-	registry := NewRegistry()
+	registry := newTestRegistry()
 	registry.lookPath = func(name string) (string, error) {
 		if name == "codex" {
 			return path, nil
@@ -39,8 +48,7 @@ func TestProviderDetection(t *testing.T) {
 }
 
 func TestValidation(t *testing.T) {
-	registry := NewRegistry()
-	registry.lookPath = func(_ string) (string, error) { return "", exec.ErrNotFound }
+	registry := newTestRegistry()
 	valid := Request{Provider: Codex, Prompt: "hello", WorkingDirectory: t.TempDir()}
 
 	cases := []struct {
@@ -79,7 +87,7 @@ func fakeRegistry(t *testing.T, provider ProviderID, script string) *Registry {
 		t.Fatal(err)
 	}
 
-	registry := NewRegistry()
+	registry := newTestRegistry()
 	registry.lookPath = func(name string) (string, error) {
 		if name == string(provider) {
 			return executable, nil
