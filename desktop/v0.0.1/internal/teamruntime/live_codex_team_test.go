@@ -7,10 +7,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"gauas.local/clawen/internal/agentcli"
 	"gauas.local/clawen/internal/agentruntime"
@@ -26,6 +29,67 @@ const (
 		" Require only the testing skill; no dependencies. Do not read the file or answer the task yourself. Preserve the identifier in the final report."
 	liveQACallTimeout = 60 * time.Second
 )
+
+// Codex streams progress commentary and final agent_message snapshots into the
+// same durable assistant message. The unguessable fixture identifier proves
+// the actual read, even when the transcript includes progress or Markdown.
+var liveQAMarkerPattern = regexp.MustCompile(`(?i)CLAWEN-QA-[a-z0-9_-]+`)
+
+func liveQAMarkerMatches(result, marker string) bool {
+	matches := liveQAMarkerPattern.FindAllStringIndex(result, -1)
+	if len(matches) != 1 {
+		return false
+	}
+	start, end := matches[0][0], matches[0][1]
+	if result[start:end] != marker {
+		return false
+	}
+	previous, _ := utf8.DecodeLastRuneInString(result[:start])
+	next, _ := utf8.DecodeRuneInString(result[end:])
+	return !liveQAIdentifierRune(previous) && !liveQAIdentifierRune(next)
+}
+
+func liveQAIdentifierRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' || r == '-'
+}
+
+func TestLiveQAMarkerMatches(t *testing.T) {
+	marker := "CLAWEN-QA-0123456789abcdef"
+	cases := []struct {
+		name   string
+		result string
+		want   bool
+	}{
+		{"plain", marker, true},
+		{"markdown", "`" + marker + "`", true},
+		{"progress", "I will read the synthetic file.\n" + marker, true},
+		{"wrong", "CLAWEN-QA-0000000000000000", false},
+		{"trailing identifier", marker + "x", false},
+		{"leading identifier", "x" + marker, false},
+		{"unicode suffix", marker + "猫", false},
+		{"leading hyphen", "a-" + marker, false},
+		{"trailing underscore", marker + "_", false},
+		{"duplicate", marker + " " + marker, false},
+		{"no identifier", "Finished reading.", false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if liveQAMarkerMatches(tc.result, marker) != tc.want {
+				t.Fatal("unexpected synthetic marker validation")
+			}
+		})
+	}
+}
+
+func liveQAUnchanged(t *testing.T, projectDir, fixture, marker string) {
+	t.Helper()
+	got, err := os.ReadFile(fixture)
+	entries, listErr := os.ReadDir(projectDir)
+	if err != nil || string(got) != marker+"\n" || listErr != nil || len(entries) != 1 || entries[0].Name() != "qa-note.txt" {
+		t.Fatal("disposable fixture was changed")
+	}
+}
 
 // This guard allows the test to launch only three genuine provider turns, in
 // order, with distinct sessions in the disposable workspace. It never alters
@@ -184,7 +248,7 @@ func TestLiveCodexApprovedTeam(t *testing.T) {
 		}
 		switch result.Request.Status {
 		case teamdomain.Failed, teamdomain.Cancelled, teamdomain.Interrupted:
-			t.Fatalf("live plan ended with %s: %s", result.Request.Status, result.Request.Error)
+			t.Fatalf("live plan ended with %s", result.Request.Status)
 		}
 		proposal = result.Snapshot
 		return proposal != nil
@@ -222,14 +286,20 @@ func TestLiveCodexApprovedTeam(t *testing.T) {
 		}
 		return completed.Run.Status == teamdomain.Completed
 	})
-	if len(completed.Tasks) != 1 || completed.Tasks[0].Status != teamdomain.Completed || strings.TrimSpace(completed.Tasks[0].Result) != marker ||
-		len(completed.Attempts) != 1 || completed.Attempts[0].Permission != "read-only" || completed.Attempts[0].Provider != "codex" ||
-		completed.Run.ReportSessionID != "" || bounded.calls.Load() != 2 {
-		t.Fatal("live worker did not return the exact read-only fixture result or launched an unexpected turn")
+	if len(completed.Tasks) != 1 || len(completed.Attempts) != 1 || completed.Run.ReportSessionID != "" || bounded.calls.Load() != 2 {
+		t.Fatalf("unexpected completed team shape: tasks=%d attempts=%d hasReport=%t calls=%d", len(completed.Tasks), len(completed.Attempts), completed.Run.ReportSessionID != "", bounded.calls.Load())
 	}
+	finishedTask := completed.Tasks[0]
 	attempt := completed.Attempts[0]
+	exact := strings.TrimSpace(finishedTask.Result) == marker
+	markerFound := liveQAMarkerMatches(finishedTask.Result, marker)
+	t.Logf("worker fixture diagnostics: taskStatus=%s readOnly=%t codex=%t exact=%t singleMarker=%t resultBytes=%d", finishedTask.Status, attempt.Permission == "read-only", attempt.Provider == "codex", exact, markerFound, len(finishedTask.Result))
+	if finishedTask.Status != teamdomain.Completed || attempt.Permission != "read-only" || attempt.Provider != "codex" || !markerFound {
+		t.Fatal("worker did not satisfy bounded fixture result or read-only attempt")
+	}
 	workerSession := liveQACompletedSession(t, store, attempt.SessionID, worker.ID)
-	t.Log("PASS: explicit approval launched one real Codex worker; exact synthetic identifier returned")
+	liveQAUnchanged(t, projectDir, fixture, marker)
+	t.Log("PASS: explicit approval launched one real Codex worker; unique synthetic identifier returned, no fixture writes")
 
 	bounded.reportAllowed.Store(true)
 	reported, err := team.RequestReport(ctx, teamdomain.RunCommand{RunID: completed.Run.ID, Key: "live-qa-explicit-report"})
@@ -255,11 +325,7 @@ func TestLiveCodexApprovedTeam(t *testing.T) {
 		t.Fatal("live report omitted verified worker identifier")
 	}
 
-	got, err := os.ReadFile(fixture)
-	entries, listErr := os.ReadDir(projectDir)
-	if err != nil || string(got) != marker+"\n" || listErr != nil || len(entries) != 1 || entries[0].Name() != "qa-note.txt" {
-		t.Fatal("disposable fixture was changed")
-	}
+	liveQAUnchanged(t, projectDir, fixture, marker)
 	t.Log("PASS: explicit report preserved verified result; three distinct real Codex sessions, no fixture writes")
 
 	team.Close()
@@ -283,7 +349,7 @@ func TestLiveCodexApprovedTeam(t *testing.T) {
 	defer func() { restoredTeam.Close(); _ = restoredEngine.Close() }()
 	snapshot, err := restoredTeam.Snapshot(ctx, completed.Run.ID)
 	if err != nil || snapshot.Run.Status != teamdomain.Completed || snapshot.Run.ReportSessionID != reportSession.ID ||
-		len(snapshot.Tasks) != 1 || strings.TrimSpace(snapshot.Tasks[0].Result) != marker || len(snapshot.Attempts) != 1 || bounded.calls.Load() != 3 {
+		len(snapshot.Tasks) != 1 || !liveQAMarkerMatches(snapshot.Tasks[0].Result, marker) || len(snapshot.Attempts) != 1 || bounded.calls.Load() != 3 {
 		t.Fatal("durable completed team not restored")
 	}
 	t.Log("PASS: completed plan, worker result and report restored without provider relaunch")
