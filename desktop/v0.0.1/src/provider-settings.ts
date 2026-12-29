@@ -1,5 +1,5 @@
 import { APP_VERSION } from './version.js';
-import { locale, t, type Locale } from './i18n.js';
+import { locale, translate, type Locale } from './i18n.js';
 import { activeTheme, setTheme, themeLabel, THEMES } from './theme.js';
 import { mountLayoutSettings, type LayoutSettingsController } from './layout-settings.js';
 import { mountRosterSettings } from './roster-dialog.js';
@@ -15,19 +15,19 @@ type ProviderSettingsBinding = Required<Pick<RuntimeBinding,
 type SettingsSection = 'general' | 'appearance' | 'shortcuts' | 'agents' | 'providers' | 'projects' | 'hosts' | 'about';
 
 const SECTIONS: Record<SettingsSection, { title: string; description: string; icon: string; group: string }> = {
-    general: { title: t("General", 'Tổng quan'), description: t("General workspace preferences.", 'Thiết lập chung cho không gian làm việc.'), icon: 'M3 9l7-6 7 6v8H3zM8 17v-5h4v5', group: t("Application", 'Ứng dụng') },
-    appearance: { title: t("Appearance", 'Giao diện'), description: t("Workspace theme and layout.", 'Màu sắc và bố cục workspace.'), icon: 'M10 3a7 7 0 1 0 7 7h-7zM13 3v4h4', group: t("Application", 'Ứng dụng') },
+    general: { title: translate('provider_settings_general'), description: translate('provider_settings_general_workspace_preferences'), icon: 'M3 9l7-6 7 6v8H3zM8 17v-5h4v5', group: translate('provider_settings_application') },
+    appearance: { title: translate('provider_settings_appearance'), description: translate('provider_settings_workspace_theme_and_layout'), icon: 'M10 3a7 7 0 1 0 7 7h-7zM13 3v4h4', group: translate('provider_settings_application') },
     shortcuts: {
-        title: t('Keyboard shortcuts', 'Phím tắt'),
-        description: t('Built-in shortcuts for chat and the workspace.', 'Phím tắt có sẵn cho hội thoại và workspace.'),
+        title: translate('provider_settings_keyboard_shortcuts'),
+        description: translate('provider_settings_built_in_shortcuts_for_chat_and_the'),
         icon: 'M2.5 5.5h15v9h-15zM5 8h1m2 0h1m2 0h1m2 0h1M5 11h1m2 0h4m2 0h1',
-        group: t('Application', 'Ứng dụng'),
+        group: translate('provider_settings_application'),
     },
-    agents: { title: 'AI agents', description: t("Create agents and configure their roles, skills, AI providers and permissions.", 'Tạo agent và cấu hình vai trò, kỹ năng, provider AI và quyền hạn.'), icon: 'M4 6h12v11H4zM8 10h.1m4 0h.1M7 14h6M10 3v3', group: 'Agents' },
-    providers: { title: 'Providers', description: t("Manage agent CLIs and local authentication.", 'Quản lý CLI agent và xác thực trên máy.'), icon: 'M7 3v5m6-5v5M5 8h10v3a5 5 0 0 1-10 0zm5 8v3', group: 'Agents' },
-    projects: { title: t("Projects & workspaces", 'Dự án & workspace'), description: t("Manage project teams and local working directories.", 'Quản lý đội ngũ dự án và thư mục làm việc cục bộ.'), icon: 'M3 6h5l2 2h7v9H3z', group: 'Workspace' },
-    hosts: { title: t('Workspace hosts', 'Máy chủ workspace'), description: t('Manage local, WSL and SSH host profiles.', 'Quản lý cấu hình host cục bộ, WSL và SSH.'), icon: 'M3 4h14v5H3zM3 11h14v5H3zM6 6.5h.1M6 13.5h.1', group: 'Workspace' },
-    about: { title: t("About", 'Giới thiệu'), description: t("About Clawen and local-first data.", 'Thông tin về Clawen và dữ liệu local-first.'), icon: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 6v5m0-7h.01', group: t("Information", 'Thông tin') },
+    agents: { title: 'AI agents', description: translate('provider_settings_create_agents_and_configure_their_roles_skills'), icon: 'M4 6h12v11H4zM8 10h.1m4 0h.1M7 14h6M10 3v3', group: 'Agents' },
+    providers: { title: 'Providers', description: translate('provider_settings_manage_agent_cl_is_and_local_authentication'), icon: 'M7 3v5m6-5v5M5 8h10v3a5 5 0 0 1-10 0zm5 8v3', group: 'Agents' },
+    projects: { title: translate('provider_settings_projects_workspaces'), description: translate('provider_settings_manage_project_teams_and_local_working_directories'), icon: 'M3 6h5l2 2h7v9H3z', group: 'Workspace' },
+    hosts: { title: translate('provider_settings_workspace_hosts'), description: translate('provider_settings_manage_local_wsl_and_ssh_host_profiles'), icon: 'M3 4h14v5H3zM3 11h14v5H3zM6 6.5h.1M6 13.5h.1', group: 'Workspace' },
+    about: { title: translate('provider_settings_about'), description: translate('provider_settings_about_clawen_and_local_first_data'), icon: 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm0 6v5m0-7h.01', group: translate('provider_settings_information') },
 };
 
 function settingsIcon(path: string): SVGSVGElement {
@@ -60,9 +60,9 @@ function binding(): ProviderSettingsBinding | undefined {
 }
 
 function stateLabel(provider: ProviderSetting): string {
-    if (!provider.enabled) return provider.installed ? t("Disabled · CLI available", 'Đã tắt · CLI khả dụng') : t("Disabled · CLI missing", 'Đã tắt · Thiếu CLI');
+    if (!provider.enabled) return provider.installed ? translate('provider_settings_disabled_cli_available') : translate('provider_settings_disabled_cli_missing');
 
-    return provider.installed ? t("CLI detected", 'Đã phát hiện CLI') : t("CLI not found", 'Chưa tìm thấy CLI');
+    return provider.installed ? translate('provider_settings_cli_detected') : translate('provider_settings_cli_not_found');
 }
 
 function statusBadge(provider: ProviderSetting): HTMLElement {
@@ -72,12 +72,12 @@ function statusBadge(provider: ProviderSetting): HTMLElement {
 }
 
 function authenticationLabel(provider: ProviderSetting): string {
-    if (!provider.enabled || !provider.installed) return t("Sign-in not checked", 'Chưa kiểm tra đăng nhập');
+    if (!provider.enabled || !provider.installed) return translate('provider_settings_sign_in_not_checked');
 
     switch (provider.authStatus) {
-        case 'authenticated': return t("CLI reports signed in", 'CLI báo đã đăng nhập');
-        case 'unauthenticated': return t("CLI reports signed out", 'CLI báo chưa đăng nhập');
-        default: return t("Sign-in not checked", 'Chưa kiểm tra đăng nhập');
+        case 'authenticated': return translate('provider_settings_cli_reports_signed_in');
+        case 'unauthenticated': return translate('provider_settings_cli_reports_signed_out');
+        default: return translate('provider_settings_sign_in_not_checked');
     }
 }
 
@@ -126,18 +126,18 @@ export class ProviderSettings {
         const rail = node('aside', 'provider-settings-rail');
         const back = button('', 'settings-back');
         back.id = 'settingsBack';
-        back.append(settingsIcon('M13 4l-6 6 6 6M7 10h10'), node('span', '', t("Back to app", 'Quay lại ứng dụng')));
+        back.append(settingsIcon('M13 4l-6 6 6 6M7 10h10'), node('span', '', translate('provider_settings_back_to_app')));
         back.addEventListener('click', () => this.close());
 
         const searchBox = node('label', 'settings-search');
         this.search.type = 'search';
-        this.search.placeholder = t("Search settings", 'Tìm cài đặt');
-        this.search.setAttribute('aria-label', t("Search settings", 'Tìm cài đặt'));
+        this.search.placeholder = translate('provider_settings_search_settings');
+        this.search.setAttribute('aria-label', translate('provider_settings_search_settings'));
         this.search.addEventListener('input', () => this.filterNavigation());
         searchBox.append(settingsIcon('M8.5 3a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zm4 10 4.5 4.5'), this.search);
 
         const navigation = node('nav', 'provider-settings-nav');
-        navigation.setAttribute('aria-label', t("Settings sections", 'Mục cài đặt'));
+        navigation.setAttribute('aria-label', translate('provider_settings_settings_sections'));
         for (const [key, item] of Object.entries(SECTIONS)) {
             const section = key as SettingsSection;
             let group = this.groups.get(item.group);
@@ -166,7 +166,7 @@ export class ProviderSettings {
         const main = node('section', 'provider-settings-main');
         const topbar = node('header', 'provider-settings-topbar');
         const breadcrumb = node('div', 'settings-breadcrumb');
-        breadcrumb.append(node('span', '', t("Settings", 'Cài đặt')), settingsIcon('m8 5 5 5-5 5'), this.crumb);
+        breadcrumb.append(node('span', '', translate('provider_settings_settings')), settingsIcon('m8 5 5 5-5 5'), this.crumb);
         topbar.append(breadcrumb);
 
         const scroll = node('div', 'settings-scroll');
@@ -271,14 +271,14 @@ export class ProviderSettings {
 
         if (!native) {
             this.providers = [];
-            this.setNotice(t("Desktop runtime is unavailable. Open Clawen to manage providers.", 'Chưa kết nối runtime desktop. Mở Clawen để quản lý provider.'));
+            this.setNotice(translate('provider_settings_desktop_runtime_is_unavailable_open_clawen_to'));
             this.render();
             return;
         }
 
         const revision = ++this.revision;
         this.operation = 'refresh';
-        this.setNotice(t("Checking local providers…", 'Đang kiểm tra provider trên máy…'));
+        this.setNotice(translate('provider_settings_checking_local_providers'));
         this.render();
 
         try {
@@ -361,13 +361,13 @@ export class ProviderSettings {
     }
 
     private renderGeneral(): void {
-        const providers = button(t("Manage", 'Quản lý'));
+        const providers = button(translate('provider_settings_manage'));
         providers.addEventListener('click', () => this.selectSection('providers'));
-        const workspace = button(t("Manage", 'Quản lý'));
+        const workspace = button(translate('provider_settings_manage'));
         workspace.addEventListener('click', () => this.selectSection('projects'));
 
         const language = node('select', 'settings-language');
-        language.setAttribute('aria-label', t('Language', 'Ngôn ngữ'));
+        language.setAttribute('aria-label', translate('provider_settings_language'));
         for (const [value, label] of [['en', 'English'], ['vi', 'Tiếng Việt']] as const) {
             const option = node('option', '', label);
             option.value = value;
@@ -378,22 +378,22 @@ export class ProviderSettings {
             new CustomEvent<Locale>('clawen:request-language', { detail: language.value as Locale })
         ));
 
-        this.settingGroup(t('Application', 'Ứng dụng'),
+        this.settingGroup(translate('provider_settings_application'),
             this.row('Clawen', 'Local AI agent workspace', node('span', 'setup-muted', `v${APP_VERSION}`)),
-            this.row(t('Language', 'Ngôn ngữ'), t('Choose the app interface language.', 'Chọn ngôn ngữ giao diện ứng dụng.'), language));
-        this.settingGroup(t("Workspace", 'Không gian làm việc'),
-            this.row('AI Providers', t("Connect to agent CLIs installed on this computer.", 'Kết nối với CLI agent đã cài trên máy.'), providers),
-            this.row(t("Projects and workspaces", 'Dự án và workspace'), t("Register and manage working directories.", 'Đăng ký và quản lý thư mục làm việc.'), workspace));
-        this.settingGroup(t("Chat", 'Hội thoại'),
+            this.row(translate('provider_settings_language'), translate('provider_settings_choose_the_app_interface_language'), language));
+        this.settingGroup(translate('provider_settings_workspace'),
+            this.row('AI Providers', translate('provider_settings_connect_to_agent_cl_is_installed_on_this'), providers),
+            this.row(translate('provider_settings_projects_and_workspaces'), translate('provider_settings_register_and_manage_working_directories'), workspace));
+        this.settingGroup(translate('provider_settings_chat'),
             this.row(SHORTCUTS.sendMessage.label, SHORTCUTS.sendMessage.description, node('kbd', '', shortcutLabel('sendMessage'))),
-            this.row(t("Sessions", 'Phiên làm việc'), t("Chats and preferences are stored locally.", 'Hội thoại và thiết lập lưu trên máy.'), node('span', 'setup-muted', 'Local-first')));
+            this.row(translate('provider_settings_sessions'), translate('provider_settings_chats_and_preferences_are_stored_locally'), node('span', 'setup-muted', 'Local-first')));
     }
 
     private renderShortcuts(): void {
         const groups: Record<ShortcutScope, string> = {
-            chat: t('Chat tabs', 'Tab hội thoại'),
-            composer: t('Composer', 'Soạn tin'),
-            workspace: t('Workspace', 'Không gian làm việc'),
+            chat: translate('provider_settings_chat_tabs'),
+            composer: translate('provider_settings_composer'),
+            workspace: translate('provider_settings_workspace'),
         };
 
         for (const scope of Object.keys(groups) as ShortcutScope[]) {
@@ -404,16 +404,13 @@ export class ProviderSettings {
             this.settingGroup(groups[scope], ...rows);
         }
 
-        this.body.append(node('p', 'setup-muted', t(
-            'Workspace shortcuts do not run inside dialogs, settings fields, or the terminal.',
-            'Phím tắt workspace không hoạt động trong hộp thoại, ô cài đặt hoặc terminal.',
-        )));
+        this.body.append(node('p', 'setup-muted', translate('provider_settings_workspace_shortcuts_do_not_run_inside_dialogs')));
     }
 
     private renderAppearance(): void {
         const themes = node('div', 'settings-themes');
         themes.setAttribute('role', 'group');
-        themes.setAttribute('aria-label', t('Color theme', 'Chủ đề màu'));
+        themes.setAttribute('aria-label', translate('provider_settings_color_theme'));
         const choices = THEMES.map(mode => {
             const choice = button(themeLabel(mode), 'settings-theme');
             choice.dataset.mode = mode;
@@ -435,9 +432,9 @@ export class ProviderSettings {
         };
         updateSelection();
 
-        this.settingGroup(t('Theme', 'Chủ đề'),
-            this.row(t('Color theme', 'Chủ đề màu'),
-                t('Applies to the interface, chat, code and terminal.', 'Áp dụng cho giao diện, hội thoại, mã nguồn và terminal.'), themes));
+        this.settingGroup(translate('provider_settings_theme'),
+            this.row(translate('provider_settings_color_theme'),
+                translate('provider_settings_applies_to_the_interface_chat_code_and'), themes));
         if (this.layoutSettings) mountLayoutSettings(this.body, this.layoutSettings);
     }
 
@@ -445,11 +442,11 @@ export class ProviderSettings {
         const info = node('article', 'setup-card provider-about');
         info.append(
             node('h2', '', 'Clawen'),
-            node('p', '', t("Chat with installed agent CLIs, select a workspace, and monitor sessions from the office.", 'Chat với agent CLI đã cài, chọn workspace riêng và theo dõi phiên làm việc từ văn phòng.')),
-            node('h3', '', t("Local data", 'Dữ liệu trên máy')),
-            node('p', '', t("Chat history and provider settings are stored locally. Clawen does not copy or store your API keys.", 'Lịch sử hội thoại và thiết lập provider được lưu cục bộ. Clawen không sao chép hoặc lưu khóa API của bạn.')),
-            node('h3', '', t("Permissions and authentication", 'Quyền và xác thực')),
-            node('p', '', t("Providers use existing CLI authentication. Clawen does not install or sign in automatically. Agents use restricted permissions; the local terminal runs only commands you enter.", 'Provider sử dụng đăng nhập hiện có của CLI. Clawen không tự cài đặt hoặc đăng nhập. Chat agent dùng chế độ quyền hạn chế; terminal cục bộ chỉ chạy lệnh bạn nhập.')),
+            node('p', '', translate('provider_settings_chat_with_installed_agent_cl_is_select_a')),
+            node('h3', '', translate('provider_settings_local_data')),
+            node('p', '', translate('provider_settings_chat_history_and_provider_settings_are_stored')),
+            node('h3', '', translate('provider_settings_permissions_and_authentication')),
+            node('p', '', translate('provider_settings_providers_use_existing_cli_authentication_clawen_does')),
         );
         this.body.append(info);
     }
@@ -458,16 +455,16 @@ export class ProviderSettings {
         const available = this.providers.filter(item => item.enabled && item.installed).length;
         const toolbar = node('div', 'provider-list-toolbar');
         const count = node('span', 'setup-muted', this.connected
-            ? t(`${available} CLI detected · ${this.providers.length} supported`, `${available} CLI được phát hiện · ${this.providers.length} được hỗ trợ`)
-            : t("Runtime unavailable", 'Runtime chưa khả dụng'));
+            ? translate('provider_settings_available_cli_detected_providers_count_supported', { available, providersCount: this.providers.length })
+            : translate('provider_settings_runtime_unavailable'));
         const actions = node('div', 'provider-toolbar-actions');
-        const refresh = button(t("Refresh", 'Làm mới'));
+        const refresh = button(translate('provider_settings_refresh'));
         refresh.disabled = !!this.operation || !this.connected;
         refresh.addEventListener('click', () => void this.refresh());
 
         const catalog = node('details', 'provider-catalog');
-        const summary = node('summary', 'setup-primary', t("+ Add provider", '+ Thêm provider'));
-        summary.setAttribute('aria-label', t("Add provider", 'Thêm provider'));
+        const summary = node('summary', 'setup-primary', translate('provider_settings_add_provider'));
+        summary.setAttribute('aria-label', translate('provider_settings_add_provider_alternative'));
         catalog.append(summary);
 
         if (!this.connected || !this.providers.length || this.operation) {
@@ -479,7 +476,7 @@ export class ProviderSettings {
 
             for (const provider of this.providers) {
                 const option = button(provider.name, 'provider-catalog-option');
-                option.append(node('small', 'setup-muted', provider.enabled ? t("Enabled · configure", 'Đã bật · cấu hình') : t("Add provider", 'Thêm provider')));
+                option.append(node('small', 'setup-muted', provider.enabled ? translate('provider_settings_enabled_configure') : translate('provider_settings_add_provider_alternative')));
                 option.addEventListener('click', () => this.edit(provider, true));
                 options.append(option);
             }
@@ -494,10 +491,10 @@ export class ProviderSettings {
         if (!this.connected || !this.providers.length) {
             const empty = node('div', 'setup-card provider-empty');
             empty.append(
-                node('strong', '', this.connected ? t("No providers to display", 'Chưa có provider để hiển thị') : t("Desktop not connected", 'Chưa kết nối desktop')),
+                node('strong', '', this.connected ? translate('provider_settings_no_providers_to_display') : translate('provider_settings_desktop_not_connected')),
                 node('p', '', this.connected
-                    ? t("Refresh to check supported CLIs.", 'Làm mới để kiểm tra các CLI được hỗ trợ.')
-                    : t("Providers can only be configured in the Clawen desktop app.", 'Provider chỉ được cấu hình trong ứng dụng desktop Clawen.')),
+                    ? translate('provider_settings_refresh_to_check_supported_cl_is')
+                    : translate('provider_settings_providers_can_only_be_configured_in_the')),
             );
             this.body.append(empty);
             return;
@@ -509,7 +506,7 @@ export class ProviderSettings {
 
         this.body.append(
             list,
-            node('p', 'provider-local-explanation', t("Clawen uses existing CLIs and authentication. Detecting an executable does not confirm sign-in or API access. Authentication is checked only on request.", 'Clawen sử dụng CLI và xác thực hiện có. Phát hiện executable không xác nhận đăng nhập hoặc quyền sử dụng API. Chỉ kiểm tra xác thực khi bạn yêu cầu.')),
+            node('p', 'provider-local-explanation', translate('provider_settings_clawen_uses_existing_cl_is_and_authentication_detecting')),
         );
     }
 
@@ -521,12 +518,12 @@ export class ProviderSettings {
         const heading = node('div', 'provider-card-heading');
         heading.append(node('h2', '', provider.name), statusBadge(provider));
 
-        const path = node('span', 'provider-card-path', provider.executablePath || t("Executable not found", 'Không tìm thấy executable'));
+        const path = node('span', 'provider-card-path', provider.executablePath || translate('provider_settings_executable_not_found'));
         path.title = provider.executablePath;
         const sourceLabel = {
-            custom: t("Custom path", 'Đường dẫn tùy chỉnh'),
-            path: t("Automatically via PATH", 'Tự động qua PATH'),
-            'desktop-app': t("Bundled with desktop app", 'Đi kèm ứng dụng desktop'),
+            custom: translate('provider_settings_custom_path'),
+            path: translate('provider_settings_automatically_via_path'),
+            'desktop-app': translate('provider_settings_bundled_with_desktop_app'),
         }[provider.source];
         const source = node('small', 'setup-muted', sourceLabel);
         const auth = node('small', 'provider-auth-label', authenticationLabel(provider));
@@ -534,11 +531,11 @@ export class ProviderSettings {
         info.append(heading, path, source, auth);
 
         const controls = node('div', 'provider-card-actions');
-        const check = button(t("Check sign-in", 'Kiểm tra đăng nhập'));
+        const check = button(translate('provider_settings_check_sign_in'));
         check.dataset.authProvider = provider.id;
         check.disabled = !!this.operation || !provider.enabled || !provider.installed || !runtimeBinding()?.CheckProviderAuthentication;
         check.addEventListener('click', () => void this.checkAuthentication(provider.id));
-        const configure = button(provider.enabled ? t("Configure", 'Cấu hình') : t("Add provider", 'Thêm provider'));
+        const configure = button(provider.enabled ? translate('provider_settings_configure') : translate('provider_settings_add_provider_alternative'));
         configure.disabled = !!this.operation;
         configure.addEventListener('click', () => this.edit(provider, true));
         controls.append(check, configure);
@@ -563,7 +560,7 @@ export class ProviderSettings {
     }
 
     private renderEditor(provider: ProviderSetting, draft: ProviderConfiguration): void {
-        const back = button(t("← All providers", '← Tất cả provider'), 'setup-back');
+        const back = button(translate('provider_settings_all_providers'), 'setup-back');
         back.disabled = !!this.operation;
         back.addEventListener('click', () => this.cancelEdit());
         this.body.append(back);
@@ -576,8 +573,8 @@ export class ProviderSettings {
         const enableRow = node('label', 'provider-enable-row');
         const enableText = node('div');
         enableText.append(
-            node('strong', '', t("Enable provider", 'Bật provider')),
-            node('small', 'setup-muted', t("Allow new chats and requests through this CLI. Disabling it does not delete history.", 'Cho phép tạo hội thoại mới và gửi yêu cầu qua CLI này. Tắt không xóa lịch sử.')),
+            node('strong', '', translate('provider_settings_enable_provider')),
+            node('small', 'setup-muted', translate('provider_settings_allow_new_chats_and_requests_through_this')),
         );
         const enabled = node('input');
         enabled.id = 'providerEnabled';
@@ -588,23 +585,23 @@ export class ProviderSettings {
 
         const pathSection = node('div', 'provider-path-section');
         const pathHeading = node('h3', '', 'Executable');
-        const path = node('output', 'provider-path-value', draft.executablePath || t("Auto-detect", 'Tự động phát hiện'));
+        const path = node('output', 'provider-path-value', draft.executablePath || translate('provider_settings_auto_detect'));
         path.id = 'providerExecutablePath';
-        path.setAttribute('aria-label', t("Executable path", 'Đường dẫn executable'));
+        path.setAttribute('aria-label', translate('provider_settings_executable_path'));
         path.title = draft.executablePath;
         pathSection.append(pathHeading, path);
 
         if (!draft.executablePath && provider.source !== 'custom' && provider.executablePath) {
-            pathSection.append(node('small', 'setup-muted', t(`Detected path: ${provider.executablePath}`, `Đường dẫn phát hiện: ${provider.executablePath}`)));
+            pathSection.append(node('small', 'setup-muted', translate('provider_settings_detected_path_executable_path', { executablePath: provider.executablePath })));
         }
 
         const pathActions = node('div', 'provider-path-actions');
-        const choose = button(t("Choose executable", 'Chọn executable'));
+        const choose = button(translate('provider_settings_choose_executable'));
         choose.id = 'providerPickExecutable';
         choose.disabled = !!this.operation;
         choose.addEventListener('click', () => void this.pickExecutable(draft));
 
-        const reset = button(t("Auto-detect", 'Tự động phát hiện'));
+        const reset = button(translate('provider_settings_auto_detect'));
         reset.id = 'providerResetPath';
         reset.disabled = !!this.operation || !draft.executablePath;
         reset.addEventListener('click', () => {
@@ -614,13 +611,13 @@ export class ProviderSettings {
         });
 
         pathActions.append(choose, reset);
-        pathSection.append(pathActions, node('small', 'setup-muted', t("Select the executable of an installed CLI. The path is validated on save.", 'Chỉ chọn executable của CLI đã cài. Đường dẫn được xác thực khi lưu.')));
+        pathSection.append(pathActions, node('small', 'setup-muted', translate('provider_settings_select_the_executable_of_an_installed_cli')));
 
         const footer = node('div', 'provider-editor-footer');
-        const cancel = button(t("Cancel", 'Hủy'));
+        const cancel = button(translate('provider_settings_cancel'));
         cancel.disabled = !!this.operation;
         cancel.addEventListener('click', () => this.cancelEdit());
-        const save = button(t("Save changes", 'Lưu thay đổi'), 'setup-primary');
+        const save = button(translate('provider_settings_save_changes'), 'setup-primary');
         save.id = 'providerSave';
         const initial = draftFrom(provider);
         const updateSave = () => {
@@ -638,7 +635,7 @@ export class ProviderSettings {
         footer.append(cancel, save);
 
         editor.append(heading, enableRow, pathSection, footer);
-        this.body.append(editor, node('p', 'provider-local-explanation', t("Clawen will not install a CLI, sign in, or change API keys. Status updates after saving.", 'Không tự cài CLI, đăng nhập hoặc thay đổi khóa API. Trạng thái sẽ được cập nhật sau khi lưu.')));
+        this.body.append(editor, node('p', 'provider-local-explanation', translate('provider_settings_clawen_will_not_install_acli_sign')));
     }
 
     private async checkAuthentication(id: string): Promise<void> {
@@ -647,7 +644,7 @@ export class ProviderSettings {
 
         const revision = ++this.revision;
         this.operation = 'auth';
-        this.setNotice(t("Checking CLI sign-in status…", 'Đang kiểm tra trạng thái đăng nhập do CLI báo cáo…'));
+        this.setNotice(translate('provider_settings_checking_cli_sign_in_status'));
         this.render();
 
         try {
@@ -675,7 +672,7 @@ export class ProviderSettings {
 
         const revision = ++this.revision;
         this.operation = 'pick';
-        this.setNotice(t("Choosing executable…", 'Đang chọn executable…'));
+        this.setNotice(translate('provider_settings_choosing_executable'));
         this.render();
 
         try {
@@ -703,7 +700,7 @@ export class ProviderSettings {
 
         const revision = ++this.revision;
         this.operation = 'save';
-        this.setNotice(t("Saving configuration…", 'Đang lưu cấu hình…'));
+        this.setNotice(translate('provider_settings_saving_configuration'));
         this.render();
 
         try {
@@ -713,7 +710,7 @@ export class ProviderSettings {
 
             this.providers = this.providers.map(item => item.id === saved.id ? saved : item);
             this.draft = undefined;
-            this.setNotice(t(`Saved ${saved.name}.`, `Đã lưu ${saved.name}.`));
+            this.setNotice(translate('provider_settings_saved_name', { name: saved.name }));
         } catch (error) {
             if (revision !== this.revision) return;
 
