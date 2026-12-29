@@ -84,7 +84,6 @@
 .roster-fields { gap: 11px; }
 .roster-field { display: grid; gap: 4px; }
 .roster-field > span, .roster-field-title { font-size: 12px; font-weight: 550; }
-.roster-field-title + .roster-mascots { margin-top: -7px; }
 
 .roster-dialog input, .roster-dialog textarea, .roster-dialog select {
     width: 100%;
@@ -104,7 +103,6 @@
 .roster-mascots button { padding: 3px; width: 42px; height: 42px; border-radius: 50%; border-color: var(--line, #dededc); }
 .roster-mascots img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; }
 .roster-mascots button[aria-pressed="true"] { border: 2px solid #7c9abd; background: var(--hover, #efefed); }
-.roster-policy { display: flex; gap: 6px; align-items: center; color: var(--muted, #737370); font-size: 11px; }
 .roster-form-actions { border-top: 1px solid var(--line, #dededc); padding: 10px 0 0; display: flex; justify-content: flex-end; gap: 6px; }
 .roster-form-actions button { min-width: 58px; }
 .roster-confirm { padding: 8px; background: var(--card, #f4f4f2); border-radius: 5px; font-size: 12px; line-height: 1.5; display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
@@ -131,3 +129,96 @@ body.dark .roster-error { color: #ffb2a5; }
     overflow: visible;
 }
 .roster-inline .roster-body { overflow: visible; }
+
+/* Agent setup uses the same controls in Settings and the quick-create dialog. */
+.roster-agent-editor {
+    --roster-editor-inset: clamp(16px, 3vw, 24px);
+    width: min(620px, calc(100vw - 32px));
+    max-width: none;
+    max-height: min(90vh, 760px);
+    border-radius: 14px;
+}
+
+.roster-agent-editor .roster-header {
+    align-items: flex-start;
+    padding: 18px var(--roster-editor-inset) 16px;
+}
+
+.roster-agent-editor .roster-header h2 { font-size: 18px; line-height: 1.25; }
+.roster-agent-editor .roster-subtitle { margin-top: 5px; font-size: 12px; color: var(--muted); }
+.roster-agent-editor .roster-body { padding: 18px var(--roster-editor-inset) 16px; }
+.roster-agent-editor .roster-form { padding: 0; gap: 16px; }
+.roster-agent-editor .roster-fields { gap: 14px; }
+.roster-agent-editor :is(.roster-field, .roster-avatar-field) { display: grid; min-width: 0; gap: 6px; }
+.roster-agent-editor .roster-field > span, .roster-agent-editor .roster-field-title { font-weight: 600; }
+
+.roster-agent-editor :is(input, textarea, select) {
+    min-height: 36px;
+    border-radius: 7px;
+    padding: 8px 10px;
+    background: var(--bg);
+}
+
+.roster-agent-editor :is(input, textarea)::placeholder { color: var(--muted); }
+.roster-agent-editor textarea { max-height: 220px; }
+.roster-agent-editor :is(button, input, textarea, select):focus-visible { outline-color: var(--focus, var(--muted)); }
+
+.roster-agent-editor .roster-mascots { gap: 8px; }
+.roster-agent-editor .roster-mascots button {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    padding: 3px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+}
+
+.roster-agent-editor .roster-mascots button:hover { background: var(--hover); }
+.roster-agent-editor .roster-mascots button[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: var(--selected);
+}
+
+.roster-agent-editor .roster-mascots button[aria-pressed="true"]::after {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    height: 14px;
+    content: '✓';
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--action-text);
+    font-size: 9px;
+    line-height: 1;
+}
+
+.roster-provider-field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: end; gap: 14px; }
+.roster-provider-select { position: relative; }
+.roster-provider-select select { appearance: none; padding-right: 26px; }
+.roster-provider-select::after {
+    position: absolute;
+    right: 13px;
+    bottom: 16px;
+    width: 6px;
+    height: 6px;
+    content: '';
+    border-right: 1.5px solid var(--muted);
+    border-bottom: 1.5px solid var(--muted);
+    transform: rotate(45deg);
+    pointer-events: none;
+}
+
+.roster-policy { display: flex; align-items: flex-start; gap: 7px; min-width: 0; color: var(--muted); font-size: 11px; }
+.roster-policy strong { display: block; margin-bottom: 1px; color: var(--text); font-weight: 550; }
+.roster-policy svg { margin-top: 1px; }
+.roster-agent-editor .roster-form-actions { padding-top: 13px; gap: 8px; }
+.roster-agent-editor .roster-form-actions button { min-height: 34px; padding-inline: 13px; border-radius: 7px; }
+
+@media (max-width: 460px) {
+    .roster-agent-editor .roster-header { padding-block: 14px 12px; }
+    .roster-agent-editor .roster-body { padding-block: 14px; }
+    .roster-provider-field { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}

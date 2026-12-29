@@ -144,6 +144,7 @@ class RosterDialog {
     private readonly dialog: HTMLElement;
     private readonly modal?: HTMLDialogElement;
     private readonly title = element('h2');
+    private readonly subtitle = element('p', 'roster-subtitle');
     private readonly body = element('div', 'roster-body');
     private readonly error = element('p', 'roster-error');
     private mode: Mode = 'agents';
@@ -154,7 +155,10 @@ class RosterDialog {
         this.modal = host ? undefined : element('dialog', 'roster-dialog');
         this.dialog = this.modal || element('section', 'roster-dialog roster-inline');
         const header = element('header', 'roster-header');
-        header.append(this.title);
+        const heading = element('div', 'roster-heading');
+        this.subtitle.hidden = true;
+        heading.append(this.title, this.subtitle);
+        header.append(heading);
         if (this.modal) header.append(iconButton(t('Close', 'Đóng'), 'close', () => this.close(), true));
 
         this.error.setAttribute('role', 'alert');
@@ -184,6 +188,8 @@ class RosterDialog {
     private async refresh(): Promise<void> {
         const revision = ++this.revision;
         this.error.textContent = '';
+        this.dialog.classList.remove('roster-agent-editor');
+        this.subtitle.hidden = true;
         this.title.textContent = titleFor(this.mode);
         this.dialog.setAttribute('aria-label', titleFor(this.mode));
         this.body.replaceChildren(element('p', 'roster-message', t('Loading…', 'Đang tải…')));
@@ -293,6 +299,7 @@ class RosterDialog {
         const tiles = element('div', 'roster-mascots');
         tiles.setAttribute('role', 'group');
         tiles.setAttribute('aria-label', t('Choose avatar', 'Chọn avatar'));
+
         for (const mascot of MASCOTS) {
             const tile = button('', () => {
                 avatar = mascot;
@@ -300,8 +307,10 @@ class RosterDialog {
                     item.setAttribute('aria-pressed', String(item.dataset.mascot === avatar));
                 }
             });
+            const label = mascotLabel(mascot);
             tile.dataset.mascot = mascot;
-            tile.setAttribute('aria-label', mascotLabel(mascot));
+            tile.setAttribute('aria-label', label);
+            tile.title = label;
             tile.setAttribute('aria-pressed', String(mascot === avatar));
             const image = element('img');
             image.src = 'avatars/' + mascot + '.png';
@@ -310,31 +319,62 @@ class RosterDialog {
             tiles.append(tile);
         }
 
-        const form = this.form(agent ? t('Edit AI agent', 'Sửa AI agent') : t('Create AI agent', 'Tạo AI agent'), async () => {
+        const title = agent ? t('Edit AI agent', 'Sửa AI agent') : t('Create AI agent', 'Tạo AI agent');
+        const submitLabel = agent ? t('Save changes', 'Lưu thay đổi') : t('Create agent', 'Tạo agent');
+        const save = async () => {
             const input: AgentInput = {
                 name: name.value, avatar, purpose: purpose.value, persona: persona.value,
                 provider: provider.value, permissionMode: 'read-only',
             };
             return agent ? this.binding.UpdateAgent(agent.id, input) : this.binding.CreateAgent(input);
-        });
-        const fields = element('div', 'roster-fields');
+        };
+        const form = this.form(title, save, undefined, submitLabel);
+
+        name.placeholder = t('e.g. Research assistant', 'VD: Trợ lý nghiên cứu');
         purpose.rows = 2;
-        const policy = element('p', 'roster-policy', t('Read-only · Agents may not write files or execute arbitrary commands.', 'Chỉ đọc · Agent không được ghi tệp hoặc thực thi lệnh tùy ý.'));
-        policy.prepend(icon('lock'));
-        fields.append(labeled(t('AI agent name', 'Tên AI agent'), name), element('span', 'roster-field-title', 'Avatar'), tiles,
-            labeled(t('Purpose', 'Mục đích'), purpose), labeled(t('Persona / working style', 'Persona / phong cách làm việc'), persona),
-            labeled('Provider', provider), policy);
-        form.insertBefore(fields, form.lastChild);
+        purpose.placeholder = t('What should this agent help with?', 'Agent này sẽ phụ trách việc gì?');
+        persona.placeholder = t('How should it approach its work?', 'Agent nên làm việc theo cách nào?');
+
+        const avatarField = element('div', 'roster-avatar-field');
+        avatarField.append(element('span', 'roster-field-title', t('Avatar', 'Ảnh đại diện')), tiles);
+
+        const providerField = element('div', 'roster-provider-field');
+        const providerLabel = labeled('Provider', provider);
+        providerLabel.classList.add('roster-provider-select');
+        const policy = element('div', 'roster-policy');
+        const permissionCopy = element('div');
+        permissionCopy.append(
+            element('strong', '', t('Read-only access', 'Quyền chỉ đọc')),
+            element('p', '', t('Cannot write files or run arbitrary commands.', 'Không được ghi tệp hoặc chạy lệnh tùy ý.')),
+        );
+        policy.append(icon('lock'), permissionCopy);
+        providerField.append(providerLabel, policy);
+
+        const fields = element('div', 'roster-fields');
+        fields.append(
+            labeled(t('AI agent name', 'Tên AI agent'), name),
+            avatarField,
+            labeled(t('Purpose', 'Mục đích'), purpose),
+            labeled(t('Persona / working style', 'Persona / phong cách làm việc'), persona),
+            providerField,
+        );
+        form.prepend(fields);
+
+        this.dialog.classList.add('roster-agent-editor');
+        this.subtitle.textContent = t('Choose an avatar, define a role, and connect a provider.', 'Chọn ảnh đại diện, xác định vai trò và kết nối provider.');
+        this.subtitle.hidden = false;
         this.body.replaceChildren(form);
         name.focus();
     }
 
-    private form(title: string, save: () => Promise<unknown>, after?: () => void): HTMLFormElement {
+    private form(
+        title: string, save: () => Promise<unknown>, after?: () => void, submitLabel = t('Save', 'Lưu'),
+    ): HTMLFormElement {
         const form = element('form', 'roster-form');
         this.title.textContent = title;
         this.dialog.setAttribute('aria-label', title);
         const actions = element('div', 'roster-form-actions');
-        const submit = element('button', 'roster-primary', t('Save', 'Lưu'));
+        const submit = element('button', 'roster-primary', submitLabel);
         submit.type = 'submit';
         actions.append(button(t('Back', 'Quay lại'), () => void this.refresh()), submit);
         form.append(actions);
