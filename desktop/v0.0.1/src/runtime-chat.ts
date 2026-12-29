@@ -121,7 +121,8 @@ export class RuntimeChat {
                 this.renderComposer(pane);
             }
         }, id => void this.openPersistedSession(id), message => this.hooks.toast(message),
-            (id, goal) => this.stageDirectRequest(id, goal));
+            (id, goal) => this.stageDirectRequest(id, goal),
+            async id => { await this.loadHistory(id); await this.refreshSessionsSafely(); });
         this.remote = new RemoteChatHosts(binding, () => {
             for (const pane of this.workspace.panes) {
                 this.renderContext(pane);
@@ -953,10 +954,9 @@ export class RuntimeChat {
         const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
         const teamPrompt = mode.visible && mode.mode !== 'direct';
         view.modelPicker.update(this.modelPickerState(tab, teamPrompt));
-        view.draft.placeholder = teamPrompt ? translate('runtime_chat_describe_a_team_task')
+        view.draft.placeholder = mode.mode === 'team' ? translate('runtime_chat_describe_a_team_task')
             : translate('runtime_chat_ask_anything');
-        const sendLabel = mode.mode === 'auto' ? translate('runtime_chat_delegate_read_only')
-            : teamPrompt ? translate('runtime_chat_request_team_plan') : translate('runtime_chat_send_request');
+        const sendLabel = mode.mode === 'team' ? translate('runtime_chat_request_team_plan') : translate('runtime_chat_send_request');
         view.send.title = sendLabel + ' (' + shortcutLabel('sendMessage') + ')';
         view.send.setAttribute('aria-label', sendLabel);
         const canSend = (!teamPrompt || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
@@ -971,7 +971,8 @@ export class RuntimeChat {
         else if (!this.agent(tab).id) status = translate('runtime_chat_create_or_select_an_ai_agent');
         else if (remoteBlocked) status = translate('runtime_chat_remote_resume_blocked_start_a_new_chat');
         else if (!available) status = tab.hostId ? translate('runtime_chat_discover_the_remote_cli_to_continue') : translate('runtime_chat_cli_unavailable');
-        else if (this.lead.planning(id)) status = translate('runtime_chat_preparing_team_assignments');
+        else if (this.lead.planning(id)) status = mode.mode === 'auto'
+            ? translate('lead_chat_answering_or_coordinating') : translate('runtime_chat_preparing_team_assignments');
         else if (working) status = statusLabel(session!.status);
         else if (desk === 'returning') status = this.agent(tab).name + translate('runtime_chat_is_returning_to_the_desk');
         else if (desk === 'unconfirmed') status = translate('runtime_chat_agent_return_not_confirmed_call_again');
