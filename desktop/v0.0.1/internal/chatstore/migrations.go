@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-const schemaVersion = 6
+const schemaVersion = 7
 
 var migrationV1 = []string{
 	`CREATE TABLE sessions (
@@ -75,6 +75,12 @@ var migrationV6 = []string{
 	`ALTER TABLE tool_activity_v6 RENAME TO tool_activity`,
 }
 
+// Older step rows contain lifecycle metadata only. Empty details remain
+// explicitly unavailable; never infer or retrieve a historical raw log.
+var migrationV7 = []string{
+	`ALTER TABLE tool_activity ADD COLUMN details TEXT NOT NULL DEFAULT '' CHECK(length(details) <= 2048)`,
+}
+
 func (s *Store) migrate(ctx context.Context) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -91,7 +97,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		return fmt.Errorf("unsupported chat schema version %d (expected at most %d)", version, schemaVersion)
 	}
 
-	migrations := [][]string{migrationV1, migrationV2, migrationV3, migrationV4, migrationV5, migrationV6}
+	migrations := [][]string{migrationV1, migrationV2, migrationV3, migrationV4, migrationV5, migrationV6, migrationV7}
 	for next := version; next < schemaVersion; next++ {
 		if err := applyMigration(ctx, tx, next+1, migrations[next]); err != nil {
 			return err

@@ -142,6 +142,17 @@ esac
 	assertTurnTools(second.ID, secondTurn.ID, agentcli.ToolCompleted, toolaction.GitDiff)
 
 	for _, event := range captured {
+		if event.Kind == EventTool && event.TurnID == secondTurn.ID && event.ToolStatus == agentcli.ToolCompleted {
+			detail := event.ToolDetails
+			if detail == nil || detail.Command != "git diff" || !detail.CommandOmitted ||
+				detail.ExitCode == nil || *detail.ExitCode != 0 || detail.OutputBytes == nil ||
+				*detail.OutputBytes != len("private-secret") || !detail.OutputOmitted || len(detail.OutputPreview) != 0 {
+				t.Fatalf("real fixture detail not bridged safely: %+v", detail)
+			}
+		}
+	}
+
+	for _, event := range captured {
 		if event.TurnID == textTurn.ID && event.Kind == EventTool {
 			t.Fatal("text-only turn fabricated tool activity")
 		}
@@ -180,6 +191,12 @@ esac
 		rows, err := any(reopened).(activityStore).ListToolActivity(context.Background(), first.ID)
 		if err != nil || len(rows) != 1 || rows[0].ToolStatus != string(agentcli.ToolCancelled) {
 			t.Fatalf("tool history after reopening: %+v %v", rows, err)
+		}
+		rows, err = reopened.ListToolActivity(context.Background(), second.ID)
+		if err != nil || len(rows) != 1 || rows[0].ToolDetails == nil ||
+			rows[0].ToolDetails.Command != "git diff" || !rows[0].ToolDetails.OutputOmitted ||
+			rows[0].ToolDetails.ExitCode == nil || *rows[0].ToolDetails.ExitCode != 0 {
+			t.Fatalf("safe tool details not persisted across reopen: %+v %v", rows, err)
 		}
 	}
 }

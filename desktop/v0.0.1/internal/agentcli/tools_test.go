@@ -35,6 +35,7 @@ func toolEvents(t *testing.T, events []Event) []Event {
 
 	for index := range tools {
 		tools[index].StartedAt, tools[index].UpdatedAt = 0, 0
+		tools[index].ToolDetails = nil
 	}
 	return tools
 }

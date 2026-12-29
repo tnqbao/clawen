@@ -337,6 +337,22 @@
 .runtime-tool-rows { margin: 2px 0 6px 8px; border-left: 1px solid var(--line); padding: 0 0 0 10px; list-style: none; }
 .runtime-tool-row { min-height: 24px; display: flex; align-items: center; gap: 7px; color: var(--text); }
 .runtime-tool-row[data-tool-status=running] { color: var(--text); }
+.runtime-tool-row { cursor: pointer; list-style: none; border-radius: 5px; }
+.runtime-tool-row::-webkit-details-marker { display: none; }
+.runtime-tool-row::before { content: '›'; width: 9px; flex: none; color: var(--muted); }
+.runtime-tool-detail[open] > .runtime-tool-row::before { transform: rotate(90deg); }
+.runtime-tool-row:hover { background: var(--hover); }
+.runtime-tool-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.runtime-tool-command, .runtime-tool-mono, .runtime-tool-output { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
+.runtime-tool-detail-body { margin: 4px 0 7px 12px; padding: 7px 9px; min-width: 0; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: var(--card); overflow-wrap: anywhere; }
+.runtime-tool-detail-fields { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 4px 10px; margin: 0; font-size: 11px; }
+.runtime-tool-detail-fields dt { color: var(--muted); }
+.runtime-tool-detail-fields dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.runtime-tool-detail-caption { margin-top: 6px; color: var(--muted); font-size: 11px; }
+.runtime-tool-output { margin: 4px 0 0; max-height: 160px; overflow: auto; padding: 7px; border-radius: 4px; background: var(--chat); color: var(--text); font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.runtime-tool-note { margin: 5px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.runtime-tool-note:first-child { margin-top: 0; }
+
 .runtime-tool-group-summary { display: flex; align-items: center; min-height: 24px; gap: 6px; cursor: pointer; list-style: none; color: var(--text); border-radius: 5px; }
 .runtime-tool-group-summary::before { content: '›'; width: 9px; flex: none; color: var(--muted); }
 .runtime-repeated-tools[open] > .runtime-tool-group-summary::before { transform: rotate(90deg); }
@@ -533,3 +549,8 @@
 
 .runtime-live .rail-brand { width: 20px; height: 20px; }
 .runtime-live.dark .rail-brand { filter: invert(1); }
+
+@media (max-width: 380px) {
+    .runtime-tool-detail-fields { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .runtime-tool-detail-fields dd:not(:last-child) { margin-bottom: 4px; }
+}

@@ -256,16 +256,73 @@ function runningToolLabel(tool: ToolActivity): string {
     return t('Running: ' + label, 'Đang ' + (label.startsWith('Công cụ') ? 'dùng ' : '') + label.charAt(0).toLocaleLowerCase('vi-VN') + label.slice(1));
 }
 
-function renderToolRow(tool: ToolActivity, label = toolActionLabel(tool.action, tool.category)): HTMLElement {
-    const row = create('li', 'runtime-tool-row');
-    row.dataset.toolStatus = tool.status;
-    row.title = toolActionLabel(tool.action, tool.category);
-    row.append(statusDot(tool.status), create('span', 'runtime-tool-label', label),
+function renderToolDetail(tool: ToolActivity): HTMLElement {
+    const body = create('div', 'runtime-tool-detail-body');
+    const detail = tool.details;
+    if (!detail) {
+        body.append(create('p', 'runtime-tool-note', t('Details unavailable in previous record.', 'Bản ghi cũ không có chi tiết.')));
+        return body;
+    }
+
+    const fields = create('dl', 'runtime-tool-detail-fields');
+    const field = (name: string, value: string, monospace = false) => {
+        fields.append(create('dt', '', name), create('dd', monospace ? 'runtime-tool-mono' : '', value));
+    };
+    field(t('Tool', 'Công cụ'), detail.tool, true);
+    if (detail.command) field(t('Command preview', 'Lệnh (đã lọc)'), detail.command, true);
+    else if (detail.commandOmitted) field(t('Command', 'Lệnh'), t('Hidden or unsupported', 'Đã ẩn hoặc chưa hỗ trợ'));
+    if (detail.waitSeconds !== undefined) field(t('Requested wait', 'Thời gian chờ'), detail.waitSeconds + 's');
+    if (detail.exitCode !== undefined) field(t('Exit code', 'Mã thoát'), String(detail.exitCode), true);
+    if (detail.resultCount !== undefined) field(t('Items reported', 'Số mục trả về'), String(detail.resultCount));
+    if (detail.outputBytes !== undefined) {
+        const size = detail.outputBytes.toLocaleString(locale() === 'vi' ? 'vi-VN' : 'en-US') + ' B';
+        const lines = detail.outputLines === undefined ? size : detail.outputLines + t(' lines · ', ' dòng · ') + size;
+        field(t('Output size', 'Dung lượng đầu ra'), lines);
+    }
+    const reasons = {
+        exit: t('Command returned a non-zero exit code.', 'Lệnh trả về mã thoát khác 0.'),
+        provider: t('Provider reported failure.', 'Nhà cung cấp báo lỗi.'),
+        cancelled: t('Tool stopped.', 'Công cụ đã dừng.'),
+        'missing-result': t('No final tool result was received.', 'Chưa nhận được kết quả cuối của công cụ.'),
+    };
+    if (detail.failure) field(t('Result', 'Kết quả'), reasons[detail.failure]);
+    else if (tool.status === 'running') field(t('Result', 'Kết quả'), t('Waiting for tool result…', 'Đang chờ kết quả…'));
+    body.append(fields);
+    if (detail.outputPreview?.length) {
+        body.append(create('div', 'runtime-tool-detail-caption', t('Output excerpt (redacted)', 'Trích đầu ra (đã lọc)')),
+            create('pre', 'runtime-tool-output', detail.outputPreview.join('\n')));
+    } else if (detail.outputBytes === 0) {
+        body.append(create('p', 'runtime-tool-note', t('No output returned.', 'Không có đầu ra.')));
+    }
+    if (detail.commandOmitted || detail.outputOmitted) {
+        body.append(create('p', 'runtime-tool-note',
+            t('Sensitive or unsupported arguments/output omitted. This is a safe local summary, not the full raw log.',
+                'Đã ẩn tham số/đầu ra nhạy cảm hoặc chưa hỗ trợ. Đây là bản tóm tắt an toàn, không phải log thô đầy đủ.')));
+    }
+    return body;
+}
+
+function renderToolRow(tool: ToolActivity, turnId: string, openDetails: ReadonlySet<string>, label?: string): HTMLElement {
+    const row = create('li', 'runtime-tool-item');
+    const details = create('details', 'runtime-tool-detail');
+    const detailKey = JSON.stringify([turnId, tool.id]);
+    details.dataset.toolDetail = detailKey;
+    details.open = openDetails.has(detailKey);
+
+    const summary = create('summary', 'runtime-tool-row');
+    summary.dataset.toolStatus = tool.status;
+    const action = toolActionLabel(tool.action, tool.category);
+    const command = tool.details?.command;
+    const display = command ? (label ? label + ' · ' + command : command) : label ?? action;
+    summary.title = command ? action + ' · ' + command : action;
+    summary.append(statusDot(tool.status), create('span', 'runtime-tool-label' + (command ? ' runtime-tool-command' : ''), display),
         create('span', 'runtime-tool-state', toolStatusLabels[tool.status]), toolDuration(tool));
+    details.append(summary, renderToolDetail(tool));
+    row.append(details);
     return row;
 }
 
-function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean, openGroups: ReadonlySet<string>): HTMLElement {
+function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>): HTMLElement {
     const details = create('details', 'runtime-tools');
     details.dataset.toolTurn = turnId;
     details.open = open;
@@ -289,7 +346,7 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     for (const group of groupToolActivity(ordered)) {
         const first = group.tools[0];
         if (group.tools.length === 1) {
-            rows.append(renderToolRow(first));
+            rows.append(renderToolRow(first, turnId, openDetails));
             continue;
         }
 
@@ -310,7 +367,7 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
         }
 
         const children = create('ul', 'runtime-tool-group-rows');
-        group.tools.forEach((tool, index) => children.append(renderToolRow(tool, t('Step ', 'Bước ') + (index + 1))));
+        group.tools.forEach((tool, index) => children.append(renderToolRow(tool, turnId, openDetails, t('Step ', 'Bước ') + (index + 1))));
         repeated.append(groupSummary, children);
         row.append(repeated);
         rows.append(row);
@@ -320,7 +377,7 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     return details;
 }
 
-function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>): HTMLElement {
+function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>): HTMLElement {
     const user = message.role === 'user';
     const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
     bubble.dataset.messageId = message.id;
@@ -338,7 +395,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     else if (message.content) renderMarkdown(content, message.content);
     else if (message.status === 'running') content.append(create('p', 'message-wait', t('Waiting for response…', 'Đang chờ phản hồi…')));
 
-    if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded, openGroups));
+    if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded, openGroups, openDetails));
     bubble.append(content);
 
     if (!user && message.error) {
@@ -382,7 +439,10 @@ export function renderMessages(
     const opened = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-turn][open]')].map(details => details.dataset.toolTurn));
     const openGroups = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-group][open]')]
         .map(details => details.dataset.toolGroup!));
-    for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [], opened.has(message.turnId), openGroups));
+    const openDetails = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-tool-detail][open]')]
+        .map(details => details.dataset.toolDetail!));
+    for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [],
+        opened.has(message.turnId), openGroups, openDetails));
 
     if (!loading && !messages.length && !error && !queuedPrompt) {
         const welcome = create('div', 'runtime-welcome');
