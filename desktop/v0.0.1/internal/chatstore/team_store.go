@@ -3,6 +3,7 @@ package chatstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,8 +17,8 @@ type teamReader interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-const teamRunColumns = `id,lead_agent_id,workspace_id,COALESCE(lead_session_id,''),COALESCE(report_session_id,''),COALESCE(report_turn_id,''),goal,status,revision,created_at,updated_at`
-const teamTaskColumns = `id,run_id,worker_agent_id,goal,deliverable,position,status,result,error,created_at,updated_at`
+const teamRunColumns = `id,lead_agent_id,workspace_id,COALESCE(lead_session_id,''),COALESCE(report_session_id,''),COALESCE(report_turn_id,''),goal,status,revision,created_at,updated_at,project_routed,COALESCE(source_session_id,'')`
+const teamTaskColumns = `id,run_id,worker_agent_id,goal,deliverable,position,status,result,error,created_at,updated_at,required_skill_ids_json,assignment_reason,worker_role`
 const teamAttemptColumns = `id,task_id,run_id,agent_id,provider,COALESCE(session_id,''),COALESCE(turn_id,''),permission,result,error,number,status,created_at,updated_at`
 const teamEventColumns = `sequence,run_id,COALESCE(task_id,''),COALESCE(attempt_id,''),COALESCE(approval_id,''),kind,idempotency_key,status,created_at`
 const teamApprovalColumns = `id,run_id,task_id,attempt_id,workspace_id,agent_id,mode,change_hash,review_json,canonical_root,status,expires_at,created_at,updated_at`
@@ -42,15 +43,19 @@ func teamList[T any](ctx context.Context, db teamReader, statement string, scan 
 func scanTeamRun(row scanner) (teamdomain.Run, error) {
 	var v teamdomain.Run
 	var created, updated int64
-	err := row.Scan(&v.ID, &v.LeadAgentID, &v.WorkspaceID, &v.LeadSessionID, &v.ReportSessionID, &v.ReportTurnID, &v.Goal, &v.Status, &v.Revision, &created, &updated)
+	err := row.Scan(&v.ID, &v.LeadAgentID, &v.WorkspaceID, &v.LeadSessionID, &v.ReportSessionID, &v.ReportTurnID, &v.Goal, &v.Status, &v.Revision, &created, &updated, &v.ProjectRouted, &v.SourceSessionID)
 	v.CreatedAt, v.UpdatedAt = timestamp(created), timestamp(updated)
 	return v, scanError(err)
 }
 
 func scanTeamTask(row scanner) (teamdomain.Task, error) {
 	var v teamdomain.Task
+	var skillJSON string
 	var created, updated int64
-	err := row.Scan(&v.ID, &v.RunID, &v.WorkerAgentID, &v.Goal, &v.Deliverable, &v.Position, &v.Status, &v.Result, &v.Error, &created, &updated)
+	err := row.Scan(&v.ID, &v.RunID, &v.WorkerAgentID, &v.Goal, &v.Deliverable, &v.Position, &v.Status, &v.Result, &v.Error, &created, &updated, &skillJSON, &v.AssignmentReason, &v.WorkerRole)
+	if err == nil {
+		err = json.Unmarshal([]byte(skillJSON), &v.RequiredSkillIDs)
+	}
 	v.CreatedAt, v.UpdatedAt = timestamp(created), timestamp(updated)
 	v.Dependencies = make([]string, 0)
 	return v, scanError(err)

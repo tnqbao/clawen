@@ -21,16 +21,20 @@ const (
 )
 
 const (
-	MaxTasks               = 6
-	MaxGoalBytes           = 8 * 1024
-	MaxDeliverableBytes    = 4 * 1024
-	MaxResultBytes         = 64 * 1024
-	MaxErrorBytes          = 1024
-	PermissionReadOnly     = "read-only"
-	PermissionReviewedEdit = "reviewed-edit"
+	MaxTasks                 = 6
+	MaxRosterWorkers         = 32
+	MaxAssignmentReasonBytes = 512
+	MaxGoalBytes             = 8 * 1024
+	MaxDeliverableBytes      = 4 * 1024
+	MaxResultBytes           = 64 * 1024
+	MaxErrorBytes            = 1024
+	PermissionReadOnly       = "read-only"
+	PermissionReviewedEdit   = "reviewed-edit"
 )
 
 type Run struct {
+	ProjectRouted   bool      `json:"projectRouted"`
+	SourceSessionID string    `json:"sourceSessionId,omitempty"`
 	ID              string    `json:"id"`
 	LeadAgentID     string    `json:"leadAgentId"`
 	WorkspaceID     string    `json:"workspaceId"`
@@ -45,18 +49,21 @@ type Run struct {
 }
 
 type Task struct {
-	ID            string    `json:"id"`
-	RunID         string    `json:"runId"`
-	WorkerAgentID string    `json:"workerAgentId"`
-	Goal          string    `json:"goal"`
-	Deliverable   string    `json:"deliverable"`
-	Dependencies  []string  `json:"dependencies"`
-	Position      int       `json:"position"`
-	Status        Status    `json:"status"`
-	Result        string    `json:"result"`
-	Error         string    `json:"error"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
+	RequiredSkillIDs []string  `json:"requiredSkillIds,omitempty"`
+	AssignmentReason string    `json:"assignmentReason,omitempty"`
+	WorkerRole       string    `json:"workerRole,omitempty"`
+	ID               string    `json:"id"`
+	RunID            string    `json:"runId"`
+	WorkerAgentID    string    `json:"workerAgentId"`
+	Goal             string    `json:"goal"`
+	Deliverable      string    `json:"deliverable"`
+	Dependencies     []string  `json:"dependencies"`
+	Position         int       `json:"position"`
+	Status           Status    `json:"status"`
+	Result           string    `json:"result"`
+	Error            string    `json:"error"`
+	CreatedAt        time.Time `json:"createdAt"`
+	UpdatedAt        time.Time `json:"updatedAt"`
 }
 
 type Attempt struct {
@@ -99,19 +106,24 @@ type Snapshot struct {
 // TaskSpec IDs are local proposal identifiers. The store generates durable
 // task IDs and resolves dependencies before saving the proposal.
 type TaskSpec struct {
-	ID            string   `json:"id"`
-	WorkerAgentID string   `json:"workerAgentId"`
-	Goal          string   `json:"goal"`
-	Deliverable   string   `json:"deliverable"`
-	Dependencies  []string `json:"dependencies"`
+	RequiredSkillIDs []string `json:"requiredSkillIds,omitempty"`
+	AssignmentReason string   `json:"assignmentReason,omitempty"`
+	WorkerRole       string   `json:"workerRole,omitempty"`
+	ID               string   `json:"id"`
+	WorkerAgentID    string   `json:"workerAgentId"`
+	Goal             string   `json:"goal"`
+	Deliverable      string   `json:"deliverable"`
+	Dependencies     []string `json:"dependencies"`
 }
 
 type CreateRun struct {
-	LeadAgentID   string     `json:"leadAgentId"`
-	WorkspaceID   string     `json:"workspaceId"`
-	LeadSessionID string     `json:"leadSessionId"`
-	Goal          string     `json:"goal"`
-	Tasks         []TaskSpec `json:"tasks"`
+	ProjectRouted   bool       `json:"projectRouted"`
+	SourceSessionID string     `json:"sourceSessionId,omitempty"`
+	LeadAgentID     string     `json:"leadAgentId"`
+	WorkspaceID     string     `json:"workspaceId"`
+	LeadSessionID   string     `json:"leadSessionId"`
+	Goal            string     `json:"goal"`
+	Tasks           []TaskSpec `json:"tasks"`
 }
 
 type RunDecision struct {
