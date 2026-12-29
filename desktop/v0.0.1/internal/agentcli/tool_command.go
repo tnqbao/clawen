@@ -117,7 +117,8 @@ func classifiedCommandWords(command string) ([]string, bool) {
 func commandAction(command string) toolaction.Action {
 	words, ok := classifiedCommandWords(command)
 	if !ok {
-		return toolaction.Generic
+		_, action := compoundCommandMetadata(command)
+		return action
 	}
 
 	if isDelayCommand(words) {
@@ -178,7 +179,7 @@ func commandAction(command string) toolaction.Action {
 		}
 	case "tsc", "gcc", "g++", "clang", "cmake", "ninja":
 		return toolaction.Build
-	case "pwd", "echo", "printf", "whoami", "date":
+	case "cd", "pwd", "echo", "printf", "whoami", "date":
 		return toolaction.Terminal
 	}
 	return toolaction.Generic
