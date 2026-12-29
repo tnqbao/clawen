@@ -263,5 +263,5 @@ func (r *Runtime) Cancel(sessionID string) error {
 		return err
 	}
 
-	return service.Cancel(sessionID)
+	return service.CancelChat(sessionID)
 }

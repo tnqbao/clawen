@@ -28,6 +28,7 @@ const (
 var (
 	ErrClosed            = errors.New("agent runtime is closed")
 	ErrAgent             = errors.New("unknown agent")
+	ErrTeamSession       = errors.New("team transcripts are read-only; manage the task from Tasks")
 	ErrSession           = errors.New("conversation not found")
 	ErrProvider          = errors.New("unknown agent provider")
 	ErrNotInstalled      = errors.New("agent CLI is not installed or is unavailable")
@@ -44,6 +45,7 @@ var (
 type Store interface {
 	rosterStore
 	CreateSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
+	CreateTeamSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
 	CreatePersonalSession(context.Context, chatstore.SessionInput, string) (chatstore.Session, error)
 	GetSession(context.Context, string) (chatstore.Session, error)
 	ListSessions(context.Context, string) ([]chatstore.Session, error)
@@ -392,6 +394,10 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 
 	if err != nil {
 		return chatstore.Turn{}, ErrStorage
+	}
+
+	if session.TeamManaged {
+		return chatstore.Turn{}, ErrTeamSession
 	}
 
 	workspace, err := s.executionWorkspace(session)

@@ -70,7 +70,7 @@ func (s *Service) StartTeamTurn(ctx context.Context, input chatstore.SessionInpu
 		return chatstore.Session{}, chatstore.Turn{}, err
 	}
 	input.WorkingDir = folder
-	session, err := s.store.CreateSession(ctx, input)
+	session, err := s.store.CreateTeamSession(ctx, input)
 	if err != nil {
 		return chatstore.Session{}, chatstore.Turn{}, ErrStorage
 	}
@@ -98,4 +98,34 @@ func (s *Service) TeamTurn(ctx context.Context, sessionID, turnID string) (chats
 		}
 	}
 	return chatstore.Message{}, ErrSession
+}
+
+// CancelChat is the ordinary chat Stop entry point. Team attempts, plans and
+// reports are stopped through their typed team command instead.
+func (s *Service) CancelChat(sessionID string) error {
+	s.lifecycle.RLock()
+	defer s.lifecycle.RUnlock()
+	if s.closed {
+		return ErrClosed
+	}
+
+	ctx, cancel := operationContext()
+	defer cancel()
+	session, err := s.store.GetSession(ctx, sessionID)
+	if errors.Is(err, chatstore.ErrNotFound) {
+		return ErrSession
+	}
+	if err != nil {
+		return ErrStorage
+	}
+	if session.TeamManaged {
+		return ErrTeamSession
+	}
+
+	s.runsMu.Lock()
+	defer s.runsMu.Unlock()
+	if stop, ok := s.runs[sessionID]; ok {
+		stop()
+	}
+	return nil
 }
