@@ -21,6 +21,7 @@ MODEL_FIXTURE = FIXTURE.replace(
             : {provider,source:'documented',models:[{id:'claude-model-a',label:'Claude model A',efforts:[],defaultEffort:'',availability:'unknown'}],fastSupported:false,fastReason:'Unsupported'};
         },
         SetSessionModelOptions: async (id,model,effort) => {
+            (window.__modelWrites ||= []).push({id,model,effort});
             const item=data.sessions.find(s=>s.id===id);
             if (!item || item.providerSessionId || item.status==='running') throw new Error('Started');
             await pause(100);
@@ -79,9 +80,31 @@ def main():
             p.keyboard.press('Enter')
             expect(summary).to_contain_text('Local Model A')
             expect(pick.locator('.model-effort')).to_be_visible()
-            expect(pick.locator('[data-action=select-effort]')).to_have_count(4)
-            pick.locator('[data-action=select-effort][data-value=high]').click()
+            slider=pick.locator('.model-effort-slider')
+            expect(slider).to_have_attribute('max','3')
+            expect(slider).to_have_attribute('aria-valuetext','Default · Medium')
+            slider.focus()
+            slider.press('ArrowRight')
+            expect(summary).to_contain_text('Low')
+            expect(slider).to_have_attribute('aria-valuetext','Low')
+            expect(slider).to_be_focused()
+            slider.press('ArrowUp')
+            expect(summary).to_contain_text('Medium')
+            expect(slider).to_have_attribute('aria-valuetext','Medium')
+            slider.press('Home')
+            expect(slider).to_have_attribute('aria-valuetext','Default · Medium')
+            assert p.evaluate("window.__modelWrites.at(-1).effort")==''
+
+            # Pointer drag commits the exact supported level, not intermediate values.
+            box=slider.bounding_box()
+            count=p.evaluate('window.__modelWrites.length')
+            p.mouse.move(box['x']+7,box['y']+box['height']/2)
+            p.mouse.down()
+            p.mouse.move(box['x']+box['width']-4,box['y']+box['height']/2,steps=6)
+            p.mouse.up()
             expect(summary).to_contain_text('High')
+            assert p.evaluate("window.__modelWrites.length")==count+1
+            assert p.evaluate("window.__modelWrites.at(-1).effort")=='high'
             expect(draft).to_have_value('draft before model save')
             p.keyboard.press('Escape')
             expect(pick).not_to_have_attribute('open','')
@@ -98,6 +121,12 @@ def main():
             summary.click()
             search.fill('')
             p.evaluate('window.__failModelSave=true')
+            slider.focus()
+            slider.press('Home')
+            p.wait_for_function("!document.querySelector('.model-effort-slider').disabled")
+            expect(summary).to_contain_text('High')
+            expect(slider).to_have_attribute('aria-valuetext','High')
+            assert p.evaluate("window.__modelWrites.at(-1).effort")==''
             pick.locator('[data-value=local-model-b]').click()
             expect(summary).to_contain_text('Local Model A · High')
             p.wait_for_function("!document.querySelector('.pane-model-menu [data-value=local-model-b]').disabled")
@@ -109,6 +138,7 @@ def main():
             expect(pane.locator('[data-queued-prompt]')).to_be_visible()
             summary.click()
             expect(pick.locator('[data-value=local-model-a]')).to_be_disabled()
+            expect(slider).to_be_disabled()
             p.keyboard.press('Escape')
             pane.locator('[data-action=cancel]').click()
             expect(draft).to_have_value('draft before model save')
@@ -123,6 +153,7 @@ def main():
             summary.click()
             expect(pick.locator('.model-note')).to_contain_text('This session has started')
             expect(pick.locator('[data-action=select-model][data-value=""]')).to_be_disabled()
+            expect(slider).to_be_disabled()
             saved=p.evaluate("JSON.parse(localStorage.getItem('clawen-test-store')).messages['minh-1'].at(-1)")
             assert (saved['model'],saved['effort'])==('local-model-a','high')
             pick.locator('[data-action=new-model-chat]').click()
@@ -139,6 +170,15 @@ def main():
             pane.locator('[data-part=provider-choice]').click()
             pane.locator('[data-action=pick-provider][data-value=codex]').click()
             expect(summary).to_contain_text('Default model')
+            summary.click()
+            pick.locator('[data-value=local-model-a]').click()
+            slider.focus()
+            slider.press('End')
+            expect(slider).to_have_attribute('aria-valuetext','High')
+            slider.press('ArrowLeft')
+            expect(slider).to_have_attribute('aria-valuetext','Medium')
+            p.keyboard.press('Escape')
+            expect(p.locator('#toast')).not_to_be_visible()
 
             for theme in ('light','dark','dracula'):
                 p.evaluate("async mode=>(await import('/theme.js')).setTheme(mode)",theme)
@@ -148,8 +188,13 @@ def main():
                     menu=pick.locator('.model-options')
                     expect(menu).to_be_visible()
                     assert menu.evaluate("el=>{const b=el.getBoundingClientRect(),p=el.closest('.chat-pane').getBoundingClientRect();return b.left>=p.left-1&&b.right<=p.right+1&&b.top>=p.top-1}"),(theme,width,menu.bounding_box())
+                    expect(slider).to_be_visible()
+                    assert slider.evaluate("el=>{const a=el.getBoundingClientRect(),b=el.closest('.model-options').getBoundingClientRect();return a.left>=b.left&&a.right<=b.right}")
                     if width==390: p.screenshot(path=f'/tmp/clawen-model-picker-{theme}-390.png')
                     p.keyboard.press('Escape')
+            summary.click()
+            pick.locator('[data-action=select-model][data-value=""]').click()
+            p.keyboard.press('Escape')
             p.evaluate("window.__failCatalog=true;window.dispatchEvent(new Event('clawen:providers-changed'))")
             summary.click()
             expect(pick.locator('.model-note')).to_contain_text('Could not check')
@@ -176,7 +221,12 @@ def main():
             expect(vi_pick.locator('.model-search')).to_be_visible()
             vi_pick.locator('[data-value=local-model-a]').click()
             expect(vi_pick.locator('.model-effort')).to_contain_text('Mức suy luận')
-            vi_pick.locator('[data-action=select-effort][data-value=high]').click()
+            vi_slider=vi_pick.locator('.model-effort-slider')
+            expect(vi_slider).to_have_attribute('max','3')
+            expect(vi_slider).to_be_enabled()
+            vi_slider.focus()
+            vi_slider.press('End')
+            expect(vi_slider).to_have_attribute('aria-valuetext','Cao')
             expect(vi_pick.locator('summary')).to_contain_text('Cao')
             vi.screenshot(path='/tmp/clawen-model-picker-vi-390.png')
             browser.close()
