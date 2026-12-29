@@ -40,7 +40,7 @@ def verify_runtime_files():
         assert not (OFFICE / relative).exists(), relative
 
     manifest = json.loads((OFFICE / "cats" / "manifest.json").read_text())
-    assert len(manifest["clips"]) == 50
+    assert len(manifest["clips"]) == 51
     assert "typing" in manifest["clips"]
     assert "leaving" in manifest["clips"]
     assert "returning" in manifest["clips"]
@@ -120,7 +120,7 @@ def verify_browser(base):
         assert not errors, errors
         browser.close()
 
-    print(f"PASS: {len(layouts)} V4 stations, 50 clips, HiDPI, themes, scenes and direct edge return")
+    print(f"PASS: {len(layouts)} V4 stations, 51 clips, HiDPI, themes, scenes and direct edge return")
 
 
 def main():
