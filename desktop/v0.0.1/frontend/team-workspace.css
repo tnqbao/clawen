@@ -1,0 +1,173 @@
+/* Team workspace shares the native shell's semantic palette and keeps the
+   existing panes mounted; switching views never cancels a provider process. */
+.team-active #paneWorkspace { display: none !important; }
+
+.team-workspace {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    color: var(--text);
+    background: var(--chat);
+    overflow: hidden;
+}
+
+.team-topbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    min-height: 56px;
+    border-bottom: 1px solid var(--line);
+}
+.team-topbar-label { min-width: 0; flex: 1; line-height: 1.3; }
+.team-topbar h1 { font-size: 14px; margin: 0 0 3px; font-weight: 620; }
+.team-muted { color: var(--muted); font-size: 11.5px; }
+.team-topbar-label .team-muted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-body {
+    display: grid;
+    grid-template-columns: minmax(152px, 224px) minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+.team-runs {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    padding: 10px 8px 6px;
+    border-right: 1px solid var(--line);
+    background: var(--aside);
+}
+.team-search, .team-select, .team-goal {
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--white);
+    color: var(--text);
+    font: inherit;
+}
+.team-search { width: 100%; padding: 7px 9px; margin-bottom: 8px; }
+.team-search::placeholder, .team-goal::placeholder { color: var(--muted); }
+.team-run-list { min-height: 0; flex: 1; overflow: auto; }
+.team-run-entry {
+    display: flex;
+    flex-direction: column;
+    align-items: start;
+    gap: 5px;
+    border-radius: 6px;
+    width: 100%;
+    padding: 9px 10px;
+    text-align: left;
+    min-width: 0;
+    margin: 2px 0;
+}
+.team-run-entry[aria-current="true"] { background: var(--selected); }
+.team-run-entry strong, .team-run-context { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.team-run-entry strong { font-size: 12px; font-weight: 550; }
+.team-run-entry[aria-current="true"] strong { font-weight: 650; }
+.team-empty-list { margin: 14px 7px; font-size: 12px; color: var(--muted); }
+.team-detail { min-height: 0; min-width: 0; overflow: auto; padding: 24px clamp(14px, 3vw, 32px); }
+.team-placeholder { color: var(--muted); margin: 24px 0; }
+.team-plan-form, .team-run-detail { max-width: 736px; margin: 0 auto; }
+.team-plan-form { display: flex; flex-direction: column; gap: 16px; }
+.team-form-heading h2, .team-run-header h2 {
+    font-size: 19px;
+    font-weight: 650;
+    line-height: 1.35;
+    letter-spacing: -.025em;
+    margin: 0 0 7px;
+    overflow-wrap: anywhere;
+}
+.team-form-heading p, .team-run-header p { margin: 0; line-height: 1.55; }
+.team-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.team-field-label { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.team-select { min-height: 35px; padding: 6px 9px; max-width: 100%; }
+.team-goal { min-height: 104px; width: 100%; padding: 10px; resize: vertical; line-height: 1.6; }
+.team-fieldset { margin: 0; padding: 0; min-width: 0; border: none; }
+.team-field-hint { font-size: 11.5px; line-height: 1.5; color: var(--muted); margin: 4px 0 8px; }
+.team-workers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 4px; }
+.team-worker {
+    min-width: 0;
+    padding: 8px 5px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+}
+.team-worker:hover { background: var(--hover); }
+.team-worker:has(input:disabled) { cursor: default; color: var(--muted); }
+.team-worker:has(input:checked) { background: var(--card); }
+.team-worker img { width: 23px; height: 23px; flex: none; border-radius: 6px; }
+.team-worker input { flex: none; margin: 0; accent-color: var(--focus); }
+.team-worker span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-actions, .team-task-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.team-plan-form > .team-actions { justify-content: flex-end; }
+.team-action {
+    border: 1px solid var(--line);
+    background: var(--white);
+    color: var(--text);
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 540;
+    white-space: nowrap;
+    min-height: 30px;
+    padding: 5px 10px;
+}
+.team-action:hover:not(:disabled) { background: var(--hover); }
+.team-action.primary { color: var(--action-text); background: var(--accent); border-color: var(--accent); }
+.team-action.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--chat)); }
+
+.team-status { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font-size: 10.8px; white-space: nowrap; flex: none; }
+.team-status i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; flex: none; background: currentColor; }
+.team-status:is([data-status="completed"], [data-status="acknowledged"], [data-status="report-ready"]) { color: var(--status); }
+.team-status:is([data-status="proposed"], [data-status="waiting-approval"], [data-status="blocked"], [data-status="interrupted"]) { color: var(--warning); }
+.team-status[data-status="running"] { color: var(--link); }
+.team-status[data-status="failed"] { color: var(--danger); }
+.team-run-eyebrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.team-run-header > .team-status { margin-bottom: 12px; }
+.team-run-header > .team-actions { margin-top: 14px; }
+.team-run-header .team-review-notice { margin: 12px 0 0; padding: 10px 12px; border-left: 2px solid var(--warning); background: var(--card); border-radius: 3px; font-size: 12px; }
+.team-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 22px 0 7px; border-bottom: 1px solid var(--line); }
+.team-section-heading h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.team-task { padding: 16px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 9px; }
+.team-task-heading { display: flex; align-items: flex-start; min-width: 0; gap: 9px; }
+.team-avatar { width: 29px; height: 29px; border-radius: 7px; flex: none; }
+.team-task-title { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.team-task-title strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.team-task-field { padding-left: 38px; }
+.team-task-field p { margin: 3px 0 0; font-size: 12px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.team-attempt { padding-left: 38px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.team-attempt .provider-mark { width: 13px; height: 13px; }
+.team-attempt .provider-icon { width: 13px; height: 13px; }
+.team-meta-divider { color: var(--muted); }
+.team-task-actions { padding-left: 38px; }
+.team-task-error { color: var(--danger); margin: 2px 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.team-result { margin-left: 38px; font-size: 12px; }
+.team-result summary { cursor: pointer; color: var(--muted); }
+.team-result pre { margin: 8px 0 3px; padding: 10px; font: inherit; border-radius: 6px; background: var(--card); white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 240px; }
+.team-approval-row { margin-left: 38px; padding: 9px 10px; border-radius: 5px; border: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.team-approval-row p { flex-basis: 100%; margin: 0; }
+.team-notice { margin: 0; background: var(--card); color: var(--warning); padding: 10px 16px; font-size: 12px; overflow-wrap: anywhere; flex: none; white-space: pre-wrap; }
+
+@container (max-width: 620px) {
+    .team-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(100px, 26%) minmax(0, 1fr); }
+    .team-runs { border-right: 0; border-bottom: 1px solid var(--line); }
+    .team-run-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 6px 9px; gap: 3px 8px; }
+    .team-run-context { grid-column: 1 / -1; }
+    .team-topbar { padding: 8px 10px; gap: 5px; }
+    .team-topbar-label .team-muted { display: none; }
+    .team-detail { padding: 16px 12px; }
+}
+@container (max-width: 360px) {
+    .team-topbar h1 { font-size: 12px; }
+    .team-topbar .team-action { font-size: 11px; padding: 4px 6px; }
+    .team-task-heading { flex-wrap: wrap; }
+    .team-task-heading .team-status { margin-left: 38px; }
+    .team-task-field, .team-attempt, .team-task-actions { padding-left: 0; }
+    .team-result, .team-approval-row { margin-left: 0; }
+}

@@ -62,5 +62,7 @@ frontend/composer-keyboard.js
 /frontend/chat/vendor/
 /frontend/runtime-code.js
 
-/frontend/team-office-state.js
+# Team workspace generated JavaScript and deterministic QA sources
+/frontend/team-*.js
+!qa/team-task-fixture.js
 !qa/team_office_projection_test.mjs

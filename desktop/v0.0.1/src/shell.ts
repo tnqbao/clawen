@@ -8,6 +8,7 @@ import { installOnboarding } from './onboarding.js';
 import { installRosterControls } from './roster-dialog.js';
 import { mountPanelDrag, placePanel } from './panel-drag.js';
 import { OfficeWindowController } from './office-window-client.js';
+import { installTeamWorkspace } from './team-workspace.js';
 import { activeTheme, applyTheme, nextTheme, readTheme, setTheme, themeLabel, THEME_CHANGE } from './theme.js';
 
 type Panel='conversations'|'office'|'chat';
@@ -149,6 +150,20 @@ const liveChat = binding ? new RuntimeChat(binding, liveAgents, {
         officeWindow.roster(roster);
     },
 }) : null;
+const teamTasks = liveChat ? installTeamWorkspace({
+    reveal() {
+        if (isNarrow()) {
+            narrowPrimary = 'chat';
+            narrowSidebar = false;
+            applyLayout(false);
+        } else {
+            layout.visible.chat = true;
+            applyLayout();
+        }
+    },
+    layoutChanged: () => applyLayout(false),
+    openSession: id => void liveChat.openPersistedSession(id),
+}) : undefined;
 
 function notifyNative(part:'workspace'|'office'){const w=window as typeof window&{go?:{main?:{Preview?:{Ready:(p:string)=>Promise<unknown>}}}};w.go?.main?.Preview?.Ready(part)?.catch(()=>undefined)}
 function saveLayout(){try{localStorage.setItem(layoutKey,JSON.stringify(layout))}catch{}}
@@ -199,7 +214,7 @@ function applyLayout(persist = true): void {
         : 'M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4');
     updatePanelControls();
     if (liveChat) {
-        liveChat.setChatVisibility(visible.chat && !document.body.classList.contains('settings-active'));
+        liveChat.setChatVisibility(visible.chat && !teamTasks?.active && !document.body.classList.contains('settings-active'));
         if (officeReady) frame.contentWindow?.postMessage({ type: 'clawen-office-visibility', visible: visible.office && !document.body.classList.contains('settings-active') }, '*');
     }
     requestAnimationFrame(fitOffice);
@@ -217,7 +232,8 @@ narrowWindow.addEventListener('change', () => {
 function updatePanelControls(): void {
     const visible = displayedPanels();
     const workspaceActive = !document.body.classList.contains('settings-active');
-    $('railChat').setAttribute('aria-pressed', String(workspaceActive && visible.chat));
+    $('railChat').setAttribute('aria-pressed', String(workspaceActive && visible.chat && !teamTasks?.active));
+    teamTasks?.updateControls(workspaceActive && visible.chat);
     $('railOffice').setAttribute('aria-pressed', String(workspaceActive && (visible.office || officeWindow.detached)));
     $('sidebarToggle').setAttribute('aria-pressed', String(workspaceActive && visible.conversations));
 }
@@ -317,6 +333,7 @@ function renderChat(){
  $('transcript').innerHTML=html;$('transcript').scrollTop=0;$('chatStatus').textContent=!fresh&&a.active?t("Following team progress…", 'Đang theo dõi tiến độ nhóm…'):t("Ready · preview", 'Sẵn sàng · bản xem trước');$('activityText').textContent=a.activity;renderList()
 }
 function focusLiveAgent(id: Skin, revealChat = true): void {
+    if (revealChat) teamTasks?.close();
     const changed = id !== selected;
     selected = id;
 
@@ -412,6 +429,7 @@ $('modelSelect').addEventListener('click',openProviders);
 $('settingsButton').addEventListener('click',openSettings);
 $('settingsBottom').addEventListener('click',openSettings);
 $('railChat').addEventListener('click', () => {
+    teamTasks?.close();
     window.dispatchEvent(new Event('clawen:close-settings'));
     if (isNarrow()) {
         narrowPrimary = 'chat';

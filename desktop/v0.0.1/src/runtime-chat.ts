@@ -696,6 +696,23 @@ export class RuntimeChat {
         this.renderComposer(pane);
     }
 
+    async openPersistedSession(sessionId: string): Promise<void> {
+        try {
+            await this.refreshSessions();
+            const session = this.sessions.get(sessionId);
+            if (!session) {
+                this.hooks.toast(t('Conversation not found.', 'Không tìm thấy hội thoại.'));
+                return;
+            }
+
+            const pane = this.workspace.openSession(session);
+            this.renderChat();
+            this.activatePane(pane);
+        } catch (error) {
+            this.hooks.toast(errorText(error));
+        }
+    }
+
     selectAgent(agentId: AgentID): void {
         for (const pane of this.workspace.panes) {
             const tab = pane.tabs.find(item => item.agentId === agentId && !item.sessionID && !item.placeholder);
