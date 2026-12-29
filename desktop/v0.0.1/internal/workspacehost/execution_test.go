@@ -54,7 +54,7 @@ func TestRemoteProviderTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, required := range []string{"StrictHostKeyChecking=yes", "BatchMode=yes", "ForwardAgent=no", "ClearAllForwardings=yes", "ProxyCommand=none", "ControlMaster=no", "-T", "--", p.Host} {
+	for _, required := range []string{"StrictHostKeyChecking=yes", "BatchMode=yes", "ForwardAgent=no", "ClearAllForwardings=yes", "ProxyCommand=none", "ControlMaster=no", "ServerAliveInterval=15", "ServerAliveCountMax=2", "-T", "--", p.Host} {
 		if !slices.Contains(ssh.Args, required) {
 			t.Fatalf("missing SSH safety option %s", required)
 		}
@@ -63,7 +63,7 @@ func TestRemoteProviderTransport(t *testing.T) {
 		t.Fatal("prompt stdin disabled")
 	}
 	command := ssh.Args[len(ssh.Args)-1]
-	for _, token := range []string{p.ProjectPath, arg, "codex", remoteTimeoutExecutable} {
+	for _, token := range []string{p.ProjectPath, arg, "codex", "ssh", "1200s"} {
 		if !strings.Contains(command, shellQuote(token)) {
 			t.Fatalf("remote token not quoted: %s", token)
 		}
@@ -73,7 +73,7 @@ func TestRemoteProviderTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"--distribution", "Ubuntu QA", "--exec", remoteShell, "-c", launchScript, "clawen", p.ProjectPath, remoteTimeoutExecutable, "--kill-after=2s", "1200s", "claude", arg}
+	want := []string{"--distribution", "Ubuntu QA", "--exec", remoteShell, "-c", launchScript, "clawen", p.ProjectPath, "wsl", "1200s", "--kill-after=2s", "claude", arg}
 	if !slices.Equal(wsl.Args, want) {
 		t.Fatalf("WSL argv lost boundary: %q", wsl.Args)
 	}

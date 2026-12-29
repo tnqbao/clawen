@@ -175,14 +175,11 @@ func probeArgs(profile Profile) ([]string, error) {
 	if err := validate(profile); err != nil {
 		return nil, err
 	}
-	if profile.Kind == WSL {
-		return []string{"--distribution", profile.Distribution, "--exec", "/usr/bin/test", "-d", profile.ProjectPath}, nil
+	if !safeRemoteProfilePath(profile) {
+		return nil, ErrProfile
 	}
-	// Avoid user SSH config hooks, port forwarding, agent forwarding, interactive
-	// passwords, trust-on-first-use and reused sessions. Only known hosts succeed.
-	return append(sshArgs(profile, true), "--", profile.Host, "test -d "+shellQuote(profile.ProjectPath)), nil
+	return remoteCommandArgs(profile, remoteWorkspaceGuard, nil, true), nil
 }
-
 func sshArgs(profile Profile, discardInput bool) []string {
 	args := []string{
 		"-F", "none", "-T",
@@ -190,6 +187,7 @@ func sshArgs(profile Profile, discardInput bool) []string {
 		"-o", "UpdateHostKeys=no", "-o", "PreferredAuthentications=publickey",
 		"-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no",
 		"-o", "ConnectTimeout=5", "-o", "ConnectionAttempts=1",
+		"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2",
 		"-o", "PermitLocalCommand=no", "-o", "ClearAllForwardings=yes",
 		"-o", "ForwardAgent=no", "-o", "ForwardX11=no",
 		"-o", "ControlMaster=no", "-o", "ControlPath=none",

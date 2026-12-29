@@ -9,6 +9,7 @@ import (
 
 	"gauas.local/clawen/internal/agentcli"
 	"gauas.local/clawen/internal/chatstore"
+	"gauas.local/clawen/internal/tokenusage"
 	"gauas.local/clawen/internal/workspacehost"
 )
 
@@ -40,7 +41,8 @@ func (f *remoteFixtureRegistry) PrepareRemote(target workspacehost.Target, req a
 			return agentcli.ErrRemoteStopUnconfirmed
 		}
 		emit(agentcli.Event{Kind: agentcli.TextDelta, Text: "Remote fixture"})
-		emit(agentcli.Event{Kind: agentcli.Completed, SessionID: testProviderSession})
+		input, cached, output := int64(20), int64(5), int64(3)
+		emit(agentcli.Event{Kind: agentcli.Completed, SessionID: testProviderSession, Usage: &tokenusage.Totals{InputTokens: &input, CacheReadInputTokens: &cached, OutputTokens: &output, InputIncludesCache: true}})
 		return nil
 	}, nil
 }
@@ -85,6 +87,10 @@ func TestRemoteSessionBoundResumeAndRestart(t *testing.T) {
 	}
 
 	store = openStore(t, path)
+	messages, err := store.ListMessages(ctx, session.ID)
+	if err != nil || len(messages) != 2 || messages[0].TokenUsage != nil || messages[1].TokenUsage == nil || messages[1].TokenUsage.CacheReadInputTokens == nil || *messages[1].TokenUsage.CacheReadInputTokens != 5 {
+		t.Fatalf("remote usage was not persisted: %+v %v", messages, err)
+	}
 	service = newService(t, store, registry, func(e Event) { events <- e })
 	service.ConfigureRemote(resolve)
 	profile.ProjectPath = "/changed/path"

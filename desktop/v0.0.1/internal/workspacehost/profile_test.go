@@ -124,7 +124,7 @@ func TestSSHProbeArgumentSafety(t *testing.T) {
 	if args[len(args)-2] != p.Host || args[len(args)-3] != "--" {
 		t.Fatal("host not after option delimiter")
 	}
-	if args[len(args)-1] != "test -d '/work/quo'\"'\"'te;$(printf unexpected)'" {
+	if args[len(args)-1] != strings.Join([]string{shellQuote(remoteShell), shellQuote("-c"), shellQuote(remoteWorkspaceGuard), shellQuote("clawen"), shellQuote(p.ProjectPath), shellQuote("ssh")}, " ") {
 		t.Fatal("remote command was not a literal quoted path")
 	}
 	// Real shell runs a synthetic test locally, not over SSH. All characters
@@ -179,7 +179,7 @@ func TestWSLDiscoveryAndProbe(t *testing.T) {
 	}
 	p := Profile{Name: "Distro", Kind: WSL, Distribution: "Debian Test", ProjectPath: "/work/a ;'$(x)"}
 	reached, err := probe(context.Background(), p, fakeLookup, func(_ context.Context, _ string, args []string) ([]byte, error) {
-		want := []string{"--distribution", "Debian Test", "--exec", "/usr/bin/test", "-d", p.ProjectPath}
+		want := []string{"--distribution", "Debian Test", "--exec", remoteShell, "-c", remoteWorkspaceGuard, "clawen", p.ProjectPath, "wsl"}
 		if !reflect.DeepEqual(args, want) {
 			t.Fatal("WSL path not a separate literal argument")
 		}
