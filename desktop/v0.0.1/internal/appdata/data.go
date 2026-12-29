@@ -109,3 +109,12 @@ func openDirectory(path string) (*Directory, error) {
 func (d *Directory) Close() error {
 	return d.lock.Close()
 }
+
+// WorkspaceHostsPath locates non-secret host profiles beside local provider
+// settings. Existing databases do not need a schema migration.
+func (d *Directory) WorkspaceHostsPath() string {
+	if d == nil || d.root == "" {
+		return ""
+	}
+	return filepath.Join(d.root, "workspace-hosts.json")
+}
