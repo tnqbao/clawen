@@ -178,6 +178,7 @@ class HostSettings {
         this.hosts = [...this.hosts.filter(host => host.id !== saved.id), saved].sort(compareHosts);
         this.resetEditor();
         this.message(hostText.profileSaved);
+        window.dispatchEvent(new CustomEvent('clawen:workspace-hosts-changed'));
     }
 
     private async testHost(id: string): Promise<void> {
@@ -192,6 +193,7 @@ class HostSettings {
         this.hosts = this.hosts.filter(host => host.id !== id);
         this.removing = '';
         this.message(hostText.profileRemoved);
+        window.dispatchEvent(new CustomEvent('clawen:workspace-hosts-changed'));
     }
 
     private confirmRemoval(id: string): void {

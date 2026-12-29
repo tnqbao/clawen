@@ -38,6 +38,24 @@ def run():
             page.wait_for_function("window.__ready?.ready")
             if page.locator("#onboardingDialog[open]").is_visible():
                 page.locator("#onboardingSkip").click()
+            assert page.evaluate("""async () => {
+                const {LeadChat}=await import('/lead-chat.js');
+                const member={id:'selected',provider:'codex',legacy:false,permissionMode:'read-only',skillIds:[]};
+                const candidates=[member,
+                    {id:'legacy',provider:'claude',legacy:true,permissionMode:'read-only',skillIds:['coding']},
+                    {id:'no-skills',provider:'claude',legacy:false,permissionMode:'read-only',skillIds:[]},
+                    {id:'wrong-permission',provider:'claude',legacy:false,permissionMode:'write',skillIds:['coding']},
+                    {id:'valid',provider:'claude',legacy:false,permissionMode:'read-only',skillIds:['coding']}];
+                const runtime={...window.go.main.Runtime,ListProjectAgents:async()=>candidates};
+                const lead=new LeadChat(runtime,()=>{},()=>{},()=>{},()=>false);
+                const context={tabId:'fixture',sessionId:'fixture',agent:{...member,name:'Agent'},selectedProvider:'claude',
+                    workspace:{id:'workspace',projectId:'project',path:'/fixture/project',legacy:false},
+                    providers:[{id:'codex',installed:false},{id:'claude',installed:true}]};
+                lead.mode(context);
+                await new Promise(resolve=>setTimeout(resolve,0));
+                const mode=lead.mode(context);
+                return mode.eligible && mode.count===1;
+            }""")
             page.locator("#railTasks").click()
             expect(page.locator(".team-launch-lead")).to_have_count(3)
             page.locator(".team-launch-lead[data-lead-id=orange]").click()
@@ -54,6 +72,9 @@ def run():
             expect(page.get_by_role("button", name="Continue directly")).to_be_visible(timeout=20000)
             assert page.evaluate("window.__lastCoordination.leadAgentId==='orange' && window.__lastCoordination.autoDispatchReadOnly===true && !!window.__lastCoordination.sourceSessionId")
             assert page.evaluate("window.__teamFixture.calls.worker === 0 && window.__testCounters.sends === 0")
+            page.reload(wait_until="domcontentloaded")
+            page.wait_for_function("window.__ready?.ready")
+            expect(page.get_by_role("button", name="Continue directly")).to_be_visible(timeout=15000)
             page.get_by_role("button", name="Continue directly").click()
             expect(draft).to_have_value("Simple question")
             expect(mode.get_by_role("button", name="Direct", exact=True)).to_have_attribute("aria-pressed", "true")

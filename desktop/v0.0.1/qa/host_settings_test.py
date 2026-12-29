@@ -94,12 +94,12 @@ def run():
                 expect(settings).to_contain_text('Fixture WSL')
                 expect(settings).to_contain_text('Profile saved. No connection was made.')
                 assert page.evaluate('hostCalls.list') == list_count
-                expect(settings).to_contain_text('Saved profile · remote execution unavailable')
+                expect(settings).to_contain_text('Saved profile · discover CLI in chat')
                 assert page.evaluate('hostCalls.test.length === 0 && hostCalls.discover === 4')
                 assert page.evaluate("hostCalls.save.every(p=>p.kind!=='wsl' || !p.host && !p.user && !p.port)")
                 row=settings.locator('.host-row').filter(has_text='Fixture WSL')
                 row.get_by_role('button',name='Test path',exact=True).click()
-                expect(row).to_contain_text('Directory reachable · remote execution unavailable')
+                expect(row).to_contain_text('Directory reachable · CLI not verified')
                 assert page.evaluate('hostCalls.test.length') == 1
                 settings.get_by_role('button',name='+ Add host',exact=True).click()
                 settings.get_by_label('Connection type').select_option('ssh')

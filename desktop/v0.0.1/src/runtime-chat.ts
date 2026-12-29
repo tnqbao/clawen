@@ -22,6 +22,7 @@ import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
 import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent, type OfficeWork } from './runtime-roster.js';
 import { LeadChat } from './lead-chat.js';
+import { RemoteChatHosts } from './remote-chat-hosts.js';
 import { createEmptyWorkspace, createPaneView, renderPaneContext, renderTabs, updateComposer, updateComposerDraft, type PaneView } from './runtime-pane-view.js';
 
 interface ChatHooks {
@@ -105,6 +106,7 @@ export class RuntimeChat {
     private chatVisible = true;
     private readonly desk: DeskReadiness;
     private readonly lead: LeadChat;
+    private readonly remote: RemoteChatHosts;
 
     constructor(
         private readonly binding: RuntimeBinding,
@@ -119,6 +121,12 @@ export class RuntimeChat {
             }
         }, id => void this.openPersistedSession(id), message => this.hooks.toast(message),
             (id, goal) => this.stageDirectRequest(id, goal));
+        this.remote = new RemoteChatHosts(binding, () => {
+            for (const pane of this.workspace.panes) {
+                this.renderContext(pane);
+                this.renderComposer(pane);
+            }
+        });
     }
 
     canChangeLanguage(): boolean {
@@ -203,6 +211,7 @@ export class RuntimeChat {
         }
 
         this.workspace.restore(this.allSessions());
+        void this.remote.refresh();
         this.lead.start();
         this.renderChat();
         this.hooks.focusAgent(this.workspace.active()?.agentId ?? '', false);
@@ -327,8 +336,12 @@ export class RuntimeChat {
                 case 'pick-agent':
                     this.pickAgent(pane, button.dataset.value as AgentID);
                     break;
+                case 'discover-remote-cli':
+                    if (!this.queuedPrompts.has(tab.id) && !this.creating.has(tab.id) && this.session(tab)?.status !== 'running') void this.remote.probe(tab);
+                    break;
                 case 'pick-provider':
                     if (this.queuedPrompts.has(tab.id)) break;
+                    if (tab.hostId && !this.remote.providers(tab).some(provider => provider.id === button.dataset.value && providerAvailable(provider))) break;
                     if (tab.sessionID || tab.provider === button.dataset.value) { this.closeMenus(); break; }
                     tab.provider = button.dataset.value || '';
                     tab.model = '';
@@ -346,7 +359,7 @@ export class RuntimeChat {
                     break;
                 }
                 case 'pick-workspace':
-                    if (this.queuedPrompts.has(tab.id)) break;
+                    if (tab.hostId || this.queuedPrompts.has(tab.id)) break;
                     void this.chooseWorkspace(pane);
                     break;
                 case 'call-agent':
@@ -475,6 +488,7 @@ export class RuntimeChat {
         document.addEventListener('pointerdown', event => this.closeMenus(event.target as Node));
         window.addEventListener('pagehide', () => this.workspace.flushDrafts());
         window.addEventListener('clawen:providers-changed', () => void this.checkProviders());
+        window.addEventListener('clawen:workspace-hosts-changed', () => void this.remote.refresh());
         window.addEventListener('clawen:agent-open', event => {
             const selected = (event as CustomEvent<{id: string}>).detail;
             if (!selected?.id) return;
@@ -511,7 +525,7 @@ export class RuntimeChat {
 
             let pane = this.workspace.focused();
             const active = this.workspace.active();
-            if (!pane || !active || active.sessionID || this.queuedPrompts.has(active.id)) {
+            if (!pane || !active || active.sessionID || active.hostId || this.queuedPrompts.has(active.id)) {
                 pane = this.workspace.openNew(active?.agentId ?? this.agents[0]?.id ?? '', pane);
                 this.renderChat();
             }
@@ -726,11 +740,12 @@ export class RuntimeChat {
     }
 
     private provider(tab: ChatTab): Provider | undefined {
-        return this.providers.find(item => item.id === tab.provider);
+        const providers = tab.hostId ? this.remote.providers(tab) : this.providers;
+        return providers.find(item => item.id === tab.provider);
     }
 
     private defaultProvider(tab: ChatTab): void {
-        if (!tab.provider && !tab.sessionID) {
+        if (!tab.hostId && !tab.provider && !tab.sessionID) {
             const preferred = this.agent(tab).provider;
             tab.provider = preferred || this.providers.find(providerAvailable)?.id || '';
         }
@@ -765,6 +780,15 @@ export class RuntimeChat {
 
         const roots = this.workspace.panes.map(pane => {
             const view = createPaneView(pane);
+            view.hostSelect.addEventListener('change', () => {
+                const tab = this.workspace.active(pane);
+                if (this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id)) return;
+                if (!this.remote.select(tab, view.hostSelect.value)) return;
+                this.workspace.markOpen(tab);
+                this.workspace.save();
+                this.renderPane(pane);
+                this.syncOffice();
+            });
             this.views.set(pane.id, view);
             return view.root;
         });
@@ -790,7 +814,7 @@ export class RuntimeChat {
 
     private syncTerminalWorkspace(): void {
         const tab = this.workspace.active();
-        const workspaceID = tab ? this.session(tab)?.workspaceId || tab.workspaceId || '' : '';
+        const workspaceID = tab && !tab.hostId ? this.session(tab)?.workspaceId || tab.workspaceId || '' : '';
         const dock = element('terminalDock');
         if (dock.dataset.workspaceId !== workspaceID) dock.dataset.workspaceId = workspaceID;
     }
@@ -804,7 +828,9 @@ export class RuntimeChat {
         this.defaultProvider(tab);
         renderPaneContext(view, {
             tab, session: this.session(tab), agent: this.agent(tab),
-            agents: this.agents, providers: this.providers, modelPickerSupported: !!this.binding.ListProviderModelCapabilities,
+            agents: this.agents, providers: tab.hostId ? this.remote.providers(tab) : this.providers,
+            modelPickerSupported: !tab.hostId && !!this.binding.ListProviderModelCapabilities,
+            remoteHostName: tab.hostId ? this.remote.name(tab) : undefined,
         });
     }
 
@@ -855,7 +881,7 @@ export class RuntimeChat {
         const session = this.session(tab);
         return { tabId: tab.id, sessionId: session?.id || '', agent: this.agent(tab),
             workspace: this.workspaces.find(item => item.id === (session?.workspaceId || tab.workspaceId)),
-            providers: this.providers, managed: session?.teamManaged };
+            providers: this.providers, managed: session?.teamManaged || !!tab.hostId, selectedProvider: tab.provider };
     }
 
     private renderTranscript(pane: ChatPane): void {
@@ -894,7 +920,8 @@ export class RuntimeChat {
         const picking = this.picking.has(tab.id);
         const working = session?.status === 'running';
         const provider = this.provider(tab);
-        const available = providerAvailable(provider);
+        const remoteBlocked = !!session?.remoteResumeBlocked || (!!tab.hostId && session?.status === 'interrupted');
+        const available = providerAvailable(provider) && !remoteBlocked;
         const desk = this.desk.state(this.agent(tab).id);
         const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
         const teamPrompt = mode.visible && mode.mode !== 'direct';
@@ -915,7 +942,8 @@ export class RuntimeChat {
         else if (!this.eventsConnected) status = t('Unable to receive runtime events', 'Không thể nhận sự kiện runtime');
         else if (pending || picking) status = t('Getting ready…', 'Đang chuẩn bị…');
         else if (!this.agent(tab).id) status = t('Create or select an AI agent', 'Tạo hoặc chọn AI agent');
-        else if (!available) status = t('CLI unavailable', 'CLI chưa khả dụng');
+        else if (remoteBlocked) status = t('Remote resume blocked · Start a new chat', 'Không thể tiếp tục từ xa · Tạo hội thoại mới');
+        else if (!available) status = tab.hostId ? t('Discover the remote CLI to continue', 'Tìm CLI từ xa để tiếp tục') : t('CLI unavailable', 'CLI chưa khả dụng');
         else if (this.lead.planning(id)) status = t('Preparing team assignments…', 'Đang chuẩn bị giao việc…');
         else if (working) status = statusLabel(session!.status);
         else if (desk === 'returning') status = this.agent(tab).name + t(' is returning to the desk…', ' đang về bàn…');
@@ -930,7 +958,8 @@ export class RuntimeChat {
             canCallAgent: !session?.teamManaged && !!this.agent(tab).id && available && !working && !queued && (desk === 'away' || desk === 'inactive' || desk === 'unconfirmed'), status, installedAny: this.providers.some(providerAvailable),
         });
 
-        if (!this.initialized) view.availability.hidden = true;
+        this.remote.render(view, tab, session, pending || working || picking);
+        if (!this.initialized || tab.hostId) view.availability.hidden = true;
         this.updateForkControls(pane);
     }
 
@@ -942,7 +971,7 @@ export class RuntimeChat {
         return {
             session,
             messages: planTranscript ? EMPTY_CONVERSATION : this.messages.get(id) || EMPTY_CONVERSATION,
-            supported: typeof this.binding.ForkSession === 'function',
+            supported: !tab.hostId && typeof this.binding.ForkSession === 'function',
             busy: this.loading.has(id) || this.forking.has(id) || this.pendingSends.has(id)
                 || this.queuedPrompts.has(tab.id) || this.picking.has(tab.id) || this.lead.planning(id)
                 || this.modelSelectionPending.has(tab.id),
@@ -1057,7 +1086,7 @@ export class RuntimeChat {
         }
 
         const active = pane ? this.workspace.active(pane) : undefined;
-        if (pane && active && !active.sessionID && !this.workspace.draft(active) && !active.workingDir) {
+        if (pane && active && !active.sessionID && !active.hostId && !this.workspace.draft(active) && !active.workingDir) {
             if (active.agentId !== agentId) {
                 active.provider = '';
                 active.model = '';
@@ -1141,7 +1170,7 @@ export class RuntimeChat {
 
     private async pickWorkspace(pane: ChatPane): Promise<void> {
         const tab = this.workspace.active(pane);
-        if (tab.sessionID || this.picking.has(tab.id)) return;
+        if (tab.hostId || tab.sessionID || this.picking.has(tab.id)) return;
 
         this.picking.add(tab.id);
         this.renderComposer(pane);
@@ -1216,7 +1245,7 @@ export class RuntimeChat {
         if (this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id) || this.modelSelectionPending.has(tab.id)) return;
 
         const session = this.session(tab);
-        if (session && (session.teamManaged || session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id) || this.forking.has(session.id))) return;
+        if (session && (session.remoteResumeBlocked || (session.hostId && session.status === 'interrupted') || session.teamManaged || session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id) || this.forking.has(session.id))) return;
 
         this.focusPane(pane);
         this.workspace.markOpen(tab);
@@ -1247,7 +1276,7 @@ export class RuntimeChat {
             if (!session) return;
         }
 
-        if (session.teamManaged || session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id) || this.forking.has(session.id)) return;
+        if (session.remoteResumeBlocked || (session.hostId && session.status === 'interrupted') || session.teamManaged || session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id) || this.forking.has(session.id)) return;
 
         if (queued.teamPlan) {
             try {
@@ -1311,10 +1340,18 @@ export class RuntimeChat {
 
         try {
             const title = prompt.replace(/\s+/g, ' ').slice(0, 96);
-            const session = await this.binding.CreateSession({
+            const input = {
                 agentId: tab.agentId, provider: tab.provider, workingDir: tab.workingDir, workspaceId: tab.workspaceId, title,
                 model: tab.model || '', effort: tab.effort || '',
-            });
+            };
+            let session: ChatSession;
+            if (tab.hostId) {
+                if (!this.binding.CreateRemoteSession || !providerAvailable(this.provider(tab))) throw new Error(t('Discover the selected host CLI first.', 'Tìm CLI trên máy đã chọn trước.'));
+                session = await this.binding.CreateRemoteSession({ ...input, workingDir: '', workspaceId: '', model: '', effort: '' }, tab.hostId);
+                if (session.hostId !== tab.hostId) throw new Error(t('Remote session host mismatch. Nothing was sent.', 'Máy của phiên từ xa không khớp. Chưa gửi yêu cầu.'));
+            } else {
+                session = await this.binding.CreateSession(input);
+            }
 
             this.sessionRequest++;
             this.sessions.set(session.id, session);
@@ -1368,14 +1405,14 @@ export class RuntimeChat {
         return {
             tabId: tab.id,
             provider: this.provider(tab),
-            capabilities: this.modelCatalogs.get(tab.provider),
+            capabilities: tab.hostId ? undefined : this.modelCatalogs.get(tab.provider),
             ...selectedModelOptions(tab, session),
             loading: !this.initialized || this.checkingProviders,
             unavailable: this.catalogFailures.has(tab.provider),
             locked: !!session?.providerSessionId || (!!session && !this.binding.SetSessionModelOptions),
             busy: pending || running,
             teamManaged: !!session?.teamManaged || teamPrompt,
-            supported: !!this.binding.ListProviderModelCapabilities,
+            supported: !tab.hostId && !!this.binding.ListProviderModelCapabilities,
         };
     }
 
@@ -1544,7 +1581,8 @@ export class RuntimeChat {
         const session = this.sessions.get(sessionID);
         this.sessionStatuses.set(sessionID, { status, revision: ++this.statusRevision, volatile });
 
-        if (session) this.sessions.set(sessionID, { ...session, status });
+        if (session) this.sessions.set(sessionID, { ...session, status,
+            remoteResumeBlocked: session.remoteResumeBlocked || (!!session.hostId && status === 'interrupted') });
     }
 
     private applyDelta(event: RunEvent): ChatMessage | undefined {

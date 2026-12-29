@@ -38,6 +38,14 @@ export function eligibleProjectWorkspaces(roster: TeamRoster): StoredWorkspace[]
     return roster.workspaces.filter(workspace => teamProjectWorkspace(workspace) && projects.has(workspace.projectId));
 }
 
+export function eligibleCoordinator(agent: StoredAgent): boolean {
+    return !agent.legacy && agent.permissionMode === 'read-only';
+}
+
+export function eligibleWorker(agent: StoredAgent): boolean {
+    return eligibleCoordinator(agent) && (agent.provider === 'codex' || agent.provider === 'claude') && !!agent.skillIds?.length;
+}
+
 export function agentAvailable(agent: StoredAgent, roster: TeamRoster): boolean {
     return providerAvailable(roster.providers.find(provider => provider.id === agent.provider));
 }

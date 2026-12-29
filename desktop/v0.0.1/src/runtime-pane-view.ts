@@ -20,6 +20,10 @@ export interface PaneView {
     transcript: HTMLElement;
     draft: HTMLTextAreaElement;
     leadMode: HTMLElement;
+    hostRow: HTMLElement;
+    hostSelect: HTMLSelectElement;
+    hostProbe: HTMLButtonElement;
+    hostNotice: HTMLElement;
     setup: HTMLElement;
     agentChoice: HTMLElement;
     agentOptions: HTMLElement;
@@ -48,6 +52,7 @@ interface PaneContext {
     agents: AgentIdentity[];
     providers: Provider[];
     modelPickerSupported?: boolean;
+    remoteHostName?: string;
 }
 
 interface ComposerState {
@@ -103,6 +108,11 @@ export function createPaneView(pane: ChatPane): PaneView {
                     <button type="button" data-action="provider-settings" class="pane-secondary">${t('CLI settings', 'Cài đặt CLI')}</button>
                     <button type="button" data-action="refresh-provider" data-part="refresh" class="pane-secondary">${t('Check again', 'Kiểm tra lại')}</button>
                 </div>
+                <div data-part="host-row" class="pane-host-row" hidden>
+                    <label class="pane-host-select-label"><span>${t('Host', 'Máy chạy')}</span><select data-part="host-select" aria-label="${t('Execution host', 'Máy thực thi')}"></select></label>
+                    <button type="button" data-part="host-probe" data-action="discover-remote-cli" class="pane-secondary" hidden>${t('Discover CLI', 'Tìm CLI')}</button>
+                    <span data-part="host-notice" class="pane-host-notice" role="status"></span>
+                </div>
                 <div data-part="lead-mode" class="lead-mode" hidden></div>
                 <textarea data-part="draft" class="pane-draft" aria-label="${t('Enter request', 'Nhập yêu cầu')}" placeholder="${t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…')}"></textarea>
                 <div class="pane-composer-controls">
@@ -143,6 +153,10 @@ export function createPaneView(pane: ChatPane): PaneView {
         transcript: find(root, 'transcript'),
         draft,
         leadMode: find(root, 'lead-mode'),
+        hostRow: find(root, 'host-row'),
+        hostSelect: find(root, 'host-select'),
+        hostProbe: find(root, 'host-probe'),
+        hostNotice: find(root, 'host-notice'),
         setup: find(root, 'setup'),
         agentChoice: find(root, 'agent-choice'),
         agentOptions: find(root, 'agent-options'),
@@ -334,13 +348,14 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
     const { tab, session, agent, agents, providers } = model;
     const provider = providers.find(item => item.id === tab.provider);
     view.heading.textContent = session?.title || t('New chat', 'Hội thoại mới');
-    const personal = !tab.workingDir || !!(session && 'personal' in session && session.personal);
-    view.context.textContent = personal ? t('Personal', 'Cá nhân') : projectName(tab.workingDir);
-    view.context.title = personal ? t('Personal', 'Cá nhân') : tab.workingDir;
+    const remote = !!tab.hostId;
+    const personal = !remote && (!tab.workingDir || !!(session && 'personal' in session && session.personal));
+    view.context.textContent = remote ? model.remoteHostName || t('Remote', 'Từ xa') : personal ? t('Personal', 'Cá nhân') : projectName(tab.workingDir);
+    view.context.title = remote ? [model.remoteHostName, tab.workingDir].filter(Boolean).join(' · ') : personal ? t('Personal', 'Cá nhân') : tab.workingDir;
     view.draft.placeholder = agent.id ? t('Message ', 'Nhắn ') + agent.name + '…' : t('Create an AI agent to get started…', 'Tạo AI agent để bắt đầu…');
     view.setup.hidden = !!session;
 
-    const folder = create('span', 'pane-footer-path', personal ? t('Personal', 'Cá nhân') : projectName(tab.workingDir));
+    const folder = create('span', 'pane-footer-path', remote ? model.remoteHostName || t('Remote', 'Từ xa') : personal ? t('Personal', 'Cá nhân') : projectName(tab.workingDir));
     if (!personal) folder.title = tab.workingDir;
     const permission = agent.id && (tab.provider === 'codex' || tab.provider === 'claude')
         ? [permissionMenu(tab.provider, personal, agent)] : [];
@@ -374,6 +389,7 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
     });
     view.providerOptions.replaceChildren(...(items.length ? items : [create('p', 'pane-options-empty', t('No CLI available.', 'Chưa có CLI khả dụng.'))]));
 
+    view.workspaceButton.hidden = remote;
     view.workspaceLabel.textContent = tab.workingDir ? projectName(tab.workingDir) : t('Personal', 'Cá nhân');
     labelControl(view.workspaceButton, t('Choose a project or folder', 'Chọn dự án hoặc thư mục') + ': ' + (tab.workingDir || view.workspaceLabel.textContent));
 }
@@ -432,7 +448,7 @@ export function updateComposer(view: PaneView, state: ComposerState): void {
         (view.send.disabled ? view.draft : view.send).focus({ preventScroll: true });
     }
     view.root.querySelectorAll<HTMLButtonElement>('[data-action=retry-turn]').forEach(button => {
-        button.disabled = state.pending || state.working || !providerAvailable(state.provider);
+        button.disabled = state.pending || state.working || !!state.session?.remoteResumeBlocked || (state.session?.hostId && state.session.status === 'interrupted') || !providerAvailable(state.provider);
     });
     view.workspaceButton.disabled = state.pending || state.picking;
     view.refresh.disabled = state.refreshing;
