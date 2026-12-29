@@ -327,14 +327,14 @@ const num=n=>String(n+1).padStart(2,'0');
 // In portrait mode the automatically framed view omits unused floor; the
 // user can always pan, zoom, or switch to a complete 100% overview.
 let camera={zoom:1,x:W/2,y:H/2},cameraRaster=1,prevRasterBucket=0,zoomSuppressUntil=0;
-let cameraAuto=true,compactDock=false,lastCompactTarget=null,cameraFitZoom=1;
+let cameraAuto=true,compactDock=false,lastCompactTarget=null;
 const CAMERA_MAX=4,PIXEL_CAP=4500000,MAX_DIM=4096;
 const COMPACT_RATIO=.78,COMPACT_WORLD_WIDTH=616,COMPACT_MARGIN=76;
 
 const compactFooter=(width,height)=>compactDock?Math.min(height*.10,width*.15):0;
 
 function viewportGeometry(width,height,zoom=camera.zoom){
- // Keep live scene content above the dock's own status and camera controls.
+ // Keep live scene content above the dock's status.
  const footer=compactFooter(width,height);
  const usableHeight=height-footer;
  const scale=Math.min(width/W,usableHeight/H)*zoom;
@@ -371,21 +371,19 @@ function automaticFrame(width,height,force=false){
   document.body.classList.toggle('compact-office',compactDock);
  }
 
- const widthLimit=desks.length?COMPACT_WORLD_WIDTH:390;
- const baseScale=viewportGeometry(width,height,1).scale;
- const contentZoom=width/widthLimit/baseScale;
- const usableHeight=height-compactFooter(width,height);
- cameraFitZoom=compactDock?clamp(desks.length?contentZoom:Math.min(contentZoom,usableHeight/(H*baseScale)),1,CAMERA_MAX):1;
-
  if(!cameraAuto){
   storeCamera(clampedCamera(camera.zoom,camera.x,camera.y,width,height));
   return;
  }
  if(!compactDock){storeCamera(clampedCamera(1,W/2,H/2,width,height));return;}
 
+ const widthLimit=desks.length?COMPACT_WORLD_WIDTH:390;
+ const baseScale=viewportGeometry(width,height,1).scale;
+ const contentZoom=width/widthLimit/baseScale;
+ const usableHeight=height-compactFooter(width,height);
  const picked=actor(selected);
  const target=picked&&picked.mode!=='offstage'?picked:actors.find(a=>a.mode!=='offstage')||picked||actors[0];
- const zoom=cameraFitZoom;
+ const zoom=clamp(desks.length?contentZoom:Math.min(contentZoom,usableHeight/(H*baseScale)),1,CAMERA_MAX);
  const view=viewportGeometry(width,height,zoom);
  const focus=target?.mode!=='offstage'?target:desks[target?.home];
  const keep=lastCompactTarget===target?.id&&!force;
@@ -414,13 +412,8 @@ function clipCamera(c=ctx){
  const view=viewportGeometry(room.width,room.height);
  c.beginPath();c.rect(cameraLeft(),cameraTop(),view.worldWidth,view.worldHeight);c.clip();
 }
-function syncZoomUI(){
- const z=$('zoomReset');if(!z)return;
- z.textContent=Math.round(camera.zoom*100/cameraFitZoom)+'%';
- z.title=compactDock?t("Relative to fitted view; click for overview","Tỷ lệ so với khung vừa; bấm để xem toàn cảnh"):t("Reset zoom","Đặt lại zoom");
- $('zoomOut').disabled=camera.zoom<=1.001;$('zoomIn').disabled=camera.zoom>=CAMERA_MAX-.001;
+function syncCameraOverlay(){
  $('officeStage').dataset.zoomed=String(camera.zoom>1.001);
- $('compactFit')?.setAttribute('aria-pressed',String(cameraAuto));
  for(const el of document.querySelectorAll('#stationOverlay .station-tag')){
   const x=Number(el.dataset.worldX),y=Number(el.dataset.worldY);
   if(!Number.isFinite(x+y))continue;
@@ -433,7 +426,7 @@ function setCamera(z,x=camera.x,y=camera.y){
  cameraAuto=false;
  const zoom=clamp(z,1,CAMERA_MAX);
  if(!storeCamera(clampedCamera(zoom,x,y)))return;
- fitCanvas();syncZoomUI();
+ fitCanvas();
  if(zoom<=1.01){for(const j of hdQueue)hdPending.delete(j.key);hdQueue=[];}
 }
 function zoomAt(z,world,fx=.5,fy=.5){
@@ -442,7 +435,7 @@ function zoomAt(z,world,fx=.5,fy=.5){
 }
 function fitCompact(){
  cameraAuto=true;lastCompactTarget=null;
- automaticFrame(room.width,room.height,true);fitCanvas();syncZoomUI();
+ automaticFrame(room.width,room.height,true);fitCanvas();
 }
 function rasterScale(){
  const r=room.getBoundingClientRect(),desired=Math.max(2,(window.devicePixelRatio||1)*(window.visualViewport?.scale||1)*2); // 2x supersampling, capped
@@ -457,7 +450,7 @@ function fitCanvas(){
  cameraRaster=viewportGeometry(room.width,room.height).scale;
  const bucket=Math.ceil(cameraRaster*2)/2;
  if(bucket!==prevRasterBucket){scaledProps.clear();prevRasterBucket=bucket;}
- applyCamera();syncZoomUI();
+ applyCamera();syncCameraOverlay();
 }
 const hdCache=new Map(),hdPending=new Map(),hdFailedAt=new Map(),hdClipDraws={};let hdManifest=null,hdManifestPromise=null,hdQueue=[],hdWorkers=0,hdBytes=0,hdLoaded=0,hdFailures=0,hdDraws=0;
 const HD_LIMIT=112*1024*1024,HD_CONCURRENCY=3;
@@ -1072,7 +1065,7 @@ function setScene(scene){
  $('plazaFeatures').hidden=scene!=='plaza';$('centerPreview').hidden=scene==='office'||!window.__clavenCenterReady;
  $('altTitle').textContent=scene==='project'?t('Project room','Phòng dự án'):t('Plaza','Quảng trường');$('altDetail').textContent=scene==='project'?t("13 × 5 · 3 workstations","13 × 5 · 3 trạm làm việc"):t("6 stations · resource area","6 trạm · khu tài nguyên");
  $('autoBtn').disabled=scene!=='office';$('pauseBtn').disabled=scene!=='office';
- if(scene==='office'){fitCanvas();syncZoomUI();draw();}else{hoverPoint=null;hoverCat=null;const c=$('alternateCanvas');c.width=scene==='project'?832:960;c.height=scene==='project'?320:520;drawAlternate();}
+ if(scene==='office'){fitCanvas();draw();}else{hoverPoint=null;hoverCat=null;const c=$('alternateCanvas');c.width=scene==='project'?832:960;c.height=scene==='project'?320:520;drawAlternate();}
 }
 function setupSceneViews(){
  for(const [id,key] of [['sceneOffice','office'],['sceneProject','project'],['scenePlaza','plaza']])$(id).addEventListener('click',()=>setScene(key));
@@ -1871,25 +1864,26 @@ const worldPoint=e=>{
  return {x:cameraLeft()+(e.clientX-r.left-view.x)/view.scale,y:cameraTop()+(e.clientY-r.top-view.y)/view.scale};
 };
 function hitActor(p){return [...actors].reverse().find(a=>a.mode!=='offstage'&&Math.abs(a.x-p.x)<D*.41&&p.y>a.y-D+4&&p.y<a.y+9);}
-const cameraGesture={points:new Map(),dragged:false,lastPinch:null};let cameraButtonFocus=null;
+const cameraGesture={points:new Map(),dragged:false,lastPinch:null};
 function setupCameraUI(){
  const point=e=>({x:e.clientX,y:e.clientY}),rect=()=>room.getBoundingClientRect(),fraction=(p,r)=>{const v=viewportGeometry(r.width,r.height);return{x:(p.x-r.left-v.x)/(v.scale*v.worldWidth),y:(p.y-r.top-v.y)/(v.scale*v.worldHeight)}};
  const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),len=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
- function selectedCenter(){let a=actor(selected);return a&&a.mode!=='offstage'?{x:a.x,y:a.y-D*.42}:{x:camera.x,y:camera.y};}
- $('zoomIn').addEventListener('click',()=>{if(camera.zoom===1)cameraButtonFocus=selectedCenter();const p=cameraButtonFocus||camera;setCamera(Math.min(CAMERA_MAX,camera.zoom*1.5),p.x,p.y);});
- $('zoomOut').addEventListener('click',()=>{const p=cameraButtonFocus||camera;setCamera(Math.max(1,camera.zoom/1.5),p.x,p.y);});
- $('zoomReset').addEventListener('click',()=>{cameraButtonFocus=null;setCamera(1,W/2,H/2);});
- const fit=document.createElement('button');fit.id='compactFit';fit.type='button';
- fit.innerHTML='<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 2H2v4m8-4h4v4M2 10v4h4m8-4v4h-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="5.25" y="5.25" width="5.5" height="5.5" rx=".7" stroke="currentColor" stroke-width="1.2"/></svg>';
- fit.title=t("Auto fit","Tự động vừa khung");fit.setAttribute('aria-label',t("Auto fit","Tự động vừa khung"));
- fit.addEventListener('click',fitCompact);$('zoomReset').parentElement.append(fit);
- room.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();cameraButtonFocus=null;const f=fraction(point(e),rect());zoomAt(camera.zoom*Math.exp(-e.deltaY*.003),worldPoint(e),f.x,f.y);},{passive:false});
+ room.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const key=e.key.toLowerCase();
+  if(!['+','=','-','0','f'].includes(key))return;
+  e.preventDefault();
+  if(key==='f'){fitCompact();return;}
+  if(key==='0'){setCamera(1,W/2,H/2);return;}
+  setCamera(camera.zoom*(key==='-'?1/1.5:1.5));
+ });
+ room.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const f=fraction(point(e),rect());zoomAt(camera.zoom*Math.exp(-e.deltaY*.003),worldPoint(e),f.x,f.y);},{passive:false});
  room.addEventListener('pointerdown',e=>{
   if(e.button!==0&&e.pointerType==='mouse')return;
   if(!cameraGesture.points.size){cameraGesture.dragged=false;cameraGesture.lastPinch=null;}
   cameraGesture.points.set(e.pointerId,{...point(e),startX:e.clientX,startY:e.clientY,type:e.pointerType});
   if(e.pointerType==='touch'||camera.zoom>1)try{room.setPointerCapture(e.pointerId)}catch{}
-  if(cameraGesture.points.size===2){const [a,b]=[...cameraGesture.points.values()];cameraGesture.lastPinch={distance:len(a,b),center:mid(a,b)};cameraButtonFocus=null;cameraGesture.dragged=true;zoomSuppressUntil=performance.now()+350;}
+  if(cameraGesture.points.size===2){const [a,b]=[...cameraGesture.points.values()];cameraGesture.lastPinch={distance:len(a,b),center:mid(a,b)};cameraGesture.dragged=true;zoomSuppressUntil=performance.now()+350;}
  });
  room.addEventListener('pointermove',e=>{
   const prev=cameraGesture.points.get(e.pointerId);if(!prev)return;
@@ -1901,7 +1895,7 @@ function setupCameraUI(){
   }
   if(Math.hypot(p.x-prev.startX,p.y-prev.startY)>5||cameraGesture.dragged){
    cameraGesture.dragged=true;zoomSuppressUntil=performance.now()+350;
-   if(camera.zoom>1.001){cameraButtonFocus=null;const r=rect();const scale=viewportGeometry(r.width,r.height).scale;setCamera(camera.zoom,camera.x-dx/scale,camera.y-dy/scale);}
+   if(camera.zoom>1.001){const r=rect();const scale=viewportGeometry(r.width,r.height).scale;setCamera(camera.zoom,camera.x-dx/scale,camera.y-dy/scale);}
    else if(prev.type==='touch')window.scrollBy(0,-dy);
   }
  });
@@ -1911,7 +1905,7 @@ function setupCameraUI(){
   if(!cameraGesture.points.size)cameraGesture.dragged=false;
   try{if(room.hasPointerCapture(e.pointerId))room.releasePointerCapture(e.pointerId)}catch{}
  }
- room.addEventListener('pointerup',end);room.addEventListener('pointercancel',end);room.addEventListener('lostpointercapture',end);syncZoomUI();
+ room.addEventListener('pointerup',end);room.addEventListener('pointercancel',end);room.addEventListener('lostpointercapture',end);syncCameraOverlay();
 }
 // Runtime state is separate from the animation asset demo controls.
 let runtimeControlled=parent!==window;
@@ -2051,7 +2045,7 @@ function applyRoster(roster){
   H=Math.max(BASE_HEIGHT,(Math.ceil(desks.length/2)-1)*ROW_PITCH+BASE_HEIGHT-2*ROW_PITCH);
   GATE_X=W+D/2;GATE_Y=H-50;
   LANES=[...new Set([...desks.map(d=>d.y+140),204,422,BED_FLOOR.y,895,GATE_Y])];
-  camera={zoom:1,x:W/2,y:H/2};cameraAuto=true;lastCompactTarget=null;cameraButtonFocus=null;backdrop=null;
+  camera={zoom:1,x:W/2,y:H/2};cameraAuto=true;lastCompactTarget=null;backdrop=null;
   hoverCat=null;hoverPoint=null;
  }
 
@@ -2104,7 +2098,7 @@ function applyRoster(roster){
  // Runtime presence never creates fake document tasks or auto-reports.
  auto=false;transferState=null;autoReport=null;groupState=null;
  assignments.clear();deskDocuments.clear();
- if(structureChanged){fitCanvas();syncZoomUI();}
+ if(structureChanged)fitCanvas();
  lastPresenceCheck=-Infinity;
  updatePresence();
  stopScreenPlayers();
@@ -2153,7 +2147,7 @@ function chooseLeisure(a){
 function updatePresence(){
  if(!ready||simTime-lastPresenceCheck<PRESENCE_CHECK_MS)return;
  lastPresenceCheck=simTime;
- if(cameraAuto&&compactDock){automaticFrame(room.width,room.height);syncZoomUI();}
+ if(cameraAuto&&compactDock){automaticFrame(room.width,room.height);syncCameraOverlay();}
 
  for(const a of actors){
   dispatchIntent(a);

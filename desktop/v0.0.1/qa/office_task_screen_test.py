@@ -91,14 +91,13 @@ def verify(base):
 
         page.set_viewport_size({"width": 290, "height": 670})
         page.wait_for_timeout(300)
-        assert frame.locator("#zoomReset").inner_text() == "100%"
-        assert frame.locator("#compactFit svg").count() == 1
-        assert not frame.locator("#compactFit").inner_text().strip()
+        assert frame.locator(".camera-controls").count() == 0
         assert frame.locator("#compactOfficeState").inner_text() == "Editing file"
-        frame.locator("#zoomIn").click()
-        assert frame.locator("#zoomReset").inner_text() != "100%"
-        frame.locator("#compactFit").click()
-        assert frame.locator("#zoomReset").inner_text() == "100%"
+        fitted = page.evaluate(API + ".getCamera().zoom")
+        frame.locator("#office").press("+")
+        assert page.evaluate(API + ".getCamera().zoom") > fitted
+        frame.locator("#office").press("f")
+        assert page.evaluate(API + ".getCamera().zoom") == fitted
         page.evaluate(API + ".setTheme(true)")
         assert frame.locator("html").get_attribute("data-theme") == "dark"
         page.evaluate(API + ".setTheme(false)")
@@ -110,7 +109,7 @@ def verify(base):
                             and screen(s, "agent-0") is None)
         assert not agent(state, "agent-0")["standby"]
         assert not errors, errors
-        print("Quiet icon Fit, relative 100%, portrait light/dark, closed monitor off PASS", flush=True)
+        print("No floating zoom, keyboard zoom/fit, portrait light/dark, closed monitor off PASS", flush=True)
         browser.close()
 
 
