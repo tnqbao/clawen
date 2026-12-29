@@ -72,3 +72,22 @@ Additional release gates requiring a disposable Windows VM:
 
 Neither this script nor the Linux fixture should run against a user's
 active application or state directory.
+
+### V0.0.3 native team workflow
+
+Run the same isolated native fixture in team mode:
+
+```sh
+GOMAXPROCS=2 GOFLAGS=-p=1 GOPROXY=off \
+  CLAWEN_QA_XVFB=/path/to/Xvfb qa/native-smoke.sh --team
+```
+
+The explicit fixture creates a registered project, Codex lead, Claude worker
+and Codex worker; drives the native Tasks form to request and approve a
+structured plan; proves that no worker session starts before approval; and
+checks separate persisted worker attempts, dependency results, native team
+events and Office reconciliation. The report is generated only after an
+explicit UI action. A second process verifies durable state and report
+restoration. Exact fixture invocation order is checked from a private log.
+Both executable names resolve to a guarded local Python protocol fixture;
+no external AI, credentials, or user project files are accessed.

@@ -10,7 +10,7 @@ from runtime_chat_test import ROOT, FIXTURE, Handler
 TEAM_FIXTURE = (ROOT / "qa" / "team-task-fixture.js").read_text()
 
 
-def setup(browser, url, width, enabled=True, locale="en"):
+def setup(browser, url, width, enabled=True, locale="en", edits=False):
     page = browser.new_page(viewport={"width": width, "height": 860})
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -18,7 +18,7 @@ def setup(browser, url, width, enabled=True, locale="en"):
         "localStorage.setItem('clawen.ui.language.v1','" + locale + "');"
         "window.addEventListener('clawen:runtime-ready', e => window.__ready=e.detail);"
         "window.__teamOffice=[];window.addEventListener('clawen:team-office-state',e=>window.__teamOffice.push(e.detail));"
-        + FIXTURE + (TEAM_FIXTURE if enabled else "")
+        + FIXTURE + ('window.__teamEditSupported=true;' if edits else '') + (TEAM_FIXTURE if enabled else "")
     )
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_function("window.__ready?.ready")
@@ -55,7 +55,7 @@ def run():
             assert not errors, errors
             page.close()
 
-            page, errors = setup(browser, url, 1440)
+            page, errors = setup(browser, url, 1440, edits=True)
             page.locator("#railTasks").click()
             expect(page.locator("#teamTasksPage")).to_be_visible()
             expect(page.locator("#paneWorkspace")).not_to_be_visible()
@@ -72,6 +72,16 @@ def run():
             page.get_by_role("button", name="Approve & run").click()
             expect(page.locator(".team-task").first.locator(".team-status")).to_have_text("Running")
             expect(page.locator(".team-task").nth(1).locator(".team-status")).to_have_text("Queued")
+            # The fixture emits approval immediately, queues task notifications
+            # 120ms later, but has already committed all of them to the durable suffix.
+            page.wait_for_function("""()=>window.__teamOffice.some(state=>{
+                const kinds=state.events.map(event=>event.kind);
+                return kinds.includes('run-approved')&&kinds.includes('task-queued')&&kinds.includes('attempt-started');
+            })""")
+            assert page.evaluate("""()=>window.__teamOffice.every(state=>{
+                const sequences=state.events.map(event=>event.sequence);
+                return sequences.length===new Set(sequences).size&&sequences.every((value,index)=>index===0||sequences[index-1]<value);
+            })""")
             expect(page.locator(".team-task").first).to_contain_text("Read-only")
             page.get_by_role("button", name="Stop task").first.click()
             expect(page.locator(".team-task").first.locator(".team-status")).to_have_text("Cancelled")
@@ -84,25 +94,46 @@ def run():
             page.get_by_role("button", name="Open conversation").first.click()
             expect(page.locator("#teamTasksPage")).not_to_be_visible()
             expect(page.locator("#paneWorkspace")).to_be_visible()
+            expect(page.locator(".team-managed [data-part=draft]")).to_be_disabled()
+            expect(page.locator(".team-managed [data-part=cancel]")).not_to_be_visible()
             page.evaluate("(id)=>window.__teamFixture.finishTask(id)", run_id)
             page.wait_for_function("""id=>window.__teamOffice.at(-1)?.tasks.find(task=>task.runId===id&&task.status==='completed')""", arg=run_id)
             assert page.evaluate("""()=>window.__teamOffice.every(state=>state.tasks.every(task=>Object.keys(task).sort().join()===
                 'attemptId,id,leadId,runId,status,workerId'))""")
+            assert page.evaluate("window.__teamOffice.every(state=>state.events.every(event=>!('ignoredRawGoal' in event)))")
             assert page.locator("#injected-team-result").count() == 0
 
             page.locator("#railTasks").click()
             expect(page.locator(".team-task").nth(1).locator(".team-status")).to_have_text("Running")
+            edit = page.locator(".team-task").first.locator(".team-edit-form")
+            edit.locator("summary").click()
+            edit.get_by_role("textbox", name="Relative file path").fill("docs/readme.md")
+            edit.get_by_role("textbox", name="Replacement").fill("New content <script id='injected-edit'>unsafe</script>")
+            edit.get_by_role("button", name="Create review").click()
+            expect(page.get_by_role("button", name="Review change")).to_be_visible()
+            expect(page.get_by_role("button", name="Apply approved edit")).to_have_count(0)
+            assert page.evaluate("window.__teamFixture.calls.apply") == 0
+            page.get_by_role("button", name="Review change").click()
+            expect(page.locator(".team-edit-review")).to_contain_text("Old contents")
+            expect(page.locator(".team-edit-review")).to_contain_text("New content <script")
+            assert page.locator("#injected-edit").count() == 0
+            page.get_by_role("button", name="Approve change").click()
+            expect(page.get_by_role("button", name="Apply approved edit")).to_be_visible()
+            assert page.evaluate("window.__teamFixture.calls.apply") == 0
+            page.get_by_role("button", name="Apply approved edit").click()
+            expect(page.locator(".team-approval-row")).to_contain_text("Applied")
+            assert page.evaluate("window.__teamFixture.calls.apply") == 1
             page.evaluate("(id)=>window.__teamFixture.finishTask(id)", run_id)
             expect(page.get_by_role("button", name="Generate report")).to_be_visible()
             page.get_by_role("button", name="Generate report").click()
-            expect(page.locator(".team-run-header .team-status")).to_have_text("Reported")
+            expect(page.get_by_role("button", name="Report conversation")).to_be_visible()
             assert page.evaluate("window.__teamFixture.calls.report") == 1
             assert page.evaluate("window.__teamFixture.calls.approve") == 1
 
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function("window.__ready?.ready")
             page.locator("#railTasks").click()
-            expect(page.locator(".team-run-entry").first).to_contain_text("Reported")
+            expect(page.locator(".team-run-entry").first).to_contain_text("Completed")
             assert page.evaluate("window.__teamFixture.calls.worker") == 3
             assert not errors, errors
             page.close()

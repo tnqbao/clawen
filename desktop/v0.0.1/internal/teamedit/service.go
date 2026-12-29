@@ -1,0 +1,271 @@
+package teamedit
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	"gauas.local/clawen/internal/chatstore"
+	"gauas.local/clawen/internal/teamdomain"
+	"gauas.local/clawen/internal/workspaceedit"
+)
+
+const (
+	approvalLifetime   = 15 * time.Minute
+	finalizeTimeout    = 5 * time.Second
+	maxReviewJSONBytes = 512 * 1024
+)
+
+var (
+	ErrSelection = errors.New("select a completed team attempt in a registered project")
+	ErrApproval  = errors.New("edit approval does not match selected team review")
+	ErrFinalize  = errors.New("approval consumed; apply outcome could not be recorded, inspect the project before continuing")
+)
+
+type Store interface {
+	TeamSnapshot(context.Context, string) (teamdomain.Snapshot, error)
+	GetWorkspace(context.Context, string) (chatstore.Workspace, error)
+	CreateTeamApproval(context.Context, teamdomain.ApprovalRequest) (teamdomain.Approval, error)
+	DecideTeamApproval(context.Context, teamdomain.ApprovalDecision) (teamdomain.Approval, error)
+	ConsumeTeamApproval(context.Context, teamdomain.ApprovalConsume) (teamdomain.Approval, error)
+	FinalizeTeamApproval(context.Context, teamdomain.ApprovalFinalize) (teamdomain.Approval, error)
+}
+
+type Service struct{ store Store }
+
+func New(store Store) *Service { return &Service{store: store} }
+
+func (s *Service) Supported() bool { return s != nil && s.store != nil && workspaceedit.Supported() }
+
+// Request is an explicit UI operation on an actual worker attempt. It creates
+// a proposal only; it cannot approve or apply the proposed edit.
+func (s *Service) Request(ctx context.Context, input Request) (Detail, error) {
+	if !s.Supported() {
+		return Detail{}, workspaceedit.ErrUnsupported
+	}
+	snapshot, err := s.store.TeamSnapshot(ctx, input.RunID)
+	if err != nil {
+		return Detail{}, err
+	}
+	if snapshot.Run.ID != input.RunID {
+		return Detail{}, ErrSelection
+	}
+	scope, err := s.scope(ctx, snapshot, input.TaskID, input.AttemptID)
+	if err != nil {
+		return Detail{}, err
+	}
+	review, err := workspaceedit.Prepare(ctx, scope, workspaceedit.Proposal{Path: input.Path, Replacement: input.Replacement})
+	if err != nil {
+		return Detail{}, err
+	}
+	encoded, err := json.Marshal(review)
+	if err != nil || len(encoded) > maxReviewJSONBytes {
+		return Detail{}, ErrApproval
+	}
+
+	// An exact still-active review is idempotent and never extends expiry.
+	for _, existing := range snapshot.Approvals {
+		if existing.AttemptID == input.AttemptID && existing.ChangeHash == review.ChangeHash &&
+			existing.ReviewJSON == string(encoded) && time.Now().Before(existing.ExpiresAt) &&
+			(existing.Status == teamdomain.ApprovalProposed || existing.Status == teamdomain.ApprovalApproved) {
+			return verifiedDetail(scope, existing, review)
+		}
+	}
+
+	approval, err := s.store.CreateTeamApproval(ctx, teamdomain.ApprovalRequest{
+		AttemptID: scope.AttemptID, CanonicalRoot: scope.RootPath,
+		ChangeHash: review.ChangeHash, ReviewJSON: string(encoded),
+		Key: input.Key, ExpiresAt: time.Now().Add(approvalLifetime),
+	})
+	if err != nil {
+		return Detail{}, err
+	}
+	return verifiedDetail(scope, approval, review)
+}
+
+func (s *Service) Get(ctx context.Context, input Lookup) (Detail, error) {
+	approval, review, scope, err := s.load(ctx, input)
+	if err != nil {
+		return Detail{}, err
+	}
+	return verifiedDetail(scope, approval, review)
+}
+
+func (s *Service) Decide(ctx context.Context, input Decision) (Detail, error) {
+	approval, review, scope, err := s.load(ctx, input.Lookup)
+	if err != nil {
+		return Detail{}, err
+	}
+	if input.ChangeHash != approval.ChangeHash {
+		return Detail{}, ErrApproval
+	}
+	decided, err := s.store.DecideTeamApproval(ctx, teamdomain.ApprovalDecision{
+		ApprovalID: approval.ID, Approve: input.Approve, Key: input.Key,
+	})
+	if err != nil {
+		return Detail{}, err
+	}
+	return verifiedDetail(scope, decided, review)
+}
+
+// Apply requires a separate explicit UI action after approval. The persistent
+// consume transaction also guards cancellation until Apply finalizes.
+func (s *Service) Apply(ctx context.Context, input ApplyRequest) (Detail, error) {
+	approval, review, scope, err := s.load(ctx, input.Lookup)
+	if err != nil {
+		return Detail{}, err
+	}
+	if input.ChangeHash != approval.ChangeHash || approval.Status != teamdomain.ApprovalApproved {
+		return Detail{}, ErrApproval
+	}
+	grant := workspaceedit.Grant{
+		ID: approval.ID, WorkspaceID: approval.WorkspaceID, AgentID: approval.AgentID,
+		TaskID: approval.TaskID, AttemptID: approval.AttemptID, CanonicalRoot: approval.CanonicalRoot,
+		ChangeHash: approval.ChangeHash, ExpiresAt: approval.ExpiresAt,
+	}
+	consumed := false
+	applyErr := workspaceedit.Apply(ctx, scope, review, grant, func(ctx context.Context, g workspaceedit.Grant) error {
+		_, err := s.store.ConsumeTeamApproval(ctx, teamdomain.ApprovalConsume{
+			ApprovalID: g.ID, WorkspaceID: g.WorkspaceID, AgentID: g.AgentID,
+			TaskID: g.TaskID, AttemptID: g.AttemptID, CanonicalRoot: g.CanonicalRoot,
+			ChangeHash: g.ChangeHash,
+		})
+		consumed = err == nil
+		return err
+	})
+	if !consumed {
+		if applyErr == nil {
+			return Detail{}, ErrApproval
+		}
+		return Detail{}, applyErr
+	}
+
+	// A consumed approval must reach a durable terminal outcome even if the
+	// UI request context closes. If storage is unavailable, leave consumed;
+	// restart recovery explicitly marks its disk outcome uncertain.
+	finalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalizeTimeout)
+	defer cancel()
+	final, err := s.store.FinalizeTeamApproval(finalCtx, teamdomain.ApprovalFinalize{
+		ApprovalID: approval.ID, Applied: applyErr == nil,
+		RecoveryRequired: errors.Is(applyErr, workspaceedit.ErrRecoveryRequired),
+	})
+	if err != nil {
+		return Detail{}, fmt.Errorf("%w: %v", ErrFinalize, err)
+	}
+	if applyErr != nil {
+		return Detail{}, applyErr
+	}
+	return verifiedDetail(scope, final, review)
+}
+
+func (s *Service) load(ctx context.Context, input Lookup) (teamdomain.Approval, workspaceedit.Review, workspaceedit.Scope, error) {
+	if !s.Supported() {
+		return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, workspaceedit.ErrUnsupported
+	}
+	snapshot, err := s.store.TeamSnapshot(ctx, input.RunID)
+	if err != nil {
+		return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, err
+	}
+	if snapshot.Run.ID != input.RunID {
+		return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, ErrSelection
+	}
+	for _, approval := range snapshot.Approvals {
+		if approval.ID != input.ApprovalID || approval.RunID != snapshot.Run.ID {
+			continue
+		}
+		scope, err := s.scope(ctx, snapshot, approval.TaskID, approval.AttemptID)
+		if err != nil {
+			return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, err
+		}
+		review, err := decodeReview(approval.ReviewJSON)
+		if err != nil {
+			return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, err
+		}
+		if _, err := verifiedDetail(scope, approval, review); err != nil {
+			return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, err
+		}
+		return approval, review, scope, nil
+	}
+	return teamdomain.Approval{}, workspaceedit.Review{}, workspaceedit.Scope{}, ErrApproval
+}
+
+func (s *Service) scope(ctx context.Context, snapshot teamdomain.Snapshot, taskID, attemptID string) (workspaceedit.Scope, error) {
+	if snapshot.Run.ID == "" || snapshot.Run.WorkspaceID == "" || snapshot.Run.Status == teamdomain.Cancelled || snapshot.Run.Status == teamdomain.Rejected {
+		return workspaceedit.Scope{}, ErrSelection
+	}
+
+	var task teamdomain.Task
+	for _, candidate := range snapshot.Tasks {
+		if candidate.ID == taskID && candidate.RunID == snapshot.Run.ID {
+			task = candidate
+			break
+		}
+	}
+	if task.ID == "" || (task.Status != teamdomain.Completed && task.Status != teamdomain.WaitingApproval) {
+		return workspaceedit.Scope{}, ErrSelection
+	}
+
+	var attempt teamdomain.Attempt
+	for _, candidate := range snapshot.Attempts {
+		if candidate.TaskID == task.ID && candidate.RunID == snapshot.Run.ID && candidate.Number > attempt.Number {
+			attempt = candidate
+		}
+	}
+	if attempt.ID == "" || attempt.ID != attemptID || attempt.AgentID != task.WorkerAgentID ||
+		attempt.SessionID == "" || attempt.TurnID == "" ||
+		(attempt.Status != teamdomain.Completed && attempt.Status != teamdomain.WaitingApproval) {
+		return workspaceedit.Scope{}, ErrSelection
+	}
+
+	workspace, err := s.store.GetWorkspace(ctx, snapshot.Run.WorkspaceID)
+	if err != nil {
+		return workspaceedit.Scope{}, err
+	}
+	if workspace.Legacy || workspace.ProjectID == "" || workspace.ID != snapshot.Run.WorkspaceID {
+		return workspaceedit.Scope{}, ErrSelection
+	}
+
+	return workspaceedit.Scope{
+		WorkspaceID: workspace.ID, AgentID: task.WorkerAgentID,
+		TaskID: task.ID, AttemptID: attempt.ID, RootPath: workspace.Path,
+	}, nil
+}
+
+func decodeReview(value string) (workspaceedit.Review, error) {
+	if len(value) == 0 || len(value) > maxReviewJSONBytes {
+		return workspaceedit.Review{}, ErrApproval
+	}
+	decoder := json.NewDecoder(bytes.NewBufferString(value))
+	decoder.DisallowUnknownFields()
+	var review workspaceedit.Review
+	if err := decoder.Decode(&review); err != nil {
+		return workspaceedit.Review{}, ErrApproval
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return workspaceedit.Review{}, ErrApproval
+	}
+	return review, nil
+}
+
+func verifiedDetail(scope workspaceedit.Scope, approval teamdomain.Approval, review workspaceedit.Review) (Detail, error) {
+	if approval.ID == "" || approval.RunID == "" || approval.WorkspaceID != scope.WorkspaceID ||
+		approval.AgentID != scope.AgentID || approval.TaskID != scope.TaskID || approval.AttemptID != scope.AttemptID ||
+		approval.CanonicalRoot != scope.RootPath || approval.ChangeHash != review.ChangeHash ||
+		approval.Mode != teamdomain.PermissionReviewedEdit {
+		return Detail{}, ErrApproval
+	}
+	if err := workspaceedit.ValidateReview(scope, review); err != nil {
+		return Detail{}, err
+	}
+	return Detail{
+		ApprovalID: approval.ID, RunID: approval.RunID, WorkspaceID: approval.WorkspaceID,
+		AgentID: approval.AgentID, TaskID: approval.TaskID, AttemptID: approval.AttemptID,
+		ChangeHash: approval.ChangeHash, Status: string(approval.Status), ExpiresAt: approval.ExpiresAt,
+		Files: []FileReview{{Path: review.Path, Before: review.Before, After: review.After}},
+	}, nil
+}

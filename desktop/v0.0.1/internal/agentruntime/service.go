@@ -28,6 +28,7 @@ const (
 var (
 	ErrClosed            = errors.New("agent runtime is closed")
 	ErrAgent             = errors.New("unknown agent")
+	ErrTeamSession       = errors.New("team transcripts are read-only; manage the task from Tasks")
 	ErrSession           = errors.New("conversation not found")
 	ErrProvider          = errors.New("unknown agent provider")
 	ErrNotInstalled      = errors.New("agent CLI is not installed or is unavailable")
@@ -44,6 +45,7 @@ var (
 type Store interface {
 	rosterStore
 	CreateSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
+	CreateTeamSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
 	CreatePersonalSession(context.Context, chatstore.SessionInput, string) (chatstore.Session, error)
 	GetSession(context.Context, string) (chatstore.Session, error)
 	ListSessions(context.Context, string) ([]chatstore.Session, error)
@@ -394,6 +396,10 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 		return chatstore.Turn{}, ErrStorage
 	}
 
+	if session.TeamManaged {
+		return chatstore.Turn{}, ErrTeamSession
+	}
+
 	workspace, err := s.executionWorkspace(session)
 	if err != nil {
 		return chatstore.Turn{}, err
@@ -408,6 +414,15 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 		return chatstore.Turn{}, ErrStorage
 	}
 
+	run, err := s.prepareRun(session, agent, prompt, workspace)
+	if err != nil {
+		return chatstore.Turn{}, err
+	}
+
+	return s.startPreparedTurn(ctx, session, prompt, run, nil)
+}
+
+func (s *Service) prepareRun(session chatstore.Session, agent chatstore.Agent, prompt, workspace string) (agentcli.RunFunc, error) {
 	request := agentcli.Request{
 		Provider: agentcli.ProviderID(session.Provider), Prompt: configuredPrompt(agent, prompt), WorkingDirectory: workspace,
 		SessionID: session.ProviderSessionID,
@@ -415,9 +430,15 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 
 	run, err := s.registry.Prepare(request)
 	if err != nil {
-		return chatstore.Turn{}, providerPreparationError(err)
+		return nil, providerPreparationError(err)
 	}
 
+	return run, nil
+}
+
+// Caller owns runsMu. The optional callback commits team correlation before
+// any provider process can begin; an unsuccessful callback never launches it.
+func (s *Service) startPreparedTurn(ctx context.Context, session chatstore.Session, prompt string, run agentcli.RunFunc, beforeLaunch func(chatstore.Session, chatstore.Turn) error) (chatstore.Turn, error) {
 	turn, err := s.store.StartTurn(ctx, session.ID, prompt)
 	if errors.Is(err, chatstore.ErrConflict) {
 		return chatstore.Turn{}, ErrBusy
@@ -427,8 +448,19 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 		return chatstore.Turn{}, ErrStorage
 	}
 
+	if beforeLaunch != nil {
+		if err := beforeLaunch(session, turn); err != nil {
+			writeCtx, cancel := operationContext()
+			defer cancel()
+			if s.store.FinishTurn(writeCtx, turn.ID, chatstore.StatusFailed, "Team task was not admitted.") != nil {
+				return chatstore.Turn{}, ErrStorage
+			}
+			return chatstore.Turn{}, err
+		}
+	}
+
 	runCtx, stop := context.WithTimeout(context.Background(), runTimeout)
-	s.runs[sessionID] = stop
+	s.runs[session.ID] = stop
 	s.wg.Add(1)
 
 	go s.execute(runCtx, stop, session, turn, run)

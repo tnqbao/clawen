@@ -33,6 +33,13 @@ func Open() (*Directory, error) {
 }
 
 func dataHome() (string, error) {
+	if value := os.Getenv("CLAWEN_DATA_HOME"); value != "" {
+		if !filepath.IsAbs(value) {
+			return "", errors.New("review profile path must be absolute")
+		}
+		return value, nil
+	}
+
 	switch runtime.GOOS {
 	case "linux":
 		if value := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(value) {

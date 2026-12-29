@@ -2,7 +2,8 @@ import { t } from './i18n.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import { providerMark } from './provider-mark.js';
 import { agentName, workspaceName, type TeamRoster } from './team-form.js';
-import type { TeamAttempt, TeamRun, TeamSnapshot, TeamStatus, TeamTask, TeamApproval } from './team-client.js';
+import type { TeamAttempt, TeamRun, TeamSnapshot, TeamStatus, TeamTask } from './team-client.js';
+import type { TeamEdit } from './team-edit.js';
 
 export function statusLabel(status: TeamStatus): string {
     const labels: Record<TeamStatus, string> = {
@@ -55,29 +56,14 @@ export interface TeamActions {
     retryTask(task: TeamTask): void;
     resume(run: TeamRun): void;
     report(run: TeamRun): void;
+    stopReport(run: TeamRun): void;
+    reportRunning(run: TeamRun): boolean;
+    canStopReport: boolean;
     openSession(sessionId: string): void;
     canResume: boolean;
     canReport: boolean;
     busy: boolean;
-}
-
-function approvalRow(approval: TeamApproval): HTMLElement {
-    const row = node('div', 'team-approval-row');
-    const status = approval.status === 'proposed' ? t('Review required', 'Cần xem xét')
-        : approval.status === 'approved' ? t('Approved', 'Đã duyệt')
-        : approval.status === 'rejected' ? t('Rejected', 'Đã từ chối')
-        : approval.status === 'revoked' ? t('Revoked', 'Đã thu hồi')
-        : t('Applied or consumed', 'Đã sử dụng');
-    row.append(node('strong', '', t('Workspace edit', 'Sửa workspace')), node('span', 'team-muted', status));
-
-    if (approval.status === 'proposed') {
-        // The UI must never substitute an approval hash or file path for the
-        // actual reviewed diff. Until that API exists, no write action appears.
-        row.append(node('p', 'team-muted', t('An exact edit review is not available here yet. No changes can be applied from this view.',
-            'Chưa có bản diff để xem xét chính xác. Không thể áp dụng thay đổi từ màn hình này.')));
-    }
-
-    return row;
+    edit: TeamEdit;
 }
 
 function taskRow(task: TeamTask, snapshot: TeamSnapshot, roster: TeamRoster, actions: TeamActions): HTMLElement {
@@ -121,7 +107,9 @@ function taskRow(task: TeamTask, snapshot: TeamSnapshot, roster: TeamRoster, act
         row.append(details);
     }
 
-    for (const approval of (snapshot.approvals || []).filter(item => item.taskId === task.id)) row.append(approvalRow(approval));
+    const proposal = actions.edit.proposal(task, attempt);
+    if (proposal) row.append(proposal);
+    for (const approval of (snapshot.approvals || []).filter(item => item.taskId === task.id)) row.append(actions.edit.approval(approval));
 
     const controls = node('footer', 'team-task-actions');
     if (attempt?.sessionId) controls.append(transcript(attempt.sessionId, actions.openSession));
@@ -148,7 +136,7 @@ export function renderRun(snapshot: TeamSnapshot, roster: TeamRoster, actions: T
     const lead = node('p', 'team-muted', t('Lead: ', 'Agent trưởng: ') + agentName(run.leadAgentId, roster));
     const controls = node('div', 'team-actions');
     if (run.leadSessionId) controls.append(transcript(run.leadSessionId, actions.openSession, t('Lead conversation', 'Hội thoại agent trưởng')));
-    if (run.reportSessionId) controls.append(transcript(run.reportSessionId, actions.openSession, t('Open report', 'Mở báo cáo')));
+    if (run.reportSessionId) controls.append(transcript(run.reportSessionId, actions.openSession, t('Report conversation', 'Hội thoại báo cáo')));
 
     if (run.status === 'proposed') {
         const notice = node('p', 'team-review-notice', t('Review the tasks and dependencies. Approving starts workers using their own providers; rejecting starts none.',
@@ -163,10 +151,13 @@ export function renderRun(snapshot: TeamSnapshot, roster: TeamRoster, actions: T
         if (run.status === 'interrupted' && actions.canResume) {
             controls.append(action(t('Resume queue', 'Tiếp tục hàng đợi'), () => actions.resume(run), false, actions.busy));
         }
-        if (run.status === 'report-ready' && actions.canReport && !run.reportSessionId) {
+        if (['completed', 'failed', 'interrupted', 'report-ready'].includes(run.status) && actions.canReport && !run.reportSessionId) {
             controls.append(action(t('Generate report', 'Tạo báo cáo'), () => actions.report(run), true, actions.busy));
         }
 
+        if (run.reportSessionId && actions.canStopReport && actions.reportRunning(run)) {
+            controls.append(action(t('Stop report', 'Dừng báo cáo'), () => actions.stopReport(run), false, actions.busy));
+        }
         header.append(eyebrow, goal, lead, controls);
     }
 

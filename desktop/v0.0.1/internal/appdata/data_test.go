@@ -49,3 +49,17 @@ func TestPrivateDirectoryAndExclusiveLock(t *testing.T) {
 
 	reopened.Close()
 }
+
+func TestReviewProfileIsolated(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CLAWEN_DATA_HOME", root)
+	directory, err := Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer directory.Close()
+
+	if directory.DatabasePath != filepath.Join(root, "clawen", databaseName) {
+		t.Fatal("review profile did not select isolated database")
+	}
+}

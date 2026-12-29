@@ -9,6 +9,9 @@
     const data = JSON.parse(localStorage.getItem(storageKey) || 'null') || {
         sequence: 0, number: 0, runs: [], pending: {}, calls: {request: 0, approve: 0, worker: 0, stop: 0, retry: 0, report: 0},
     };
+    data.reviews ||= {};
+    data.events ||= [];
+    data.calls.apply ||= 0;
     const save = () => localStorage.setItem(storageKey, JSON.stringify(data));
     const listeners = [];
     const eventsOn = window.runtime.EventsOn.bind(window.runtime);
@@ -17,13 +20,16 @@
         listeners.push(listener);
         return () => listeners.splice(listeners.indexOf(listener), 1);
     };
-    const emit = (snapshot, task, attempt, kind, status) => {
+    const emit = (snapshot, task, attempt, kind, status, delay = 0) => {
         snapshot.lastSequence = ++data.sequence;
         snapshot.run.updatedAt = now();
-        save();
         const event = {sequence: data.sequence, runId: snapshot.run.id, taskId: task?.id || '',
-            attemptId: attempt?.id || '', kind, status};
-        listeners.forEach(listener => listener(clone(event)));
+            attemptId: attempt?.id || '', kind, status, ignoredRawGoal:'must not cross office'};
+        data.events.push(event);
+        save();
+        const notify = () => listeners.forEach(listener => listener(clone(event)));
+        if (delay) setTimeout(notify, delay);
+        else notify();
     };
     const snapshotOfRun = id => {
         const snapshot = data.runs.find(item => item.run.id === id);
@@ -39,10 +45,14 @@
     const workspace = {id:'fixture-workspace',name:'Demo workspace',projectId:project.id,path:'/fixture/workspace',legacy:false,createdAt:now(),updatedAt:now()};
     const listAgents = api.ListAgents.bind(api);
     api.ListAgents = async () => (await listAgents()).map(agent => agent.id === 'cat6' ? {...agent,provider:'claude'} : agent);
+    const listSessions = api.ListSessions.bind(api);
+    api.ListSessions = async id => (await listSessions(id)).map(session =>
+        ['minh-1','cam-1'].includes(session.id) ? {...session,teamManaged:true} : session);
     api.ListProjects = async () => [project];
     api.ListWorkspaces = async id => id === '' || id === project.id ? [workspace] : [];
     api.ListTeamRuns = async id => clone(data.runs.map(item => item.run).filter(run => !id || run.workspaceId === id));
-    api.GetTeamRun = async id => clone(snapshotOfRun(id));
+    api.GetTeamRun = async id => { await new Promise(resolve=>setTimeout(resolve,15)); return clone(snapshotOfRun(id)); };
+    api.TeamEvents = async (id,after) => clone(data.events.filter(event=>event.runId===id && event.sequence>after));
     api.RequestTeamPlan = async input => {
         if (input.workspaceId !== workspace.id || input.leadAgentId !== 'black' || !input.workerAgentIds.length) throw new Error('Invalid fixture input');
         data.calls.request++;
@@ -97,6 +107,7 @@
         snapshot.tasks.forEach(task => task.status = input.approve ? 'queued' : 'rejected');
         emit(snapshot,null,null,input.approve?'run-approved':'run-rejected',snapshot.run.status);
         if (input.approve) {
+            snapshot.tasks.forEach(task => emit(snapshot,task,null,'task-queued','queued',120));
             snapshot.run.status = 'running';
             launch(snapshot,snapshot.tasks[0]);
         }
@@ -129,9 +140,44 @@
         const snapshot = snapshotOfRun(input.runId);
         data.calls.report++;
         snapshot.run.reportSessionId = 'minh-1';
-        snapshot.run.status = 'acknowledged';
-        emit(snapshot,null,null,'report-completed','acknowledged');
+        emit(snapshot,null,null,'report-bound',snapshot.run.status);
         return clone(snapshot);
+    };
+    api.TeamEditCapability = async () => window.__teamEditSupported === true;
+    api.RequestTeamEdit = async input => {
+        if (!window.__teamEditSupported) throw new Error('Unsupported');
+        const snapshot = snapshotOfRun(input.runId);
+        const task = snapshot.tasks.find(item=>item.id===input.taskId);
+        const attempt = snapshot.attempts.find(item=>item.id===input.attemptId);
+        if (!task || task.status !== 'completed' || !attempt || attempt.status !== 'completed') throw new Error('Task not complete');
+        const id = 'approval-'+(++data.number);
+        const approval = {id,runId:input.runId,workspaceId:workspace.id,agentId:attempt.agentId,taskId:task.id,attemptId:attempt.id,
+            mode:'reviewed-edit',changeHash:'fixture-hash-'+id,canonicalRoot:workspace.path,status:'proposed',expiresAt:new Date(Date.now()+600000).toISOString()};
+        snapshot.approvals.push(approval);
+        data.reviews[id] = {approvalId:id,runId:input.runId,workspaceId:workspace.id,agentId:attempt.agentId,taskId:task.id,attemptId:attempt.id,
+            changeHash:approval.changeHash,files:[{path:input.path,before:'Old contents',after:input.replacement}],status:approval.status,expiresAt:approval.expiresAt};
+        emit(snapshot,task,attempt,'approval-proposed','waiting-approval');
+        return clone(data.reviews[id]);
+    };
+    api.GetTeamEdit = async input => clone(data.reviews[input.approvalId]);
+    api.DecideTeamEdit = async input => {
+        const snapshot = snapshotOfRun(input.runId);
+        const approval = snapshot.approvals.find(item=>item.id===input.approvalId);
+        if (!approval || approval.changeHash!==input.changeHash || approval.status!=='proposed') throw new Error('Bad grant');
+        approval.status = input.approve?'approved':'rejected';
+        data.reviews[approval.id].status=approval.status;
+        emit(snapshot,null,null,'approval-decided','completed');
+        return clone(data.reviews[approval.id]);
+    };
+    api.ApplyTeamEdit = async input => {
+        const snapshot = snapshotOfRun(input.runId);
+        const approval = snapshot.approvals.find(item=>item.id===input.approvalId);
+        if (!approval || approval.status!=='approved' || approval.changeHash!==input.changeHash) throw new Error('Bad grant');
+        data.calls.apply++;
+        approval.status='applied';
+        data.reviews[approval.id].status=approval.status;
+        emit(snapshot,null,null,'approval-applied','completed');
+        return clone(data.reviews[approval.id]);
     };
     window.__teamFixture = {
         calls: data.calls,
@@ -153,8 +199,8 @@
             const next = snapshot.tasks.find(item=>item.status==='queued');
             if (next) launch(snapshot,next);
             else {
-                snapshot.run.status='report-ready';
-                emit(snapshot,null,null,'report-ready','report-ready');
+                snapshot.run.status='completed';
+                emit(snapshot,null,null,'run-completed','completed');
             }
         },
     };

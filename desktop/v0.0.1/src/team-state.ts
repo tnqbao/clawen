@@ -1,6 +1,17 @@
 import { liveRun, subscribeToTeam, type TeamBinding, type TeamEvent, type TeamRun, type TeamSnapshot } from './team-client.js';
 
 const OFFICE_EVENT = 'clawen:team-office-state';
+const OFFICE_TASK_LIMIT = 512;
+const OFFICE_EVENT_LIMIT = 192;
+
+function sanitizedEvent(event: TeamEvent): TeamEvent | undefined {
+    if (!event || !Number.isSafeInteger(event.sequence) || event.sequence <= 0
+        || typeof event.runId !== 'string' || !event.runId
+        || typeof event.kind !== 'string' || typeof event.status !== 'string') return;
+
+    return { sequence: event.sequence, runId: event.runId, taskId: event.taskId || '',
+        attemptId: event.attemptId || '', kind: event.kind, status: event.status };
+}
 
 export class TeamState {
     runs: TeamRun[] = [];
@@ -10,6 +21,7 @@ export class TeamState {
     private queue: TeamEvent[] = [];
     private draining = false;
     private connected = false;
+    private initializing = false;
     private listRevision = 0;
 
     constructor(
@@ -19,8 +31,14 @@ export class TeamState {
     ) {}
 
     async start(): Promise<void> {
+        this.initializing = true;
         this.connected = !!subscribeToTeam(event => this.receive(event));
-        await this.refreshList();
+        try {
+            await this.refreshList();
+        } finally {
+            this.initializing = false;
+            if (this.queue.length && !this.draining) void this.drain();
+        }
     }
 
     async refreshList(): Promise<void> {
@@ -37,13 +55,19 @@ export class TeamState {
         // and on explicit selection. No per-archived-run startup requests.
         const live = this.runs.filter(run => liveRun(run.status));
         await Promise.all(live.map(run => this.load(run.id)));
-        this.publish([]);
+        if (!this.draining && (this.initializing || !this.queue.length)) this.publish([]);
         this.change();
     }
 
     async load(runId: string): Promise<TeamSnapshot> {
         const snapshot = await this.binding.GetTeamRun(runId);
         return this.accept(snapshot);
+    }
+
+    async loadSelected(runId: string): Promise<TeamSnapshot> {
+        const snapshot = await this.load(runId);
+        if (!this.draining && !this.queue.length) this.publish([]);
+        return snapshot;
     }
 
     accept(snapshot: TeamSnapshot): TeamSnapshot {
@@ -64,15 +88,16 @@ export class TeamState {
 
         // Live events are authoritative for handoff cues. A command response can
         // update the state before an event, but it never invents a cue.
-        this.publish([]);
+        if (!this.connected) this.publish([]);
         this.change();
     }
 
     private receive(event: TeamEvent): void {
-        if (!event || !Number.isSafeInteger(event.sequence) || !event.runId || event.sequence <= this.sequence) return;
+        const safe = sanitizedEvent(event);
+        if (!safe || safe.sequence <= this.sequence) return;
 
-        this.queue.push(event);
-        if (!this.draining) void this.drain();
+        this.queue.push(safe);
+        if (!this.draining && !this.initializing) void this.drain();
     }
 
     private async drain(): Promise<void> {
@@ -80,9 +105,38 @@ export class TeamState {
 
         try {
             while (this.queue.length) {
-                const events = this.queue.splice(0).sort((a, b) => a.sequence - b.sequence);
+                const after = this.sequence;
+                const events = this.queue.splice(0).filter(event => event.sequence > after);
+                if (!events.length) continue;
+
                 const ids = [...new Set(events.map(event => event.runId))];
-                await Promise.all(ids.map(id => this.load(id)));
+                await Promise.all(ids.map(async id => {
+                    const snapshot = await this.load(id);
+                    // Notifications can arrive one at a time while a single
+                    // transaction commits several task events before GetTeamRun.
+                    // Pull the actual committed suffix; never infer missing cues.
+                    if (!this.binding.TeamEvents) return;
+                    try {
+                        const committed = await this.binding.TeamEvents(id, after) || [];
+                        for (const event of committed) {
+                            const safe = sanitizedEvent(event);
+                            if (safe && safe.runId === id && safe.sequence > after
+                                && safe.sequence <= snapshot.lastSequence) events.push(safe);
+                        }
+                    } catch {
+                        // Emitted notifications still reconcile the snapshot.
+                    }
+                }));
+
+                // Include notifications received while the snapshot was loading
+                // if their committed state is already represented by that load.
+                this.queue = this.queue.filter(event => {
+                    if (event.sequence <= (this.snapshots.get(event.runId)?.lastSequence || 0)) {
+                        events.push(event);
+                        return false;
+                    }
+                    return true;
+                });
                 this.publish(events);
                 this.change();
             }
@@ -98,15 +152,19 @@ export class TeamState {
 
     private publish(events: TeamEvent[]): void {
         const snapshots = [...this.snapshots.values()];
-        const delivered = events.filter(event =>
-            event.sequence > this.sequence
-            && (this.snapshots.get(event.runId)?.lastSequence || 0) >= event.sequence,
-        );
+        const unique = new Map<number, TeamEvent>();
+        for (const event of events) {
+            if (event.sequence > this.sequence
+                && (this.snapshots.get(event.runId)?.lastSequence || 0) >= event.sequence) unique.set(event.sequence, event);
+        }
+        const delivered = [...unique.values()].sort((left, right) => left.sequence - right.sequence).slice(-OFFICE_EVENT_LIMIT);
 
         // When reconnecting, the latest durable sequence is a snapshot watermark.
         // An older event must not animate a handoff after a new snapshot loaded.
         const watermark = Math.max(this.sequence, ...snapshots.map(snapshot => snapshot.lastSequence));
-        const tasks = snapshots.flatMap(snapshot => (snapshot.tasks || []).map(task => {
+        const prioritized = [...snapshots].sort((left, right) => Number(liveRun(right.run.status)) - Number(liveRun(left.run.status))
+            || right.lastSequence - left.lastSequence);
+        const tasks = prioritized.flatMap(snapshot => (snapshot.tasks || []).map(task => {
             const attempts = (snapshot.attempts || []).filter(attempt => attempt.taskId === task.id);
             const latest = attempts.reduce<typeof attempts[number] | undefined>(
                 (current, attempt) => !current || attempt.number > current.number ? attempt : current, undefined,
@@ -116,7 +174,7 @@ export class TeamState {
                 id: task.id, runId: task.runId, leadId: snapshot.run.leadAgentId,
                 workerId: task.workerAgentId, status: task.status, attemptId: latest?.id || '',
             };
-        }));
+        })).slice(0, OFFICE_TASK_LIMIT);
 
         this.sequence = watermark;
         window.dispatchEvent(new CustomEvent(OFFICE_EVENT, {

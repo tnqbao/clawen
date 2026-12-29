@@ -5,9 +5,10 @@ import {
     type ProposalResult, type TeamRun, type TeamSnapshot,
 } from './team-client.js';
 import { TeamState } from './team-state.js';
+import { TeamEdit } from './team-edit.js';
 import { TeamPlanForm, workspaceName, type TeamRoster } from './team-form.js';
 import { action, statusBadge, statusLabel, renderRun } from './team-view.js';
-import { errorText } from './runtime-client.js';
+import { errorText, subscribeToRuns, type RunStatus } from './runtime-client.js';
 
 const PENDING_REQUEST = 'clawen.team.pending-request.v1';
 const POLL_INTERVAL = 900;
@@ -39,6 +40,7 @@ export class TeamWorkspace {
     private readonly search = node('input', 'team-search');
     private readonly newRun = button(t('New run', 'Tác vụ mới'), 'team-action');
     private readonly state: TeamState;
+    private readonly edit: TeamEdit;
     private readonly form: TeamPlanForm;
     private roster: TeamRoster = { agents: [], projects: [], workspaces: [], providers: [] };
     private selected = NEW;
@@ -47,11 +49,14 @@ export class TeamWorkspace {
     private busy = false;
     private requested = false;
     private polling = false;
+    private planEpoch = 0;
     private rosterRevision = 0;
     private started = false;
+    private readonly sessionStatuses = new Map<string, RunStatus>();
 
     constructor(private readonly binding: TeamBinding, private readonly hooks: Hooks) {
         this.state = new TeamState(binding, () => this.render(), error => this.fail(error));
+        this.edit = new TeamEdit(binding, { refresh: id => this.state.afterCommand(id), changed: () => this.renderDetail(), fail: error => this.fail(error) });
         this.form = new TeamPlanForm(input => void this.requestPlan(input), () => this.select(this.state.runs[0]?.id || ''));
 
         this.page.id = 'teamTasksPage';
@@ -64,6 +69,12 @@ export class TeamWorkspace {
         this.rail.setAttribute('aria-pressed', 'false');
         this.rail.append(tasksIcon(), node('span', 'rail-label', t('Tasks', 'Tác vụ')));
         this.rail.addEventListener('click', () => this.open());
+        window.addEventListener('clawen:open-team-tasks', () => this.open());
+        subscribeToRuns(event => {
+            if (!event?.sessionId || !event.status) return;
+            this.sessionStatuses.set(event.sessionId, event.status);
+            if (this.state.snapshots.get(this.selected)?.run.reportSessionId === event.sessionId) this.renderDetail();
+        });
         document.getElementById('railPrimary')?.append(this.rail);
 
         const header = node('header', 'team-topbar');
@@ -130,7 +141,7 @@ export class TeamWorkspace {
 
         this.started = true;
         try {
-            await Promise.all([this.state.start(), this.refreshRoster()]);
+            await Promise.all([this.state.start(), this.refreshRoster(), this.edit.start()]);
             if (!this.state.hasLiveEvents) this.setNotice(t('Live task events are unavailable. Use Refresh to read persisted state.',
                 'Không có luồng sự kiện trực tiếp. Dùng Làm mới để đọc trạng thái đã lưu.'));
             if (this.selected === NEW && this.state.runs.length) this.select(this.state.runs[0].id);
@@ -149,7 +160,7 @@ export class TeamWorkspace {
     private async refresh(): Promise<void> {
         try {
             await Promise.all([this.state.refreshList(), this.refreshRoster()]);
-            if (this.selected !== NEW && this.selected !== PENDING && this.selected) await this.state.load(this.selected);
+            if (this.selected !== NEW && this.selected !== PENDING && this.selected) await this.state.loadSelected(this.selected);
             if (this.pending?.status === 'running') await this.collect(this.pending.id);
             this.render();
         } catch (error) {
@@ -159,11 +170,12 @@ export class TeamWorkspace {
 
     private async refreshRoster(): Promise<void> {
         const revision = ++this.rosterRevision;
-        const [agents, projects, workspaces, providers] = await Promise.all([
-            this.binding.ListAgents(), this.binding.ListProjects(), this.binding.ListWorkspaces(''), this.binding.ListProviders(),
+        const [agents, projects, workspaces, providers, sessions] = await Promise.all([
+            this.binding.ListAgents(), this.binding.ListProjects(), this.binding.ListWorkspaces(''), this.binding.ListProviders(), this.binding.ListSessions(''),
         ]);
         if (revision !== this.rosterRevision) return;
 
+        for (const session of sessions || []) if (!this.sessionStatuses.has(session.id)) this.sessionStatuses.set(session.id, session.status);
         this.roster = { agents: agents || [], projects: projects || [], workspaces: workspaces || [], providers: providers || [] };
         this.form.update(this.roster);
         this.render();
@@ -205,7 +217,7 @@ export class TeamWorkspace {
         this.setNotice('');
         this.render();
         if (id && id !== NEW && id !== PENDING) {
-            void this.state.load(id).then(() => {
+            void this.state.loadSelected(id).then(() => {
                 if (this.selected === id) this.renderDetail();
             }).catch(error => this.fail(error));
         }
@@ -255,7 +267,10 @@ export class TeamWorkspace {
                 openSession: id => this.openSession(id),
                 canResume: typeof this.binding.ResumeTeamRun === 'function',
                 canReport: typeof this.binding.RequestTeamReport === 'function',
-                busy: this.busy,
+                canStopReport: typeof this.binding.CancelTeamReport === 'function',
+                reportRunning: run => !!run.reportSessionId && this.sessionStatuses.get(run.reportSessionId) === 'running',
+                stopReport: run => void this.command(run.id, () => this.binding.CancelTeamReport!(run.id)),
+                busy: this.busy, edit: this.edit,
             }));
         }
 
@@ -315,9 +330,15 @@ export class TeamWorkspace {
         if (this.polling) return;
 
         this.polling = true;
+        const epoch = this.planEpoch;
+        let retry = false;
         window.clearTimeout(this.timer);
         try {
-            this.handleProposal(await this.binding.CollectTeamPlan(id));
+            const result = await this.binding.CollectTeamPlan(id);
+            if (epoch === this.planEpoch) {
+                this.handleProposal(result);
+                retry = true;
+            }
         } catch (error) {
             this.fail(error);
             // Request may have vanished after app restart. Do not ask the lead
@@ -329,7 +350,7 @@ export class TeamWorkspace {
             }
         } finally {
             this.polling = false;
-            if (this.pending?.status === 'running') {
+            if (retry && this.pending?.status === 'running') {
                 this.timer = window.setTimeout(() => void this.collect(id), POLL_INTERVAL);
             }
         }
@@ -352,6 +373,8 @@ export class TeamWorkspace {
         if (!this.pending || this.busy) return;
 
         const id = this.pending.id;
+        this.planEpoch++;
+        window.clearTimeout(this.timer);
         this.busy = true;
         this.render();
         try {
@@ -368,6 +391,7 @@ export class TeamWorkspace {
             this.fail(error);
         } finally {
             this.busy = false;
+            if (this.pending?.status === 'running') this.timer = window.setTimeout(() => void this.collect(id), POLL_INTERVAL);
             this.render();
         }
     }
