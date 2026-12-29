@@ -51,7 +51,6 @@ export class OfficeWindowController {
     private phase: 'docked' | 'opening' | 'detached' = 'docked';
     private state: OfficeState = { agents: [], selected: '', summon: null, theme: theme(), locale: locale() };
     private publishing = false;
-    private dirty = false;
     private rosterInitialized = false;
     private published: OfficeState | null = null;
     private publicationGeneration = 0;
@@ -137,12 +136,18 @@ export class OfficeWindowController {
         if (!this.binding || this.phase !== 'docked') return;
 
         this.phase = 'opening';
-        this.publicationGeneration++;
-        this.published = this.state;
+        const generation = ++this.publicationGeneration;
+        const initial = this.state;
         try {
-            await this.binding.Open(this.state);
+            await this.binding.Open(initial);
+            if (generation !== this.publicationGeneration) return;
+
+            // Open must accept the bootstrap state before any Update can run.
+            this.published = initial;
             this.publish();
         } catch {
+            if (generation !== this.publicationGeneration) return;
+
             this.phase = 'docked';
             this.published = null;
             this.hooks.notice(t('Could not open the office window.', 'Không thể mở cửa sổ văn phòng.'));
@@ -213,10 +218,9 @@ export class OfficeWindowController {
     }
 
     private publish(): void {
-        if (!this.binding || this.phase === 'docked' || this.published === this.state) return;
+        if (!this.binding || this.phase !== 'detached' || !this.published || this.published === this.state || this.publishing) return;
 
-        this.dirty = true;
-        if (!this.publishing) void this.flush();
+        void this.flush();
     }
 
     private async flush(): Promise<void> {
@@ -224,17 +228,23 @@ export class OfficeWindowController {
 
         this.publishing = true;
         try {
-            while (this.dirty && this.phase !== 'docked') {
-                this.dirty = false;
+            while (this.phase === 'detached' && this.published && this.published !== this.state) {
                 const next = this.state;
                 const generation = this.publicationGeneration;
-                if (this.published === next) continue;
+                try {
+                    await this.binding.Update(next);
+                } catch {
+                    if (generation === this.publicationGeneration) {
+                        this.published = null;
+                        void this.dock();
+                        return;
+                    }
 
-                await this.binding.Update(next);
+                    continue;
+                }
+
                 if (generation === this.publicationGeneration) this.published = next;
             }
-        } catch {
-            void this.dock();
         } finally {
             this.publishing = false;
         }
@@ -258,7 +268,6 @@ export class OfficeWindowController {
             this.phase = 'docked';
             this.published = null;
             this.publicationGeneration++;
-            this.dirty = false;
             delete document.documentElement.dataset.officeDetached;
             if (previous === 'detached') {
                 this.postDocked({ type: 'clawen-shell-select', id: this.state.selected });
