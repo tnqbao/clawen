@@ -119,10 +119,13 @@ func workerPrompt(snapshot teamdomain.Snapshot, task teamdomain.Task) string {
 		}
 	}
 	payload := struct {
-		Goal         string             `json:"goal"`
-		Deliverable  string             `json:"deliverable"`
-		Dependencies []dependencyResult `json:"dependencyResults"`
-	}{Goal: task.Goal, Deliverable: task.Deliverable, Dependencies: results}
+		Goal             string             `json:"goal"`
+		Deliverable      string             `json:"deliverable"`
+		Dependencies     []dependencyResult `json:"dependencyResults"`
+		RequiredSkillIDs []string           `json:"requiredSkillIds,omitempty"`
+		AssignmentReason string             `json:"assignmentReason,omitempty"`
+		WorkerRole       string             `json:"workerRole,omitempty"`
+	}{Goal: task.Goal, Deliverable: task.Deliverable, Dependencies: results, RequiredSkillIDs: task.RequiredSkillIDs, AssignmentReason: task.AssignmentReason, WorkerRole: task.WorkerRole}
 	data := boundedJSON(payload)
 	if len(data) > agentruntime.MaxPromptBytes-1024 {
 		payload.Dependencies = nil

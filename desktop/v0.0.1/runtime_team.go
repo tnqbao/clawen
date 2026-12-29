@@ -100,6 +100,12 @@ func (r *Runtime) RequestTeamPlan(input teamruntime.PlanRequestInput) (teamrunti
 		return s.RequestPlan(ctx, input)
 	})
 }
+func (r *Runtime) RequestProjectPlan(input teamruntime.ProjectPlanRequestInput) (teamruntime.PlanRequest, error) {
+	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) (teamruntime.PlanRequest, error) {
+		return s.RequestProjectPlan(ctx, input)
+	})
+}
+
 func (r *Runtime) CollectTeamPlan(id string) (teamruntime.ProposalResult, error) {
 	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) (teamruntime.ProposalResult, error) {
 		return s.CollectPlan(ctx, id)

@@ -46,6 +46,9 @@ func (s *Store) StartTeamAttempt(ctx context.Context, input teamdomain.StartAtte
 		return empty, ErrConflict
 	}
 
+	if err := validateProjectAssignments(ctx, tx, run, []teamdomain.TaskSpec{assignmentSpec(task)}); err != nil {
+		return empty, err
+	}
 	agent, err := getAgent(ctx, tx, task.WorkerAgentID)
 	if err != nil {
 		return empty, err
@@ -120,6 +123,15 @@ func (s *Store) BindTeamAttempt(ctx context.Context, input teamdomain.BindAttemp
 	}
 	if run.Status == teamdomain.Cancelled {
 		return empty, ErrConflict
+	}
+	if run.ProjectRouted {
+		task, err := getTeamTask(ctx, tx, attempt.TaskID)
+		if err != nil {
+			return empty, err
+		}
+		if err = validateProjectAssignments(ctx, tx, run, []teamdomain.TaskSpec{assignmentSpec(task)}); err != nil {
+			return empty, err
+		}
 	}
 	if err := validateTeamSession(ctx, tx, run.WorkspaceID, attempt.AgentID, attempt.Provider, input.SessionID, input.TurnID); err != nil {
 		return empty, err
