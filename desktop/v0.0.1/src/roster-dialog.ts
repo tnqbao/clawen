@@ -255,12 +255,12 @@ class RosterDialog {
         (host || document.body).append(this.dialog);
     }
 
-    open(mode: Mode, agentId?: string): void {
+    open(mode: Mode, agentId?: string, projectId?: string): void {
         this.mode = mode;
         this.title.textContent = titleFor(mode);
         this.dialog.setAttribute('aria-label', titleFor(mode));
         if (this.modal && !this.modal.open) this.modal.showModal();
-        void this.refresh(agentId);
+        void this.refresh(agentId, projectId);
     }
 
     private close(): void {
@@ -268,10 +268,10 @@ class RosterDialog {
         else this.leave?.();
     }
 
-    private async refresh(agentId?: string): Promise<void> {
+    private async refresh(agentId?: string, projectId?: string): Promise<void> {
         const revision = ++this.revision;
         this.error.textContent = '';
-        this.dialog.classList.remove('roster-agent-editor');
+        this.dialog.classList.remove('roster-agent-editor', 'roster-detail-view');
         this.subtitle.hidden = true;
         this.title.textContent = titleFor(this.mode);
         this.dialog.setAttribute('aria-label', titleFor(this.mode));
@@ -294,6 +294,11 @@ class RosterDialog {
                 this.binding.ListProjects(), this.binding.ListWorkspaces(''),
             ]);
             if (revision !== this.revision) return;
+            const project = projects?.find(item => item.id === projectId);
+            if (project && this.binding.ListProjectAgents && this.binding.SetProjectAgents) {
+                await this.projectTeam(project);
+                return;
+            }
             this.renderProjects(projects || [], workspaces || []);
         } catch (error) {
             if (revision !== this.revision) return;
@@ -348,7 +353,10 @@ class RosterDialog {
 
     private renderAgents(agents: StoredAgent[]): void {
         const list = element('div', 'roster-list');
-        list.append(commandButton(t('Create AI agent', 'Tạo AI agent'), 'plus', () => this.agentForm()));
+        const create = commandButton(t('Create AI agent', 'Tạo AI agent'), 'plus', () => this.agentForm());
+        const toolbar = element('div', 'roster-list-toolbar');
+        toolbar.append(element('p', '', t('Configure each agent’s role, skills and AI provider.', 'Thiết lập vai trò, kỹ năng và provider AI riêng cho từng agent.')), create);
+        list.append(toolbar);
         if (!agents.length) list.append(element('p', 'roster-message', t('No AI agents yet. Create your first agent to start a conversation.', 'Chưa có AI agent. Tạo agent đầu tiên để bắt đầu một hội thoại.')));
 
         for (const agent of agents) {
@@ -361,10 +369,12 @@ class RosterDialog {
             heading.append(element('strong', '', agent.name), roleBadge(agent.role));
             description.append(heading,
                 element('small', '', (agent.purpose || t('No purpose set', 'Chưa đặt mục đích')) + ' · ' + (agent.provider || t('No provider selected', 'Chưa chọn provider'))));
+            if (agent.role && agent.skillIds) description.append(element('small', '', t(
+                `${agent.skillIds.length} skills enabled`, `${agent.skillIds.length} kỹ năng đã bật`)));
             if (agent.legacy) description.append(element('small', 'roster-muted', t('Imported from previous conversations', 'Nhập từ hội thoại cũ')));
             const actions = element('div', 'roster-actions');
             actions.append(iconButton(t('Open conversation', 'Mở hội thoại'), 'open', () => this.openAgent(agent)),
-                iconButton(t('Edit', 'Sửa'), 'edit', () => this.agentForm(agent), true),
+                iconButton(t('Edit', 'Sửa'), 'edit', () => this.agentForm(agent)),
                 iconButton(t('Delete', 'Xóa'), 'delete', () => this.confirmDelete(agent.name, () => this.binding.DeleteAgent(agent.id)), true));
             row.append(image, description, actions);
             list.append(row);
@@ -470,6 +480,7 @@ class RosterDialog {
     private form(
         title: string, save: () => Promise<unknown>, after?: () => void, submitLabel = t('Save', 'Lưu'),
     ): HTMLFormElement {
+        if (!this.modal) this.dialog.classList.add('roster-detail-view');
         const form = element('form', 'roster-form');
         this.title.textContent = title;
         this.dialog.setAttribute('aria-label', title);
@@ -507,7 +518,10 @@ class RosterDialog {
         const commands = element('div', 'roster-commands');
         commands.append(commandButton(t('Create project', 'Tạo dự án'), 'plus', () => this.projectForm()),
             commandButton(t('Add folder', 'Thêm thư mục'), 'folder', () => this.workspaceForm(projects)));
-        list.append(commands);
+        const toolbar = element('div', 'roster-list-toolbar roster-project-toolbar');
+        toolbar.append(element('p', '', t('Choose who works together in each project, then start a chat using that workspace.',
+            'Chọn đội ngũ cho từng dự án, rồi mở hội thoại trong workspace đó.')), commands);
+        list.append(toolbar);
 
         const standalone = workspaces.filter(workspace => !workspace.projectId);
         const byProject = new Map<string, StoredWorkspace[]>();
@@ -530,13 +544,20 @@ class RosterDialog {
             if (project.description) description.append(element('small', '', project.description));
             const actions = element('div', 'roster-actions');
             if (this.binding.ListProjectAgents && this.binding.SetProjectAgents) {
-                actions.append(iconButton(t('Team', 'Đội ngũ'), 'team', () => void this.projectTeam(project)));
+                const team = iconButton(t('Manage team', 'Quản lý đội ngũ'), 'team', () => void this.projectTeam(project));
+                team.classList.add('roster-team-action');
+                actions.append(team);
             }
             actions.append(iconButton(t('Add workspace', 'Thêm workspace'), 'plus', () => this.workspaceForm(projects, undefined, project.id), true),
                 iconButton(t('Edit', 'Sửa'), 'edit', () => this.projectForm(project), true),
                 iconButton(t('Delete', 'Xóa'), 'delete', () => this.confirmDelete(project.name, () => this.binding.DeleteProject(project.id)), true));
             row.append(icon('folder'), description, actions);
             wrapper.append(row);
+            if (this.binding.ListProjectAgents && this.binding.SetProjectAgents) {
+                const hint = element('p', 'roster-project-team-hint roster-muted', t('Set up this project’s team before asking a lead to delegate.',
+                    'Thiết lập đội ngũ cho dự án trước khi yêu cầu trưởng nhóm phân công.'));
+                wrapper.append(hint);
+            }
             const items = byProject.get(project.id) || [];
             if (!items.length) wrapper.append(element('p', 'roster-muted', t('No workspaces in this project yet.', 'Chưa có workspace trong project.')));
             for (const workspace of items) wrapper.append(this.workspaceRow(projects, workspace));
@@ -568,11 +589,19 @@ class RosterDialog {
             if (revision !== this.revision) return;
 
             const selected = new Set((members || []).map(agent => agent.id));
-            const form = this.form(t('Project team', 'Đội ngũ dự án'), () => setProjectAgents.call(this.binding, project.id, [...selected]));
+            const form = this.form(t('Project team', 'Đội ngũ dự án'), () => setProjectAgents.call(this.binding, project.id, [...selected]), undefined, t('Save team', 'Lưu đội ngũ'));
             const fields = element('div', 'roster-team');
             const summary = element('p', 'roster-muted');
+            const readiness = element('p', 'roster-team-readiness');
             const update = () => {
                 summary.textContent = t(`${selected.size} selected`, `Đã chọn ${selected.size}`);
+                const configured = (agents || []).filter(agent => selected.has(agent.id) && agent.provider && !agent.legacy);
+                const hasLead = configured.some(agent => agent.role === 'lead' && agent.skillIds?.includes('delegation'));
+                readiness.textContent = !hasLead
+                    ? t('Add a Lead with Delegation enabled and a configured provider.', 'Thêm trưởng nhóm đã bật kỹ năng phân công và có provider.')
+                    : configured.length < 2
+                        ? t('Choose at least one more agent with a provider.', 'Chọn ít nhất một agent khác có provider.')
+                        : t('Team selected. Save, open the project workspace and chat with the lead.', 'Đã chọn đội ngũ. Lưu, mở workspace dự án rồi chat với trưởng nhóm.');
             };
             update();
             fields.append(element('h4', '', project.name), element('p', 'roster-muted',
@@ -606,6 +635,7 @@ class RosterDialog {
                 fields.append(item);
             }
 
+            fields.append(readiness);
             form.prepend(fields);
             this.body.replaceChildren(form);
         } catch (error) {
@@ -633,14 +663,17 @@ class RosterDialog {
         name.required = true;
         const description = textarea(project?.description);
         const folder = this.folderField(project?.rootDir || '');
+        let saved: StoredProject;
+        const assignTeam = !project && !!this.binding.ListProjectAgents && !!this.binding.SetProjectAgents;
         const form = this.form(project ? t('Edit project', 'Sửa dự án') : t('Create project', 'Tạo dự án'), async () => {
             if (!folder.path.value) throw new Error(t('Choose a project folder.', 'Hãy chọn thư mục project.'));
             const input: ProjectInput = { name: name.value, description: description.value, rootDir: folder.path.value };
-            return project ? this.binding.UpdateProject(project.id, input) : this.binding.CreateProject(input);
-        });
+            saved = project ? await this.binding.UpdateProject(project.id, input) : await this.binding.CreateProject(input);
+        }, assignTeam ? () => void this.projectTeam(saved) : undefined,
+        assignTeam ? t('Create and choose team', 'Tạo và chọn đội ngũ') : t('Save', 'Lưu'));
         const fields = element('div', 'roster-fields');
         fields.append(labeled(t('Project name', 'Tên dự án'), name), labeled(t('Description', 'Mô tả'), description), folder.wrapper,
-            element('p', 'roster-muted', t('The root folder will be registered as a project workspace. No files will be moved or copied.', 'Thư mục gốc sẽ được đăng ký thành workspace trong project. Không di chuyển hoặc sao chép tệp.')));
+            element('p', 'roster-muted', t('Choose the actual project folder, not hidden settings or credential folders. Its root becomes a workspace; no files are moved.', 'Chọn thư mục dự án thật, không chọn thư mục cấu hình ẩn hoặc chứa thông tin xác thực. Thư mục gốc sẽ thành workspace; không di chuyển tệp.')));
         form.insertBefore(fields, form.lastChild);
         this.body.replaceChildren(form);
         name.focus();
@@ -687,16 +720,26 @@ export function installRosterControls(binding: RosterBinding): void {
     document.head.append(style);
 
     const dialog = new RosterDialog(binding);
-    window.addEventListener('clawen:manage-agents', () => dialog.open('agents'));
-    window.addEventListener('clawen:manage-projects', () => dialog.open('projects'));
+    function manage(event: Event, section: 'agents' | 'projects'): void {
+        const detail = (event as CustomEvent<{ agentId?: string; projectId?: string }>).detail;
+        if (document.getElementById('providerSettingsPage')) {
+            window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { ...detail, section } }));
+            return;
+        }
+
+        dialog.open(section, detail?.agentId, detail?.projectId);
+    }
+
+    window.addEventListener('clawen:manage-agents', event => manage(event, 'agents'));
+    window.addEventListener('clawen:manage-projects', event => manage(event, 'projects'));
     window.addEventListener('clawen:choose-workspace', () => dialog.open('choose'));
 }
 
-export function mountRosterSettings(host: HTMLElement, mode: 'agents' | 'projects', leave: () => void, agentId?: string): void {
+export function mountRosterSettings(host: HTMLElement, mode: 'agents' | 'projects', leave: () => void, agentId?: string, projectId?: string): void {
     if (!installedBinding) {
         host.append(element('p', 'roster-message', t('Open Clawen desktop to manage local data.', 'Mở Clawen desktop để quản lý dữ liệu cục bộ.')));
         return;
     }
 
-    new RosterDialog(installedBinding, host, leave).open(mode, agentId);
+    new RosterDialog(installedBinding, host, leave).open(mode, agentId, projectId);
 }
