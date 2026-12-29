@@ -1,6 +1,7 @@
 import { t, localizeStatic } from '../i18n.js';
 import { PRESENCE, desiredPresence, normalizeRoster, reservedDesk } from './runtime-presence.js';
 import { OfficeTeamProjection } from '../team-office-state.js';
+import { contactShadow, drawDarkZoneMaterial } from './zone-materials.js';
 
 localizeStatic(document);
 
@@ -520,12 +521,13 @@ function drawTakeawayCup(x,y){
 function drawCafePickupTable(){
  // A low white pedestal beside the coffee bar: the native parked mug's base
  // meets its actual surface at world (162,182).
- ctx.save();ctx.fillStyle='rgba(63,65,65,.09)';ctx.filter='blur(3px)';ctx.beginPath();ctx.ellipse(162,211,17,5,0,0,Math.PI*2);ctx.fill();ctx.restore();
- ctx.fillStyle='#d8dada';ctx.beginPath();ctx.ellipse(162,207,11,4,0,0,Math.PI*2);ctx.fill();
- const stem=ctx.createLinearGradient(157,0,167,0);stem.addColorStop(0,'#e0e1e1');stem.addColorStop(.5,'#f9faf9');stem.addColorStop(1,'#cfd2d2');
+ if(darkTheme)contactShadow(ctx,162,211,20,7,.34);
+ else{ctx.save();ctx.fillStyle='rgba(63,65,65,.09)';ctx.filter='blur(3px)';ctx.beginPath();ctx.ellipse(162,211,17,5,0,0,Math.PI*2);ctx.fill();ctx.restore();}
+ ctx.fillStyle=darkTheme?'#555959':'#d8dada';ctx.beginPath();ctx.ellipse(162,207,11,4,0,0,Math.PI*2);ctx.fill();
+ const stem=ctx.createLinearGradient(157,0,167,0);stem.addColorStop(0,darkTheme?'#4d5050':'#e0e1e1');stem.addColorStop(.5,darkTheme?'#888b89':'#f9faf9');stem.addColorStop(1,darkTheme?'#515654':'#cfd2d2');
  ctx.fillStyle=stem;ctx.fillRect(158,182,8,25);
- ctx.fillStyle='#e0e2e2';ctx.beginPath();ctx.ellipse(162,184,16,6,0,0,Math.PI*2);ctx.fill();
- ctx.fillStyle=darkTheme?'#82776e':'#fff';ctx.beginPath();ctx.ellipse(162,181,16,6,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=darkTheme?'#565c5b':'#e0e2e2';ctx.beginPath();ctx.ellipse(162,184,16,6,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle=darkTheme?'#949795':'#fff';ctx.beginPath();ctx.ellipse(162,181,16,6,0,0,Math.PI*2);ctx.fill();
 }
 const stationLayouts=new WeakMap();
 
@@ -620,26 +622,30 @@ function stationChair(d){
 
 function drawZone(z,staticOnly=false){
  if(z.prop){
-   // Existing Marvis props carry an opaque white render background. Multiply keeps their shadows
-   // on the continuous room floor without rectangular white cutouts.
-   ctx.save();ctx.globalCompositeOperation=darkTheme?'source-over':'multiply';ctx.filter=darkTheme?'none':'brightness(1.03239)';drawProp(z.prop,z.px,z.py,z.pw);ctx.restore();
+   // The legacy light-mode composite is unchanged. In dark mode, isolate
+   // furniture from its baked room panel and cast a shared floor shadow.
+   const darkMaterial=darkTheme&&drawDarkZoneMaterial(ctx,z.prop,extraProps[z.prop+'_dark'],z.px,z.py,z.pw);
+   if(!darkMaterial){
+     ctx.save();ctx.globalCompositeOperation='multiply';ctx.filter='brightness(1.03239)';drawProp(z.prop,z.px,z.py,z.pw);ctx.restore();
+   }
    if(z.id==='coffee')drawCafePickupTable();
    if(!staticOnly)drawZoneOverlay(z);
  }else{
    // White low-profile upholstered daybed; top and frame are distinct surfaces.
-   ctx.save();ctx.fillStyle='rgba(44,44,46,.12)';ctx.filter='blur(7px)';
-   ctx.beginPath();ctx.ellipse(163,670,104,15,-.06,0,Math.PI*2);ctx.fill();ctx.restore();
-   const base=ctx.createLinearGradient(0,610,0,674);base.addColorStop(0,darkTheme?'#77716c':'#dedfdf');base.addColorStop(.65,darkTheme?'#827c75':'#e8e9e9');base.addColorStop(1,darkTheme?'#514b47':'#d3d5d6');
+   if(darkTheme)contactShadow(ctx,163,670,115,28,.37);
+   else{ctx.save();ctx.fillStyle='rgba(44,44,46,.12)';ctx.filter='blur(7px)';
+    ctx.beginPath();ctx.ellipse(163,670,104,15,-.06,0,Math.PI*2);ctx.fill();ctx.restore();}
+   const base=ctx.createLinearGradient(0,610,0,674);base.addColorStop(0,darkTheme?'#53585b':'#dedfdf');base.addColorStop(.65,darkTheme?'#62686b':'#e8e9e9');base.addColorStop(1,darkTheme?'#353a3c':'#d3d5d6');
    ctx.fillStyle=base;ctx.beginPath();ctx.roundRect(65,592,200,83,13);ctx.fill();
-   const side=ctx.createLinearGradient(65,0,265,0);side.addColorStop(0,darkTheme?'#514d48':'#bcbfc0');side.addColorStop(.1,darkTheme?'#8d8176':'#e0e2e2');side.addColorStop(1,darkTheme?'#aaa095':'#f0f0f0');
+   const side=ctx.createLinearGradient(65,0,265,0);side.addColorStop(0,darkTheme?'#43484b':'#bcbfc0');side.addColorStop(.1,darkTheme?'#646a6b':'#e0e2e2');side.addColorStop(1,darkTheme?'#858b8c':'#f0f0f0');
    ctx.fillStyle=side;ctx.beginPath();ctx.roundRect(65,577,21,95,8);ctx.fill();
-   const mattress=ctx.createLinearGradient(0,554,0,653);mattress.addColorStop(0,darkTheme?'#aaa096':'#fff');mattress.addColorStop(.8,darkTheme?'#8f877e':'#f6f7f7');mattress.addColorStop(1,darkTheme?'#756e66':'#e8e9e9');
+   const mattress=ctx.createLinearGradient(0,554,0,653);mattress.addColorStop(0,darkTheme?'#868a89':'#fff');mattress.addColorStop(.8,darkTheme?'#696f70':'#f6f7f7');mattress.addColorStop(1,darkTheme?'#51595c':'#e8e9e9');
    ctx.fillStyle=mattress;ctx.beginPath();ctx.roundRect(78,553,184,100,15);ctx.fill();
-   ctx.strokeStyle='#e6e7e7';ctx.lineWidth=1;ctx.stroke();
+   ctx.strokeStyle=darkTheme?'#777d7d':'#e6e7e7';ctx.lineWidth=1;ctx.stroke();
    // Pillow under the head and subtle seam at the foot of the mattress.
    ctx.save();ctx.shadowColor='rgba(43,47,49,.13)';ctx.shadowBlur=5;ctx.shadowOffsetY=3;
-   const pillow=ctx.createLinearGradient(0,559,0,647);pillow.addColorStop(0,darkTheme?'#d6cdc3':'#fff');pillow.addColorStop(1,darkTheme?'#ada49b':'#f0f1f1');
-   ctx.fillStyle=pillow;ctx.beginPath();ctx.roundRect(105,559,58,88,13);ctx.fill();ctx.restore();ctx.strokeStyle='#e6e9e9';ctx.lineWidth=.8;ctx.beginPath();ctx.roundRect(105,559,58,88,13);ctx.stroke();
+   const pillow=ctx.createLinearGradient(0,559,0,647);pillow.addColorStop(0,darkTheme?'#a4a8a6':'#fff');pillow.addColorStop(1,darkTheme?'#858b89':'#f0f1f1');
+   ctx.fillStyle=pillow;ctx.beginPath();ctx.roundRect(105,559,58,88,13);ctx.fill();ctx.restore();ctx.strokeStyle=darkTheme?'#939895':'#e6e9e9';ctx.lineWidth=.8;ctx.beginPath();ctx.roundRect(105,559,58,88,13);ctx.stroke();
 
    if(!staticOnly)drawZoneOverlay(z);
 
@@ -682,21 +688,21 @@ function drawBedCover(a,amount){
  }
  // Lower drape at the foot/near edge conveys the thickness of spread bedding.
  ctx.save();ctx.shadowColor='rgba(54,68,75,.16)';ctx.shadowBlur=4+lift*.45;ctx.shadowOffsetY=2+lift*.5;
- ctx.fillStyle='#cddadd';ctx.beginPath();ctx.roundRect(left+3,top+8,w-2,h-4,11);ctx.fill();ctx.restore();
+ ctx.fillStyle=darkTheme?'#4e5c63':'#cddadd';ctx.beginPath();ctx.roundRect(left+3,top+8,w-2,h-4,11);ctx.fill();ctx.restore();
  const duvet=ctx.createLinearGradient(left,top,right,bottom);
- duvet.addColorStop(0,darkTheme?'#939d9e':'#f1f5f5');duvet.addColorStop(.25,darkTheme?'#78888a':'#e0eaec');duvet.addColorStop(.7,darkTheme?'#899799':'#e4edef');duvet.addColorStop(1,darkTheme?'#68777a':'#ccd9dd');
+ duvet.addColorStop(0,darkTheme?'#737f85':'#f1f5f5');duvet.addColorStop(.25,darkTheme?'#55636b':'#e0eaec');duvet.addColorStop(.7,darkTheme?'#66747c':'#e4edef');duvet.addColorStop(1,darkTheme?'#4d5c64':'#ccd9dd');
  ctx.save();ctx.shadowColor='rgba(62,75,83,.13)';ctx.shadowBlur=3;ctx.shadowOffsetY=1.5;ctx.fillStyle=duvet;shape();ctx.fill();ctx.restore();
  ctx.save();shape();ctx.clip();
  const bulge=ctx.createRadialGradient(left+w*.39,598+breath,5,left+w*.45,600+breath,48);
- bulge.addColorStop(0,a?'rgba(255,255,255,.66)':'rgba(255,255,255,.34)');bulge.addColorStop(.67,'rgba(255,255,255,.11)');bulge.addColorStop(1,'rgba(255,255,255,0)');
+ bulge.addColorStop(0,darkTheme?(a?'rgba(184,202,207,.17)':'rgba(184,202,207,.09)'):(a?'rgba(255,255,255,.66)':'rgba(255,255,255,.34)'));bulge.addColorStop(.67,darkTheme?'rgba(184,202,207,.04)':'rgba(255,255,255,.11)');bulge.addColorStop(1,'rgba(255,255,255,0)');
  ctx.fillStyle=bulge;ctx.fillRect(left,top-lift,w,h+lift);
  // The soft stitched upper hem is held up briefly as the cat tucks underneath.
- ctx.strokeStyle='#f7f9f9';ctx.lineWidth=3.8;ctx.beginPath();ctx.moveTo(left+6,top+11-lift);ctx.quadraticCurveTo(left+9,top+h*.48-lift*.6,left+6,bottom-10);ctx.stroke();
+ ctx.strokeStyle=darkTheme?'#89969b':'#f7f9f9';ctx.lineWidth=3.8;ctx.beginPath();ctx.moveTo(left+6,top+11-lift);ctx.quadraticCurveTo(left+9,top+h*.48-lift*.6,left+6,bottom-10);ctx.stroke();
  ctx.strokeStyle='rgba(153,174,181,.26)';ctx.lineWidth=.9;
  ctx.beginPath();ctx.moveTo(left+12,top+13-lift*.8);ctx.quadraticCurveTo(left+15,top+h*.52-lift*.45,left+11,bottom-11);ctx.stroke();
  // Barely visible seam near the lower edge rather than a rolled/folded band.
  ctx.strokeStyle='rgba(153,174,181,.21)';ctx.beginPath();ctx.moveTo(left+15,bottom-7);ctx.quadraticCurveTo(left+w*.55,bottom-5,right-11,bottom-7);ctx.stroke();ctx.restore();
- ctx.strokeStyle='#d4dfe1';ctx.lineWidth=.8;shape();ctx.stroke();
+ ctx.strokeStyle=darkTheme?'#64737b':'#d4dfe1';ctx.lineWidth=.8;shape();ctx.stroke();
 }
 function drawSleepZ(a,key='sleep'){
  const clip=manifest.clips[key],root=clip?.root||ROOT;
