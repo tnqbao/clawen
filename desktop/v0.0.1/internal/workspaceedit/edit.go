@@ -165,7 +165,9 @@ func Apply(ctx context.Context, scope Scope, review Review, grant Grant, consume
 	return applyReviewed(ctx, review, grant, consume)
 }
 
-func validateApply(scope Scope, review Review, grant Grant, consume ConsumeGrant, now time.Time) error {
+// ValidateReview verifies the complete immutable review without reading files.
+// Prepare and Apply still recheck live filesystem identity and bytes.
+func ValidateReview(scope Scope, review Review) error {
 	if err := validateScope(scope); err != nil {
 		return err
 	}
@@ -183,6 +185,14 @@ func validateApply(scope Scope, review Review, grant Grant, consume ConsumeGrant
 	}
 	if review.BeforeSHA256 != hashString(review.Before) || review.ChangeHash != reviewHash(review) {
 		return ErrConflict
+	}
+
+	return nil
+}
+
+func validateApply(scope Scope, review Review, grant Grant, consume ConsumeGrant, now time.Time) error {
+	if err := ValidateReview(scope, review); err != nil {
+		return err
 	}
 
 	if consume == nil || !validID(grant.ID) || grant.WorkspaceID != scope.WorkspaceID ||
