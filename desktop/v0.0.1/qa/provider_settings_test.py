@@ -19,7 +19,7 @@ MOCK = """
 
     const key = "clawen-test-provider-settings";
     const defaults = [
-        {id:"codex",name:"Codex",enabled:true,installed:true,executablePath:"/usr/bin/codex",source:"path"},
+        {id:"codex",name:"Codex",enabled:true,installed:true,executablePath:"C:/Program Files/WindowsApps/OpenAI.Codex_fixture/app/resources/codex.exe",source:"desktop-app"},
         {id:"claude",name:"Claude Code",enabled:false,installed:false,executablePath:"",source:"path"}
     ];
     let settings = JSON.parse(localStorage.getItem(key) || "null") || defaults;
@@ -81,8 +81,8 @@ MOCK = """
                 input.executablePath !== previous.executablePath) throw new Error("Path not authorized");
             const updated = {
                 ...previous, enabled:input.enabled,
-                source:input.executablePath ? "custom" : "path",
-                executablePath:input.executablePath || (input.id === "codex" ? "/usr/bin/codex" : ""),
+                source:input.executablePath ? "custom" : input.id === "codex" ? "desktop-app" : "path",
+                executablePath:input.executablePath || (input.id === "codex" ? defaults[0].executablePath : ""),
                 installed:!!input.executablePath || input.id === "codex"
             };
             settings = settings.map(p => p.id === input.id ? updated : p);
@@ -165,6 +165,7 @@ def verify_settings(page):
     codex = dialog.locator('.provider-card[data-provider="codex"]')
     claude = dialog.locator('.provider-card[data-provider="claude"]')
     expect(codex).to_contain_text("Đã phát hiện CLI")
+    expect(codex).to_contain_text("Đi kèm ứng dụng desktop")
     expect(claude).to_contain_text("Đã tắt")
     expect(dialog.locator(".provider-card")).to_have_count(2)
 
@@ -181,7 +182,7 @@ def verify_settings(page):
     page.screenshot(path=str(ROOT / "qa/provider-settings-editor.png"))
 
     dialog.locator("#providerPickExecutable").click()
-    expect(dialog.locator("#providerExecutablePath")).to_contain_text("PATH")
+    expect(dialog.locator("#providerExecutablePath")).to_contain_text("Tự động phát hiện")
     assert page.evaluate("providerTest.calls.save.length") == 0
 
     page.evaluate("providerTest.choose('/opt/claude/bin/claude')")
