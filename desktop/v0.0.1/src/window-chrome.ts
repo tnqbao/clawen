@@ -1,4 +1,4 @@
-import { t } from "./i18n.js";
+import { translate } from './i18n.js';
 
 interface WindowRuntime {
     WindowMinimise(): void;
@@ -60,14 +60,14 @@ function install(runtime: WindowRuntime): void {
     chrome.id = 'nativeWindowChrome';
     chrome.className = 'native-window-controls';
     chrome.setAttribute('role', 'group');
-    chrome.setAttribute('aria-label', t("Window controls", "Điều khiển cửa sổ"));
+    chrome.setAttribute('aria-label', translate('window_chrome_window_controls'));
 
     const grip = document.createElement('div');
     grip.className = 'window-drag-grip';
-    grip.title = t("Drag to move window", "Kéo để di chuyển cửa sổ");
-    const minimise = action('windowMinimise', t("Minimize window", "Thu nhỏ cửa sổ"), icons.minimise, () => runtime.WindowMinimise());
-    const maximise = action('windowMaximise', t("Maximize window", "Phóng to cửa sổ"), icons.maximise, toggleMaximise);
-    const close = action('windowClose', t("Close Clawen", "Đóng Clawen"), icons.close, () => runtime.Quit());
+    grip.title = translate('window_chrome_drag_to_move_window');
+    const minimise = action('windowMinimise', translate('window_chrome_minimize_window'), icons.minimise, () => runtime.WindowMinimise());
+    const maximise = action('windowMaximise', translate('window_chrome_maximize_window'), icons.maximise, toggleMaximise);
+    const close = action('windowClose', translate('window_chrome_close_clawen'), icons.close, () => runtime.Quit());
     close.classList.add('window-control-close');
     chrome.append(grip, minimise, maximise, close);
     grip.addEventListener('dblclick', toggleMaximise);
@@ -81,7 +81,7 @@ function install(runtime: WindowRuntime): void {
     async function updateMaximised(): Promise<void> {
         try {
             const expanded = await runtime.WindowIsMaximised();
-            const label = expanded ? t("Restore window size", "Khôi phục kích thước cửa sổ") : t("Maximize window", "Phóng to cửa sổ");
+            const label = expanded ? translate('window_chrome_restore_window_size') : translate('window_chrome_maximize_window');
             maximise.title = label;
             maximise.setAttribute('aria-label', label);
             maximise.setAttribute('aria-pressed', String(expanded));

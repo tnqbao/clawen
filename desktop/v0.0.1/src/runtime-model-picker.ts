@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import { providerMark } from './provider-mark.js';
 import { create } from './runtime-chat-view.js';
 import { providerAvailable, type Provider } from './runtime-client.js';
@@ -75,12 +75,12 @@ function samePickerState(previous: PickerState, next: PickerState): boolean {
 
 export function effortLabel(value: string): string {
     switch (value) {
-        case 'low': return t('Low', 'Thấp');
-        case 'medium': return t('Medium', 'Vừa');
-        case 'high': return t('High', 'Cao');
-        case 'xhigh': return t('Extra high', 'Rất cao');
-        case 'max': return t('Max', 'Tối đa');
-        default: return t('Default', 'Mặc định');
+        case 'low': return translate('runtime_model_picker_low');
+        case 'medium': return translate('runtime_model_picker_medium');
+        case 'high': return translate('runtime_model_picker_high');
+        case 'xhigh': return translate('runtime_model_picker_extra_high');
+        case 'max': return translate('runtime_model_picker_max');
+        default: return translate('runtime_model_picker_default');
     }
 }
 
@@ -128,12 +128,12 @@ export class ModelPicker {
 
     constructor() {
         this.input.type = 'search';
-        this.input.placeholder = t('Search models…', 'Tìm model…');
-        this.input.setAttribute('aria-label', t('Search models', 'Tìm model'));
+        this.input.placeholder = translate('runtime_model_picker_search_models');
+        this.input.setAttribute('aria-label', translate('runtime_model_picker_search_models_alternative'));
         this.choices.setAttribute('role', 'group');
-        this.choices.setAttribute('aria-label', t('Models', 'Model'));
+        this.choices.setAttribute('aria-label', translate('runtime_model_picker_models'));
         this.effort.setAttribute('role', 'group');
-        const effortTitle = t('Reasoning effort', 'Mức suy luận');
+        const effortTitle = translate('runtime_model_picker_reasoning_effort');
         this.effort.setAttribute('aria-label', effortTitle);
         const effortHeader = create('div', 'model-effort-header');
         effortHeader.append(create('strong', 'model-section-label', effortTitle), this.effortCurrent);
@@ -142,7 +142,7 @@ export class ModelPicker {
         this.effortSlider.step = '1';
         this.effortSlider.setAttribute('aria-label', effortTitle);
         const effortEnds = create('div', 'model-effort-ends');
-        effortEnds.append(create('span', '', t('Default', 'Mặc định')), this.effortLast);
+        effortEnds.append(create('span', '', translate('runtime_model_picker_default')), this.effortLast);
         this.effort.append(effortHeader, this.effortSlider, effortEnds);
         this.effortSlider.addEventListener('input', () => this.updateEffortValue());
         this.effortSlider.addEventListener('change', () => this.commitEffort());
@@ -174,10 +174,10 @@ export class ModelPicker {
         this.state = state;
         this.root.hidden = state.teamManaged || !state.provider || !state.supported;
         const model = state.capabilities?.models.find(item => item.id === state.model);
-        const selected = model?.label || state.model || t('Default model', 'Model mặc định');
+        const selected = model?.label || state.model || translate('runtime_model_picker_default_model');
         const name = selected + (state.effort ? ' · ' + effortLabel(state.effort) : '');
         this.summary.title = (state.provider?.name || '') + ' · ' + name;
-        this.summary.setAttribute('aria-label', t('Select model', 'Chọn model') + ': ' + this.summary.title);
+        this.summary.setAttribute('aria-label', translate('runtime_model_picker_select_model') + ': ' + this.summary.title);
         if (previous && samePickerState(previous, state)) return;
 
         if (previous && previous.tabId !== state.tabId) {
@@ -195,7 +195,7 @@ export class ModelPicker {
         this.summary.replaceChildren();
         if (state.provider) this.summary.append(providerMark(state.provider.id));
         this.summary.append(create('span', 'model-summary-label', name), chevron());
-        this.heading.replaceChildren(create('strong', '', state.provider?.name || t('Model', 'Model')), create('span', '', t('Chat model', 'Model hội thoại')));
+        this.heading.replaceChildren(create('strong', '', state.provider?.name || translate('runtime_model_picker_model')), create('span', '', translate('runtime_model_picker_chat_model')));
         this.renderChoices();
         this.renderEffort();
         if (action && this.root.open) {
@@ -215,34 +215,34 @@ export class ModelPicker {
         this.input.hidden = !models.length || !available;
         this.input.disabled = state.loading;
         const buttons: HTMLElement[] = [];
-        const defaultLabel = t('Provider default', 'Mặc định provider');
+        const defaultLabel = translate('runtime_model_picker_provider_default');
         if (match(defaultLabel)) buttons.push(choice(modelAction.model, '', defaultLabel, !state.model, disabled));
         for (const model of models) {
             if (!match(model.label + ' ' + model.id)) continue;
             const button = choice(modelAction.model, model.id, model.label, state.model === model.id, disabled);
             button.title = model.id;
             if (model.availability === 'unknown') {
-                button.append(create('small', 'model-choice-source', t('Access unverified', 'Chưa xác minh quyền')));
+                button.append(create('small', 'model-choice-source', translate('runtime_model_picker_access_unverified')));
             }
             buttons.push(button);
         }
 
-        if (!buttons.length) buttons.push(create('p', 'pane-options-empty', t('No matching models.', 'Không tìm thấy model phù hợp.')));
+        if (!buttons.length) buttons.push(create('p', 'pane-options-empty', translate('runtime_model_picker_no_matching_models')));
         this.choices.replaceChildren(...buttons);
 
         let note = '';
-        if (!available) note = t('CLI unavailable. Check Provider settings.', 'CLI chưa khả dụng. Kiểm tra Cài đặt provider.');
-        else if (state.locked) note = t('This session has started. New chats can use different model settings.', 'Phiên đã bắt đầu. Tạo chat mới để đổi model.');
-        else if (state.busy) note = t('Wait until the current request finishes.', 'Chờ yêu cầu hiện tại hoàn tất.');
-        else if (state.loading) note = t('Checking the local model catalog…', 'Đang kiểm tra danh mục model trên máy…');
-        else if (state.unavailable) note = t('Could not check the model catalog. The saved setting is unchanged.', 'Không kiểm tra được danh mục model. Giữ nguyên cài đặt đã lưu.');
-        else if (state.model && !models.some(model => model.id === state.model)) note = t('Saved model is not in the current catalog. Select another or use the default.', 'Model đã lưu không có trong danh mục hiện tại. Chọn model khác hoặc mặc định.');
-        else if (state.capabilities?.source === 'local-cache') note = t('Local CLI catalog · actual account access is not verified.', 'Danh mục CLI trên máy · chưa xác minh quyền tài khoản.');
-        else if (state.capabilities?.source === 'documented') note = t('Documented CLI models · actual account access is not verified.', 'Model được CLI công bố · chưa xác minh quyền tài khoản.');
-        else note = t('No verified model list. The CLI chooses its default.', 'Chưa có danh mục model đã xác minh. CLI tự chọn mặc định.');
+        if (!available) note = translate('runtime_model_picker_cli_unavailable_check_provider_settings');
+        else if (state.locked) note = translate('runtime_model_picker_this_session_has_started_new_chats_can');
+        else if (state.busy) note = translate('runtime_model_picker_wait_until_the_current_request_finishes');
+        else if (state.loading) note = translate('runtime_model_picker_checking_the_local_model_catalog');
+        else if (state.unavailable) note = translate('runtime_model_picker_could_not_check_the_model_catalog_the');
+        else if (state.model && !models.some(model => model.id === state.model)) note = translate('runtime_model_picker_saved_model_is_not_in_the_current');
+        else if (state.capabilities?.source === 'local-cache') note = translate('runtime_model_picker_local_cli_catalog_actual_account_access_is');
+        else if (state.capabilities?.source === 'documented') note = translate('runtime_model_picker_documented_cli_models_actual_account_access_is');
+        else note = translate('runtime_model_picker_no_verified_model_list_the_cli_chooses');
         this.note.textContent = note;
         if (state.locked && !state.teamManaged) {
-            const button = create('button', 'model-new-chat', t('New chat to change model', 'Chat mới để đổi model')) as HTMLButtonElement;
+            const button = create('button', 'model-new-chat', translate('runtime_model_picker_new_chat_to_change_model')) as HTMLButtonElement;
             button.type = 'button';
             button.dataset.action = modelAction.newChat;
             this.note.append(button);
@@ -286,8 +286,8 @@ export class ModelPicker {
         // Default is a separate request option, not a fabricated effort level.
         this.effortSteps = ['', ...model.efforts];
         this.effortDefault = model.defaultEffort
-            ? t('Default', 'Mặc định') + ' · ' + effortLabel(model.defaultEffort)
-            : t('Default', 'Mặc định');
+            ? translate('runtime_model_picker_default') + ' · ' + effortLabel(model.defaultEffort)
+            : translate('runtime_model_picker_default');
         const disabled = modelSelectionDisabled(state);
         const selected = this.effortSteps.indexOf(state.effort ?? '');
         this.effortSlider.max = String(this.effortSteps.length - 1);

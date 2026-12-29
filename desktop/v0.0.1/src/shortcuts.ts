@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 
 export type ShortcutScope = 'chat' | 'composer' | 'workspace';
 
@@ -14,38 +14,38 @@ export interface KeyBinding {
 export const SHORTCUTS = {
     closeChat: {
         key: 'w', scope: 'chat',
-        label: t('Close focused chat', 'Đóng hội thoại đang chọn'),
-        description: t('Closes the tab, not the application or stored conversation.', 'Đóng tab, không đóng ứng dụng hay xóa hội thoại đã lưu.'),
+        label: translate('shortcuts_close_focused_chat'),
+        description: translate('shortcuts_closes_the_tab_not_the_application_or'),
     },
     newChat: {
         key: 'n', scope: 'chat',
-        label: t('New chat', 'Hội thoại mới'),
-        description: t('Create a chat with the selected agent.', 'Tạo hội thoại với agent đang chọn.'),
+        label: translate('shortcuts_new_chat'),
+        description: translate('shortcuts_create_a_chat_with_the_selected_agent'),
     },
     nextChat: {
         key: 'Tab', scope: 'chat',
-        label: t('Next chat tab', 'Tab hội thoại tiếp theo'),
-        description: t('Move to the next tab in the focused pane.', 'Chuyển sang tab tiếp theo trong khung đang chọn.'),
+        label: translate('shortcuts_next_chat_tab'),
+        description: translate('shortcuts_move_to_the_next_tab_in_the'),
     },
     previousChat: {
         key: 'Tab', shift: true, scope: 'chat',
-        label: t('Previous chat tab', 'Tab hội thoại trước'),
-        description: t('Move to the previous tab in the focused pane.', 'Chuyển về tab trước trong khung đang chọn.'),
+        label: translate('shortcuts_previous_chat_tab'),
+        description: translate('shortcuts_move_to_the_previous_tab_in_the'),
     },
     sendMessage: {
         key: 'Enter', modifier: 'none', scope: 'composer',
-        label: t('Send message', 'Gửi tin nhắn'),
-        description: t('Shift+Enter inserts a new line.', 'Shift+Enter để xuống dòng.'),
+        label: translate('shortcuts_send_message'),
+        description: translate('shortcuts_shift_enter_inserts_a_new_line'),
     },
     settings: {
         key: ',', scope: 'workspace',
-        label: t('Open settings', 'Mở cài đặt'),
-        description: t('Show application settings.', 'Mở trang cài đặt ứng dụng.'),
+        label: translate('shortcuts_open_settings'),
+        description: translate('shortcuts_show_application_settings'),
     },
     terminal: {
         key: '`', scope: 'workspace',
-        label: t('Toggle terminal', 'Ẩn / hiện terminal'),
-        description: t('Show or hide the local terminal from the workspace.', 'Ẩn hoặc hiện terminal cục bộ từ workspace.'),
+        label: translate('shortcuts_toggle_terminal'),
+        description: translate('shortcuts_show_or_hide_the_local_terminal_from'),
     },
 } as const satisfies Record<string, KeyBinding>;
 

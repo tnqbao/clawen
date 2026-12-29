@@ -1,17 +1,17 @@
-import { locale, t } from './i18n.js';
+import { formatLocale, translate } from './i18n.js';
 import type { TokenUsage } from './runtime-client.js';
 
 export function usageLabel(usage?: TokenUsage): string {
     if (!usage) return '';
 
-    const formatter = new Intl.NumberFormat(locale() === 'vi' ? 'vi-VN' : 'en-US');
+    const formatter = new Intl.NumberFormat(formatLocale());
     const fields: [number | undefined, string][] = [
         [usage.inputTokens, usage.inputIncludesCache
-            ? t('Input (includes cache)', 'Đầu vào (gồm cache)')
-            : t('Uncached input', 'Đầu vào chưa cache')],
-        [usage.outputTokens, t('Output', 'Đầu ra')],
-        [usage.cacheReadInputTokens, t('Cache read', 'Đọc cache')],
-        [usage.cacheWriteInputTokens, t('Cache write', 'Ghi cache')],
+            ? translate('token_usage_input_includes_cache')
+            : translate('token_usage_uncached_input')],
+        [usage.outputTokens, translate('token_usage_output')],
+        [usage.cacheReadInputTokens, translate('token_usage_cache_read')],
+        [usage.cacheWriteInputTokens, translate('token_usage_cache_write')],
     ];
 
     const labels: string[] = [];

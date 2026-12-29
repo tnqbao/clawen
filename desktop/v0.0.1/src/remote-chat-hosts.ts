@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import { errorText, type Provider, type RuntimeBinding } from './runtime-client.js';
 import type { Host } from './host-settings.js';
 import type { ChatTab } from './runtime-workspace.js';
@@ -99,7 +99,7 @@ export class RemoteChatHosts {
     }
 
     name(tab: ChatTab): string {
-        return this.host(tab)?.name || t('Remote host', 'Máy từ xa');
+        return this.host(tab)?.name || translate('remote_chat_hosts_remote_host');
     }
 
     render(view: RemoteView, tab: ChatTab, session: ChatSession | undefined, locked: boolean): void {
@@ -108,8 +108,8 @@ export class RemoteChatHosts {
 
         const active = this.host(tab);
         const result = this.probeFor(tab);
-        const options = [['', t('Local', 'Máy này')], ...this.hosts.map(host => [host.id, host.name + ' · ' + host.kind.toUpperCase()])];
-        if (tab.hostId && !active) options.push([tab.hostId, t('Unavailable remote host', 'Máy từ xa không khả dụng')]);
+        const options = [['', translate('remote_chat_hosts_local')], ...this.hosts.map(host => [host.id, host.name + ' · ' + host.kind.toUpperCase()])];
+        if (tab.hostId && !active) options.push([tab.hostId, translate('remote_chat_hosts_unavailable_remote_host')]);
 
         const signature = JSON.stringify(options);
         if (view.hostSelect.dataset.options !== signature) {
@@ -125,27 +125,27 @@ export class RemoteChatHosts {
         view.hostSelect.disabled = !!session || locked || !this.supported();
         view.hostProbe.hidden = !tab.hostId;
         view.hostProbe.disabled = locked || !!result?.busy || !this.canProbe(active) || !!session?.remoteResumeBlocked;
-        view.hostProbe.textContent = result?.busy ? t('Checking…', 'Đang kiểm tra…') : t('Discover CLI', 'Tìm CLI');
+        view.hostProbe.textContent = result?.busy ? translate('remote_chat_hosts_checking') : translate('remote_chat_hosts_discover_cli');
         if (!tab.hostId) {
             view.hostNotice.textContent = this.error;
             return;
         }
 
-        let notice = t('Choose a saved host and discover its CLI.', 'Chọn máy đã lưu và tìm CLI trên máy đó.');
+        let notice = translate('remote_chat_hosts_choose_a_saved_host_and_discover_its');
         if (session?.remoteResumeBlocked || session?.status === 'interrupted') {
-            notice = t('Remote completion was not confirmed. Start a new chat.', 'Chưa xác nhận máy từ xa hoàn tất. Tạo hội thoại mới.');
+            notice = translate('remote_chat_hosts_remote_completion_was_not_confirmed_start_a');
         } else if (!active) {
-            notice = t('Saved host is missing. This chat will not switch to Local.', 'Không tìm thấy máy đã lưu. Hội thoại không tự chuyển về máy này.');
+            notice = translate('remote_chat_hosts_saved_host_is_missing_this_chat_will');
         } else if (!this.canProbe(active)) {
-            notice = t('Remote helper or SSH username is missing.', 'Thiếu công cụ kết nối hoặc tên người dùng SSH.');
+            notice = translate('remote_chat_hosts_remote_helper_or_ssh_username_is_missing');
         } else if (result?.error) {
             notice = result.error;
         } else if (result?.busy) {
-            notice = t('Checking CLI on the selected remote host…', 'Đang kiểm tra CLI trên máy từ xa đã chọn…');
+            notice = translate('remote_chat_hosts_checking_cli_on_the_selected_remote_host');
         } else if (result) {
             notice = result.providers.some(provider => provider.installed && provider.enabled !== false)
-                ? t('CLI detected; remote sign-in is not verified. Read-only, default model.', 'Đã phát hiện CLI; chưa xác minh đăng nhập. Chỉ đọc, model mặc định.')
-                : t('No supported CLI detected on this remote host.', 'Không phát hiện CLI được hỗ trợ trên máy từ xa.');
+                ? translate('remote_chat_hosts_cli_detected_remote_sign_in_is_not')
+                : translate('remote_chat_hosts_no_supported_cli_detected_on_this_remote');
         }
 
         view.hostNotice.textContent = [session?.workingDir || active?.projectPath, notice].filter(Boolean).join(' · ');

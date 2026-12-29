@@ -4,3 +4,5 @@
 /frontend/terminal/vendor/
 /frontend/chat/vendor/
 /branding_windows_amd64.syso
+/frontend/locales/
+/src/locales/generated.ts
