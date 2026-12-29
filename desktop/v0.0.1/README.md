@@ -1,4 +1,4 @@
-# Clawen 0.0.3 — local agent workspace
+# Clawen 0.0.4 — local agent workspace
 
 Clawen connects installed agent CLIs to a Wails desktop chat and 2.5D office.
 The same Go/TypeScript project directory is retained from 0.0.1; the version
@@ -22,10 +22,21 @@ lives in package metadata rather than a duplicate source tree.
   conversations and optional office view. Head-only static chat avatars and
   original animated mascots only during actual startup or skippable first-run
   onboarding; V4 office, HiDPI rendering and 50 clips remain intact.
+- V0.0.4: per-conversation requested model and supported reasoning effort,
+  saved with each turn. Once the provider session starts, open a new chat to
+  change these options. Catalog entries are not evidence of account access.
+- Duplicate or branch completed local conversations; the new conversation
+  starts without a shared provider resume ID and uses bounded inherited
+  context on its first turn. Team-managed sessions cannot be forked.
+- Workspace host profiles for Local, WSL and SSH, with explicit path checks.
+  Only Local supports runtime execution; see [workspace hosts](docs/workspace-hosts.md).
 
 The chat runtime uses conservative read-only/plan provider modes. It does not
 grant arbitrary agent writes, bypass approvals, install or authenticate CLI
-tools, or provision remote worktrees. V0.0.3 adds explicit project team proposals, approval, isolated read-only provider attempts, durable status and reports. Reviewed single-file edits are available only on supported Linux filesystems after explicit approval; Windows remains read-only. See
+tools, or provision remote worktrees. Team proposals, approval, isolated
+read-only provider attempts, durable status and reports remain available.
+Reviewed scoped edits to existing files require explicit approval and apply
+on supported Linux and Windows filesystems only. See
 [provider notes](internal/agentcli/README.md) and [terminal notes](docs/local-terminal.md).
 
 ## Build and run
@@ -49,7 +60,7 @@ Debian package (optional; resource conversion also requires Pillow):
 `./packaging/build-deb.sh`.
 
 Windows amd64 portable cross-build from Linux: `./packaging/build-windows.sh`.
-This emits the executable and SHA256SUMS in `build/windows-0.0.3/`; Windows must
+This emits the executable and SHA256SUMS in `build/windows-0.0.4/`; Windows must
 have the Edge WebView2 runtime. The optional `--installer` flag additionally
 builds the NSIS setup executable if NSIS is available.
 
