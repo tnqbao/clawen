@@ -40,7 +40,7 @@ def run():
             while strip.locator(".pane-tab:not(.tab-active)").count():
                 strip.locator(".pane-tab:not(.tab-active) .pane-tab-close").first.click()
             expect(tab.locator('[role=tab]')).to_have_attribute("aria-label",TITLE+" · Ready")
-            expect(tab.locator('.pane-tab-close')).to_have_attribute("title","Close chat "+TITLE)
+            expect(tab.locator('.pane-tab-close')).to_have_attribute("title","Close chat "+TITLE+" (Ctrl/⌘+W)")
             baseline=geometry(tab)
             assert baseline["closeRight"]<=0 and baseline["closeY"]>=0 and baseline["labelRight"]<=1,baseline
             assert baseline["titleScroll"]>baseline["titleClient"] and baseline["titleOverflow"]=="ellipsis",baseline
