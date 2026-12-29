@@ -155,3 +155,9 @@ func (r *Runtime) RequestTeamReport(input teamdomain.RunCommand) (teamdomain.Sna
 		return s.RequestReport(ctx, input)
 	})
 }
+
+func (r *Runtime) CancelTeamReport(id string) (teamdomain.Snapshot, error) {
+	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) (teamdomain.Snapshot, error) {
+		return s.CancelReport(ctx, id)
+	})
+}

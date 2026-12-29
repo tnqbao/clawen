@@ -16,9 +16,9 @@ import (
 )
 
 type fixtureRegistry struct {
-	plan    string
-	starts  chan agentcli.Request
-	control chan struct{}
+	plan     string
+	starts   chan agentcli.Request
+	controls map[agentcli.ProviderID]chan struct{}
 }
 
 func (f *fixtureRegistry) Providers() []agentcli.Provider {
@@ -42,7 +42,7 @@ func (f *fixtureRegistry) Prepare(request agentcli.Request) (agentcli.RunFunc, e
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-f.control:
+			case <-f.controls[request.Provider]:
 				emit(agentcli.Event{Kind: agentcli.TextDelta, Text: "actual result"})
 			}
 		}
@@ -100,7 +100,7 @@ func setup(t *testing.T) fixture {
 		{ID: "b", WorkerAgentID: b.ID, Goal: "review", Deliverable: "summary"},
 		{ID: "c", WorkerAgentID: a.ID, Goal: "followup", Deliverable: "result", Dependencies: []string{"b"}},
 	}})
-	registry := &fixtureRegistry{plan: string(plan), starts: make(chan agentcli.Request, 32), control: make(chan struct{}, 4)}
+	registry := &fixtureRegistry{plan: string(plan), starts: make(chan agentcli.Request, 32), controls: map[agentcli.ProviderID]chan struct{}{"codex": make(chan struct{}, 4), "claude": make(chan struct{}, 4)}}
 	runtime, err := agentruntime.New(store, registry, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -192,7 +192,7 @@ func TestApprovedTeamMixedProvidersCancellationRetryAndReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.registry.control <- struct{}{}
+	f.registry.controls["codex"] <- struct{}{}
 	var state teamdomain.Snapshot
 	await(t, func() bool {
 		state, err = f.team.Snapshot(ctx, snapshot.Run.ID)
@@ -214,12 +214,12 @@ func TestApprovedTeamMixedProvidersCancellationRetryAndReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.registry.control <- struct{}{}
+	f.registry.controls["claude"] <- struct{}{}
 	request = awaitStart(t, f.registry.starts)
 	if request.Provider != "codex" || !strings.Contains(request.Prompt, "actual result") {
 		t.Fatalf("dependent result missing: %+v", request)
 	}
-	f.registry.control <- struct{}{}
+	f.registry.controls["codex"] <- struct{}{}
 	await(t, func() bool {
 		state, err = f.team.Snapshot(ctx, snapshot.Run.ID)
 		if err != nil {
@@ -319,5 +319,67 @@ func TestInvalidLeadOutputNeverCreatesExecutableProposal(t *testing.T) {
 	runs, err := f.team.ListRuns(ctx, "")
 	if err != nil || len(runs) != 0 {
 		t.Fatalf("unexpected runs %v %v", runs, err)
+	}
+}
+
+func TestWaitingApprovalOccupiesWorkerUntilResolved(t *testing.T) {
+	ctx := context.Background()
+	f := setup(t)
+	proposal := collect(t, f)
+	approved, err := f.store.DecideTeamRun(ctx, teamdomain.RunDecision{RunID: proposal.Run.ID, Revision: proposal.Run.Revision, Approve: true, Key: "approve"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var attempt teamdomain.Attempt
+	session, turn, err := f.runtime.StartTeamTurn(ctx, chatstore.SessionInput{AgentID: approved.Tasks[0].WorkerAgentID, WorkspaceID: approved.Run.WorkspaceID}, "manual fixture", func(session chatstore.Session, turn chatstore.Turn) error {
+		var err error
+		attempt, err = f.store.StartTeamAttempt(ctx, teamdomain.StartAttempt{TaskID: approved.Tasks[0].ID, Provider: session.Provider, Key: "start-waiting"})
+		if err != nil {
+			return err
+		}
+		attempt, err = f.store.BindTeamAttempt(ctx, teamdomain.BindAttempt{AttemptID: attempt.ID, SessionID: session.ID, TurnID: turn.ID, Key: "bind-waiting"})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = awaitStart(t, f.registry.starts)
+	f.registry.controls["codex"] <- struct{}{}
+	await(t, func() bool {
+		msg, err := f.runtime.TeamTurn(ctx, session.ID, turn.ID)
+		return err == nil && msg.Status == chatstore.StatusCompleted
+	})
+	_, err = f.store.FinishTeamAttempt(ctx, teamdomain.FinishAttempt{AttemptID: attempt.ID, Status: teamdomain.WaitingApproval, Result: "reviewed output", Key: "waiting"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	restarted := f.team
+	if _, err := restarted.ResumeRun(ctx, approved.Run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if request := awaitStart(t, f.registry.starts); request.Provider != "claude" {
+		t.Fatalf("wrong free worker: %s", request.Provider)
+	}
+	f.registry.controls["claude"] <- struct{}{}
+	await(t, func() bool {
+		current, err := restarted.Snapshot(ctx, approved.Run.ID)
+		return err == nil && current.Tasks[1].Status == teamdomain.Completed
+	})
+	select {
+	case <-f.registry.starts:
+		t.Fatal("waiting-approval worker launched duplicate")
+	case <-time.After(2 * pollInterval):
+	}
+	state, err := restarted.Snapshot(ctx, approved.Run.ID)
+	if err != nil || state.Tasks[2].Status != teamdomain.Queued {
+		t.Fatalf("waiting worker falsely failed queued task: %+v %v", state.Tasks, err)
+	}
+	if _, err := restarted.CancelTask(ctx, teamdomain.TaskCommand{TaskID: approved.Tasks[0].ID, Key: "resolve-waiting"}); err != nil {
+		t.Fatal(err)
+	}
+	if request := awaitStart(t, f.registry.starts); request.Provider != "codex" {
+		t.Fatalf("worker not released")
 	}
 }
