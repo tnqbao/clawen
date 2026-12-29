@@ -221,3 +221,43 @@ func TestForkContextBounded(t *testing.T) {
 		t.Fatalf("bounded context mismatch: size %d truncated %t %t", len(text), truncated, fork.ForkContextTruncated)
 	}
 }
+
+func TestForkRejectsPendingLinkedTeamRun(t *testing.T) {
+	ctx := context.Background()
+	f := makeTeamFixture(t, filepath.Join(t.TempDir(), "history.sqlite"))
+	source, err := f.store.CreateSession(ctx, SessionInput{AgentID: f.lead.ID, Provider: f.lead.Provider, WorkspaceID: f.workspace.ID})
+	must(t, err)
+	completedForkTurn(t, f.store, source.ID, "one", "answer")
+	run := f.propose(t)
+	_, err = f.store.db.ExecContext(ctx, "UPDATE team_runs SET source_session_id=? WHERE id=?", source.ID, run.Run.ID)
+	must(t, err)
+	_, err = f.store.ForkSession(ctx, ForkInput{SessionID: source.ID})
+	wantError(t, err, ErrForkUnavailable)
+
+	_, err = f.store.db.ExecContext(ctx, "UPDATE team_runs SET status='rejected' WHERE id=?", run.Run.ID)
+	must(t, err)
+	fork, err := f.store.ForkSession(ctx, ForkInput{SessionID: source.ID})
+	must(t, err)
+	var count int
+	must(t, f.store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM team_runs WHERE source_session_id=?", fork.ID).Scan(&count))
+	if count != 0 {
+		t.Fatal("team run linked to copied chat")
+	}
+}
+
+func TestForkMetadataListQueriesUseIndexes(t *testing.T) {
+	s := openTestStore(t, filepath.Join(t.TempDir(), "history.sqlite"))
+	for _, q := range []struct {
+		filter string
+		args   []any
+		index  string
+	}{
+		{"", nil, "sessions_updated"},
+		{" WHERE agent_id=?", []any{"black"}, "sessions_agent_updated"},
+	} {
+		plan := explainQuery(t, s, "SELECT "+forkReadColumns+forkReadJoin+q.filter+" ORDER BY sessions.updated_at DESC,sessions.id", q.args)
+		if !strings.Contains(plan, q.index) || strings.Contains(plan, "TEMP B-TREE") {
+			t.Fatalf("expected indexed list: %s", plan)
+		}
+	}
+}
