@@ -128,13 +128,14 @@ type TaskSpec struct {
 }
 
 type CreateRun struct {
-	ProjectRouted   bool       `json:"projectRouted"`
-	SourceSessionID string     `json:"sourceSessionId,omitempty"`
-	LeadAgentID     string     `json:"leadAgentId"`
-	WorkspaceID     string     `json:"workspaceId"`
-	LeadSessionID   string     `json:"leadSessionId"`
-	Goal            string     `json:"goal"`
-	Tasks           []TaskSpec `json:"tasks"`
+	AutoDispatchReadOnly bool       `json:"autoDispatchReadOnly,omitempty"`
+	ProjectRouted        bool       `json:"projectRouted"`
+	SourceSessionID      string     `json:"sourceSessionId,omitempty"`
+	LeadAgentID          string     `json:"leadAgentId"`
+	WorkspaceID          string     `json:"workspaceId"`
+	LeadSessionID        string     `json:"leadSessionId"`
+	Goal                 string     `json:"goal"`
+	Tasks                []TaskSpec `json:"tasks"`
 }
 
 // Revision input cannot change the workspace, lead, source or permission mode.

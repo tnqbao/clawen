@@ -30,7 +30,8 @@ func AgentRoleCatalog() RoleCatalog {
 	return RoleCatalog{
 		Roles: []AgentRole{
 			{GeneralRole, "General", []string{"research", "analysis", "documentation"}},
-			{"lead", "Lead", []string{"planning", "delegation", "synthesis"}},
+			// Keep the stored role ID for existing profiles. It describes skills, not authority.
+			{"lead", "Planning", []string{"planning", "delegation", "synthesis"}},
 			{"design", "Design", []string{"ui-design", "visual-design", "prototyping"}},
 			{"code", "Engineering", []string{"coding", "debugging", "testing", "architecture"}},
 			{"research", "Research", []string{"research", "analysis", "documentation"}},
