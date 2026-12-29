@@ -222,3 +222,20 @@ func teamNow() int64 { return time.Now().UTC().UnixNano() }
 func (s *Store) TeamOccupiedWorkers(ctx context.Context) ([]string, error) {
 	return teamList(ctx, s.db, "SELECT DISTINCT agent_id FROM task_attempts WHERE status IN ('running','waiting-approval') ORDER BY agent_id", func(row scanner) (string, error) { var id string; err := row.Scan(&id); return id, err })
 }
+
+// TeamCommandExists lets the scheduler distinguish durable command replay
+// after restart from a fresh explicit activation.
+func (s *Store) TeamCommandExists(ctx context.Context, key string) (bool, error) {
+	if !validTeamKey(key) {
+		return false, ErrInvalid
+	}
+	var exists bool
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM task_events WHERE idempotency_key=?)", "cmd:"+key).Scan(&exists)
+	return exists, err
+}
+
+func (s *Store) TeamTaskRunID(ctx context.Context, taskID string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, "SELECT run_id FROM team_tasks WHERE id=?", taskID).Scan(&id)
+	return id, scanError(err)
+}
