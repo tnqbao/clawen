@@ -89,7 +89,7 @@ def run():
             page.locator('#providerSettingsPage [data-section=shortcuts]').click()
             expect(page.locator('#providerSettingsPage .shortcut-key')).to_have_count(7)
             expect(page.locator('#providerSettingsPage')).to_contain_text("Ctrl/⌘+W")
-            expect(page.locator('#providerSettingsPage')).to_contain_text("Ctrl/⌘+Enter")
+            expect(page.locator('#providerSettingsPage .shortcut-key').filter(has_text="Enter")).to_have_text("Enter")
             page.keyboard.press("Control+w")
             expect(tabs).to_have_count(2)
             page.evaluate("window.dispatchEvent(new Event('clawen:close-settings'))")
@@ -130,7 +130,7 @@ def run():
             # Retain queued message and protect against unintended provider launch.
             draft = page.locator(".pane-focused [data-part=draft]")
             draft.fill("queued draft")
-            draft.press("Control+Enter")
+            draft.press("Enter")
             expect(page.locator(".pane-focused [data-queued-prompt]")).to_be_visible()
             page.locator(".pane-focused [data-action=cancel]").focus()
             page.keyboard.press("Control+w")

@@ -228,20 +228,25 @@ def run():
                     if response.status>=400 else None)
             page.goto(f'http://127.0.0.1:{server.server_port}/',wait_until='domcontentloaded')
             page.wait_for_function("window.__ready?.ready")
+            if page.locator('#onboardingDialog[open]').is_visible():
+                page.locator('#onboardingSkip').click()
+            if not page.locator('[data-session="minh-1"]').is_visible():
+                page.locator('[data-agent-toggle=black]').click()
+            page.locator('[data-session="minh-1"]').click()
             wait_pane(page,0,'Historical answer')
             assert page.locator('#panel-office').is_hidden()
 
-            # Ctrl/Command+Enter sends; Enter, Shift+Enter and IME keep the draft.
+            # Plain Enter sends; Shift+Enter and IME keep the draft.
             composer = draft(page,0)
             composer.fill('keyboard')
             composer.press('End')
             composer.press('Shift+Enter')
-            composer.press('Enter')
+            composer.press('Shift+Enter')
             assert composer.input_value() == 'keyboard\n\n', repr(composer.input_value())
-            composer.evaluate("(el) => el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',ctrlKey:true,isComposing:true,bubbles:true,cancelable:true}))")
+            composer.evaluate("(el) => el.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter',isComposing:true,bubbles:true,cancelable:true}))")
             assert page.evaluate('window.__testCounters.sends') == 0
             page.wait_for_function("!document.querySelector('[data-action=send]').disabled", timeout=30000)
-            composer.press('Control+Enter')
+            composer.press('Enter')
             assert pane(page,0).locator('[data-queued-prompt]').is_visible()
             assert page.evaluate('window.__testCounters.sends') == 0
             assert composer.input_value() == ''
@@ -250,7 +255,7 @@ def run():
             pane(page,0).locator('[data-action=cancel]').click()
             assert composer.input_value() == 'keyboard\n\n'
             assert page.evaluate('window.__testCounters.sends') == 0
-            composer.press('Meta+Enter')
+            composer.press('Enter')
             assert pane(page,0).locator('[data-queued-prompt]').is_visible()
             page.wait_for_function('window.__arrival', timeout=30000)
             page.evaluate("window.__holdArrival=false; window.dispatchEvent(new MessageEvent('message', window.__arrival))")
@@ -295,7 +300,7 @@ def run():
             assert pane(page,1).locator('[data-action=send]').is_hidden()
             assert pane(page,1).locator('[data-action=cancel]').is_visible()
             draft(page,1).fill('next unsent draft')
-            draft(page,1).press('Control+Enter')
+            draft(page,1).press('Enter')
             assert draft(page,1).input_value() == 'next unsent draft'
             pane(page,1).locator('[data-action=cancel]').click()
             assert draft(page,1).input_value() == 'next unsent draft'

@@ -103,7 +103,7 @@ export class RemoteChatHosts {
     }
 
     render(view: RemoteView, tab: ChatTab, session: ChatSession | undefined, locked: boolean): void {
-        view.hostRow.hidden = !this.supported() && !tab.hostId;
+        view.hostRow.hidden = !tab.hostId && (!this.supported() || !!session || (!this.hosts.length && !this.error));
         if (view.hostRow.hidden) return;
 
         const active = this.host(tab);

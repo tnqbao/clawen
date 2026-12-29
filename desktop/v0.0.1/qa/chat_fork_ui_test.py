@@ -153,6 +153,7 @@ def run():
             picker.locator('[data-action=select-model][data-value=fixture-model]').click()
             page.wait_for_function("typeof window.__releaseModel==='function'")
             expect(draft).to_be_disabled()
+            expect(transcript.locator('[data-action=branch-message]').first).to_be_hidden()
             expect(transcript.locator('[data-action=branch-message]').first).to_be_disabled()
             expect(menu.locator('[data-action=duplicate-conversation]')).to_be_disabled()
             menu.locator('[data-action=duplicate-conversation]').evaluate("el=>el.dispatchEvent(new MouseEvent('click',{bubbles:true}))")

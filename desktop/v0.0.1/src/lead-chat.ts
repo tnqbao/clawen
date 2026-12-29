@@ -155,42 +155,76 @@ export class LeadChat {
     renderMode(target: HTMLElement, context: Context, locked: boolean): ModeState {
         const state = this.mode(context);
         target.hidden = !state.visible;
-        if (!state.visible) return state;
+        if (!state.visible) {
+            const menu = target.querySelector<HTMLDetailsElement>('.collaboration-menu');
+            if (menu) menu.open = false;
+            return state;
+        }
 
-        const controls = node('div', 'lead-mode-controls');
-        controls.setAttribute('role', 'group');
-        controls.setAttribute('aria-label', t('Collaboration mode', 'Chế độ cộng tác'));
+        const signature = JSON.stringify([context.tabId, context.agent.id, context.workspace?.id, context.selectedProvider,
+            state.mode, state.eligible, state.hint, state.setup, state.count, locked]);
+        if (target.dataset.modeSignature === signature && target.firstElementChild) return state;
+        target.dataset.modeSignature = signature;
+
+        const menu = node('details', 'pane-menu collaboration-menu');
+        const previous = target.querySelector<HTMLDetailsElement>('.collaboration-menu');
+        menu.open = !!previous?.open && !locked;
         const captions: Record<Mode, string> = {
-            direct: t('Direct', 'Trực tiếp'), team: t('Team', 'Nhóm'), auto: t('Auto (read-only)', 'Tự động (chỉ đọc)'),
+            direct: t('Direct', 'Trực tiếp'), team: t('Team', 'Nhóm'), auto: t('Auto', 'Tự động'),
         };
+        const hints: Record<Mode, string> = {
+            direct: t('Chat with this agent only.', 'Chỉ trò chuyện với agent này.'),
+            team: t('Review the plan before teammates start.', 'Duyệt kế hoạch trước khi nhóm bắt đầu.'),
+            auto: t('Auto-dispatch eligible read-only tasks. Other plans require review.', 'Tự giao tác vụ chỉ đọc đủ điều kiện. Kế hoạch khác cần duyệt.'),
+        };
+        const summary = node('summary', 'collaboration-summary');
+        summary.dataset.mode = state.mode;
+        summary.setAttribute('aria-label', t('Collaboration mode', 'Chế độ cộng tác'));
+        summary.title = hints[state.mode];
+        summary.append(node('span', '', captions[state.mode]));
+        const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        chevron.setAttribute('viewBox', '0 0 20 20');
+        chevron.setAttribute('class', 'control-chevron');
+        chevron.setAttribute('aria-hidden', 'true');
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        line.setAttribute('d', 'm5 8 5 5 5-5');
+        chevron.append(line);
+        summary.append(chevron);
+        if (locked) {
+            summary.setAttribute('aria-disabled', 'true');
+            summary.addEventListener('click', event => event.preventDefault());
+        }
+        const options = node('div', 'pane-options collaboration-options');
         for (const mode of ['direct', 'team', 'auto'] as const) {
-            const button = action(captions[mode], () => {
+            const caption = mode === 'auto' ? t('Auto (read-only)', 'Tự động (chỉ đọc)') : captions[mode];
+            const button = action(caption, () => {
+                menu.open = false;
                 this.setMode(context, mode);
                 this.changed();
-                target.querySelector<HTMLButtonElement>('[data-collaboration-mode="' + mode + '"]')?.focus();
+                target.querySelector<HTMLElement>('.collaboration-summary')?.focus();
             }, false, locked);
+            button.classList.add('collaboration-option');
             button.dataset.collaborationMode = mode;
             button.setAttribute('aria-pressed', String(state.mode === mode));
-            controls.append(button);
+            button.setAttribute('aria-label', caption);
+            button.append(node('small', '', hints[mode]));
+            options.append(button);
         }
-
-        const direct = state.mode === 'direct';
-        const auto = state.mode === 'auto' && state.eligible;
-        const label = node('span', 'lead-mode-copy', direct
-            ? t('No delegation.', 'Không giao việc.')
-            : auto
-                ? t('Auto-dispatch eligible read-only tasks. Other plans require review.', 'Tự giao tác vụ chỉ đọc đủ điều kiện. Kế hoạch khác cần duyệt.')
-                : state.hint);
-        if (!direct && state.eligible) label.title = state.count + t(' available agents', ' agent khả dụng');
-        if (!direct && !state.eligible && state.setup) {
+        menu.append(summary, options);
+        const label = node('span', 'lead-mode-copy');
+        label.hidden = state.mode === 'direct' || state.eligible;
+        label.title = state.hint;
+        if (!label.hidden && state.setup) {
             const setup = state.setup;
             const caption = setup === 'project' ? t('Choose project', 'Chọn dự án') : setup === 'team' ? t('Set up team', 'Thiết lập đội ngũ') : t('Connect provider', 'Kết nối provider');
-            label.append(action(caption, () => {
+            const button = action(caption, () => {
                 if (setup === 'provider') window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { section: 'providers' } }));
                 else window.dispatchEvent(new CustomEvent('clawen:manage-projects', { detail: { projectId: context.workspace?.projectId } }));
-            }));
-        }
-        target.replaceChildren(controls, label);
+            });
+            button.title = state.hint;
+            label.append(button);
+        } else if (!label.hidden) label.textContent = state.hint;
+        target.replaceChildren(menu, label);
         return state;
     }
 

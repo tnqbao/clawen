@@ -106,7 +106,7 @@ def run():
             # Guard queued and actual running response; neither is silently cancelled.
             open_source(page)
             draft.fill("cancel me")
-            draft.press("Control+Enter")
+            draft.press("Enter")
             expect(pane.locator('[data-queued-prompt]')).to_be_visible()
             pane.locator(".pane-tab-close").click()
             expect(pane.locator('[data-queued-prompt]')).to_be_visible()
@@ -114,7 +114,7 @@ def run():
             pane.locator('[data-action=cancel]').click()
             expect(draft).to_have_value("cancel me")
 
-            draft.press("Control+Enter")
+            draft.press("Enter")
             page.wait_for_function("window.__arrival")
             page.evaluate("window.__hold=false;window.dispatchEvent(new MessageEvent('message',window.__arrival))")
             page.wait_for_function("window.__testCounters.sends===1")

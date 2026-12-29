@@ -16,8 +16,8 @@ def run():
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=['--no-sandbox', '--disable-gpu'])
             for language, new_chat, prompt, read_only, tool_label, status, worked in [
-                ('en', 'New chat', 'Enter a request for the agent…', 'Read-only', 'Read file', 'Completed', 'Worked for 0s'),
-                ('vi', 'Hội thoại mới', 'Nhập yêu cầu cho agent…', 'Chỉ đọc', 'Đọc tệp', 'Hoàn thành', 'Đã làm việc 0s'),
+                ('en', 'New chat', 'Ask anything…', 'Read-only', 'Read file', 'Completed', 'Worked for 0s'),
+                ('vi', 'Hội thoại mới', 'Hỏi bất cứ điều gì…', 'Chỉ đọc', 'Đọc tệp', 'Hoàn thành', 'Đã làm việc 0s'),
             ]:
                 page = browser.new_page(viewport={'width': 1440, 'height': 850})
                 page.add_init_script(

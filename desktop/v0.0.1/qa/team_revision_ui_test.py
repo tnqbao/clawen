@@ -36,7 +36,7 @@ def run():
             expect(page.locator("#teamTasksPage")).not_to_be_visible()
             page.set_viewport_size({"width": 1440, "height": 860})
             mode = page.locator(".lead-mode:visible")
-            expect(mode.get_by_role("button",name="Team",exact=True)).to_have_attribute("aria-pressed","true")
+            expect(mode.locator(".collaboration-summary")).to_have_attribute("data-mode","team")
             page.locator("[data-part=draft]:visible").fill("Prepare the implementation plan")
             page.locator("[data-action=send]:visible").click()
             expect(page.locator(".lead-plan-card")).to_contain_text("Workers have not started",timeout=30000)

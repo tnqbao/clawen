@@ -73,8 +73,9 @@ export function renderForkControls(menu: ConversationMenu, transcript: HTMLEleme
     menu.copy.title = state.canCopy ? labels.copyHint : labels.copyUnavailable;
 
     for (const control of transcript.querySelectorAll<HTMLButtonElement>('[data-action=branch-message]')) {
-        control.hidden = !state.canBranch;
-        control.disabled = !state.boundaries.has(control.dataset.message || '');
+        const valid = state.canBranch && state.boundaries.has(control.dataset.message || '');
+        control.hidden = !valid;
+        control.disabled = !valid;
         control.title = control.disabled ? state.branchReason || labels.invalidBoundary : control.getAttribute('aria-label') || '';
     }
 }
