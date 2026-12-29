@@ -102,7 +102,7 @@ def run(base):
         page.evaluate("""window.dispatchEvent(new CustomEvent('clawen:team-office-state',{detail:{
             sequence:10,tasks:[{id:'task',runId:'team',leadId:'black',workerId:'orange',status:'running',
             attemptId:'attempt',goal:'private-goal'}],events:[]}}))""")
-        expect(page.locator("#officeStatus")).to_have_text("1 working")
+        expect(page.locator("#officeStatus")).to_have_text("1 working · 1 coordinating")
         office.locator("#detachOffice").click()
         page.wait_for_function("window.__officeOpenCount === 1")
         assert page.evaluate("window.__officeOpenState.team.sequence") == 10

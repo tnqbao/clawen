@@ -26,6 +26,37 @@ export interface OfficeTeamState {
     events: OfficeTeamEvent[];
 }
 
+export interface OfficeCoordinationProgress {
+    total: number;
+    running: number;
+    pending: number;
+    waiting: number;
+    completed: number;
+    failed: number;
+}
+
+interface OfficeAgentState {
+    present: boolean;
+    running: boolean;
+    status: TeamTaskStatus | null;
+    coordination: OfficeCoordinationProgress | null;
+}
+
+function emptyAgent(): OfficeAgentState {
+    return { present: false, running: false, status: null, coordination: null };
+}
+
+function emptyProgress(): OfficeCoordinationProgress {
+    return { total: 0, running: 0, pending: 0, waiting: 0, completed: 0, failed: 0 };
+}
+
+export function officeCoordinationLabel(progress: OfficeCoordinationProgress, language: 'en' | 'vi'): string {
+    const finished = progress.completed + progress.failed;
+    return language === 'vi'
+        ? `Điều phối · ${finished}/${progress.total} đã xong`
+        : `Coordinating · ${finished}/${progress.total} finished`;
+}
+
 export interface OfficeCue {
     sequence: number;
     taskId: string;
@@ -106,7 +137,7 @@ export class OfficeTeamProjection {
     private tasks = new Map<string, OfficeTeamTask>();
     private latestDispatch = new Map<string, number>();
     private pending: OfficeCue[] = [];
-    private agents = new Map<string, {present: boolean; running: boolean; status: TeamTaskStatus | null}>();
+    private agents = new Map<string, OfficeAgentState>();
 
     // Live cues require a continuous ordered suffix. On startup, missed
     // events, hidden windows and redocking we only reconcile durable state.
@@ -189,22 +220,39 @@ export class OfficeTeamProjection {
 
     private refreshAgents(): void {
         this.agents.clear();
+        const activeRuns = new Set<string>();
         for (const task of this.tasks.values()) {
+            if (active.has(task.status)) activeRuns.add(task.runId);
+        }
+
+        // Count only tasks belonging to currently active runs; archived runs
+        // must not inflate a coordinator's progress or keep the office awake.
+        for (const task of this.tasks.values()) {
+            if (activeRuns.has(task.runId)) {
+                const lead = this.agents.get(task.leadId) || emptyAgent();
+                lead.present = true;
+                const progress = lead.coordination ??= emptyProgress();
+                progress.total++;
+                if (task.status === 'running') progress.running++;
+                else if (success.has(task.status)) progress.completed++;
+                else if (failure.has(task.status) || task.status === 'rejected') progress.failed++;
+                else if (task.status === 'blocked' || task.status === 'waiting-approval') progress.waiting++;
+                else progress.pending++;
+                this.agents.set(task.leadId, lead);
+            }
+
             if (!active.has(task.status)) continue;
 
-            const lead = this.agents.get(task.leadId) || {present: false, running: false, status: null};
-            const worker = this.agents.get(task.workerId) || {present: false, running: false, status: null};
-            lead.present = true;
+            const worker = this.agents.get(task.workerId) || emptyAgent();
             worker.present = true;
             worker.running ||= task.status === 'running';
-            if (!worker.running || worker.status !== 'running') worker.status = worker.running ? 'running' : task.status;
-            this.agents.set(task.leadId, lead);
+            worker.status = worker.running ? 'running' : task.status;
             this.agents.set(task.workerId, worker);
         }
     }
 
-    agent(id: string): {present: boolean; running: boolean; status: TeamTaskStatus | null} {
-        const agent = this.agents.get(id) || {present: false, running: false, status: null};
+    agent(id: string): OfficeAgentState {
+        const agent = this.agents.get(id) || emptyAgent();
         return {...agent, present: agent.present || this.pending.some(cue => cue.source === id || cue.receiver === id)};
     }
 
