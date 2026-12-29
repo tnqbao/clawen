@@ -20,6 +20,7 @@ FORK_FIXTURE = FIXTURE.replace(
     'ListMessages: async id => {',
     """ForkSession: async input => {
         window.__forks.push(clone(input));
+        if(window.__delayFork) await new Promise(resolve=>{window.__releaseFork=resolve;});
         if (window.__rejectFork) throw new Error('Finish the team run before branching.');
         const source=data.sessions.find(s=>s.id===input.sessionId);
         if (!source || source.status!=='completed' || source.teamManaged) throw new Error('Not eligible');
@@ -70,6 +71,20 @@ def run():
             transcript=pane.locator(".pane-transcript")
             expect(transcript.locator("[data-message-id]")).to_have_count(4)
             menu=pane.locator(".pane-conversation-menu")
+            # Draft keystrokes must not traverse history or rebuild the message action controls.
+            page.evaluate("""() => {
+                window.__forkScans=0;
+                const original=Element.prototype.querySelectorAll;
+                Element.prototype.querySelectorAll=function(selector) {
+                    if(selector==='[data-action=branch-message]') window.__forkScans++;
+                    return original.call(this,selector);
+                };
+            }""")
+            draft=pane.locator('[data-part=draft]')
+            draft.press_sequentially("unsent draft")
+            draft.fill("")
+            assert page.evaluate("window.__forkScans")==0
+
             menu.locator("summary").focus()
             page.keyboard.press("Enter")
             expect(menu).to_have_attribute("open","")
@@ -104,8 +119,14 @@ def run():
             dialog.locator(".fork-dialog-submit").click()
             expect(dialog.locator(".fork-dialog-error")).to_contain_text("Finish the team run")
             expect(transcript.locator("[data-message-id]")).to_have_count(4)
-            page.evaluate("window.__rejectFork=false")
+            page.evaluate("window.__rejectFork=false;window.__delayFork=true")
             dialog.locator(".fork-dialog-submit").click()
+            page.wait_for_function("typeof window.__releaseFork === 'function'")
+            expect(draft).to_be_disabled()
+            expect(dialog.locator(".fork-dialog-submit")).to_be_disabled()
+            draft.evaluate("""n=>{n.value='Race prompt';n.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));}""")
+            assert page.evaluate("window.__testCounters.sends")==0
+            page.evaluate("window.__delayFork=false;window.__releaseFork()")
             expect(dialog).to_have_count(0)
             expect(pane.locator(".pane-tab.tab-active .pane-tab-title")).to_contain_text("Branch:")
             expect(transcript.locator("[data-message-id]")).to_have_count(2)

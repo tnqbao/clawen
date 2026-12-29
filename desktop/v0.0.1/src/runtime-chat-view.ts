@@ -1,4 +1,5 @@
 import { APP_VERSION } from './version.js';
+import { createBranchButton } from './chat-fork-view.js';
 import { t, locale } from './i18n.js';
 import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
@@ -498,14 +499,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
         }
     }
 
-    const branch = actionButton('branch-message', '', 'message-branch');
-    branch.dataset.message = message.id;
-    branch.title = user ? t('Branch before this request', 'Tách trước yêu cầu này')
-        : t('Branch after this response', 'Tách sau phản hồi này');
-    branch.setAttribute('aria-label', branch.title);
-    branch.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="4" r="2"/><circle cx="5" cy="15" r="2"/><circle cx="15" cy="5" r="2"/><path d="M5 6v7m0-3c7 0 10-1 10-3"/></svg>';
-    branch.hidden = true;
-    bubble.append(branch);
+    bubble.append(createBranchButton(message));
 
     return bubble;
 }

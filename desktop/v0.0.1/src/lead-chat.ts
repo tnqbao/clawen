@@ -28,6 +28,10 @@ interface ModeState { visible: boolean; mode: Mode; eligible: boolean; hint: str
 
 const PENDING_KEY = 'clawen.lead.pending.v1';
 const POLL_MS = 900;
+const UNFINISHED_FORK_RUN_STATUSES = new Set<TeamRun['status']>(['proposed', 'queued', 'running', 'waiting-approval', 'interrupted', 'blocked']);
+function unfinishedForkRun(run: TeamRun): boolean {
+    return UNFINISHED_FORK_RUN_STATUSES.has(run.status) || (run.status === 'failed' && !run.reportSessionId);
+}
 const roleLabel = (role: string): string => ({
     lead: t('Lead', 'Trưởng nhóm'), design: t('Design', 'Thiết kế'), code: t('Code', 'Lập trình'),
     research: t('Research', 'Nghiên cứu'), qa: 'QA', media: t('Media', 'Truyền thông'), general: t('General', 'Đa năng'),
@@ -175,8 +179,7 @@ export class LeadChat {
     hasUnfinishedRun(sessionId: string): boolean {
         if (!sessionId) return false;
 
-        return this.runs.some(run => run.sourceSessionId === sessionId
-            && ['proposed', 'queued', 'running', 'waiting-approval', 'interrupted'].includes(run.status));
+        return this.runs.some(run => run.sourceSessionId === sessionId && unfinishedForkRun(run));
     }
 
     async request(context: Context, goal: string): Promise<void> {
