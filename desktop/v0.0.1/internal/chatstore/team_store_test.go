@@ -79,6 +79,32 @@ func completeTeamProvider(t *testing.T, f teamFixture, attempt teamdomain.Attemp
 	must(t, f.store.FinishTurn(ctx, turn.ID, StatusCompleted, ""))
 }
 
+func TestTeamSessionIsolation(t *testing.T) {
+	ctx := context.Background()
+	f := makeTeamFixture(t, filepath.Join(t.TempDir(), "history.sqlite"))
+	input := SessionInput{AgentID: f.first.ID, Provider: "claude", WorkspaceID: f.workspace.ID}
+	_, err := f.store.CreateTeamSession(ctx, input)
+	wantError(t, err, ErrInvalid)
+	input.Provider = "codex"
+	ordinary, err := f.store.CreateSession(ctx, input)
+	must(t, err)
+	team, err := f.store.CreateTeamSession(ctx, input)
+	must(t, err)
+	if ordinary.TeamManaged || !team.TeamManaged || ordinary.ID == team.ID {
+		t.Fatal(ordinary, team)
+	}
+	stored, err := f.store.GetSession(ctx, team.ID)
+	must(t, err)
+	if !stored.TeamManaged {
+		t.Fatal("team flag was not durable")
+	}
+	snap := approveTeam(t, f.store, f.propose(t), "isolated-approve")
+	attempt := startAttempt(t, f.store, snap.Tasks[0].ID, "codex", "isolated-start")
+	ordinaryTurn := startTestTurn(t, f.store, ordinary.ID, "ordinary")
+	_, err = f.store.BindTeamAttempt(ctx, teamdomain.BindAttempt{AttemptID: attempt.ID, SessionID: ordinary.ID, TurnID: ordinaryTurn.ID, Key: "ordinary-bind"})
+	wantError(t, err, ErrInvalid)
+}
+
 func TestTeamPlanValidationAndLeadReplay(t *testing.T) {
 	ctx := context.Background()
 	f := makeTeamFixture(t, filepath.Join(t.TempDir(), "history.sqlite"))
