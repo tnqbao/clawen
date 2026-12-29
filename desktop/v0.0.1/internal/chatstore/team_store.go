@@ -217,3 +217,8 @@ func recordTeamEvent(ctx context.Context, tx *sql.Tx, runID, taskID, attemptID, 
 }
 
 func teamNow() int64 { return time.Now().UTC().UnixNano() }
+
+// TeamOccupiedWorkers returns the durable live-worker set in one ordered query.
+func (s *Store) TeamOccupiedWorkers(ctx context.Context) ([]string, error) {
+	return teamList(ctx, s.db, "SELECT DISTINCT agent_id FROM task_attempts WHERE status IN ('running','waiting-approval') ORDER BY agent_id", func(row scanner) (string, error) { var id string; err := row.Scan(&id); return id, err })
+}
