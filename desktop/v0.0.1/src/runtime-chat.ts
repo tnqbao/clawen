@@ -549,6 +549,7 @@ export class RuntimeChat {
     }
 
     private renderAllTabs(): void {
+        this.syncTerminalWorkspace();
         for (const pane of this.workspace.panes) {
             const view = this.views.get(pane.id);
             if (!view) continue;
@@ -558,7 +559,15 @@ export class RuntimeChat {
         }
     }
 
+    private syncTerminalWorkspace(): void {
+        const tab = this.workspace.active();
+        const workspaceID = this.session(tab)?.workspaceId || tab.workspaceId || '';
+        const dock = element('terminalDock');
+        if (dock.dataset.workspaceId !== workspaceID) dock.dataset.workspaceId = workspaceID;
+    }
+
     private renderContext(pane: ChatPane): void {
+        if (pane.id === this.workspace.focusedPaneID) this.syncTerminalWorkspace();
         const view = this.views.get(pane.id);
         if (!view) return;
 

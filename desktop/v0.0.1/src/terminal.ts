@@ -1,6 +1,8 @@
-import type { Terminal as Xterm, ITerminalOptions, ITheme } from "@xterm/xterm";
+import type { Terminal as Xterm, ITerminalOptions } from "@xterm/xterm";
 import type { FitAddon as Fit } from "@xterm/addon-fit";
 import { t } from "./i18n.js";
+import { activeTheme, applyTheme, parseTheme, readTheme, type Theme } from "./theme.js";
+import { terminalTheme } from "./terminal-theme.js";
 
 interface TerminalSession {
   id: string;
@@ -16,6 +18,8 @@ interface TerminalEvent {
 
 interface NativeTerminalBridge {
   PickWorkspace(): Promise<string>;
+  TerminalStartDirectory?(workspaceID: string): Promise<string>;
+  OpenContextTerminal?(workspaceID: string, cols: number, rows: number): Promise<TerminalSession>;
   OpenTerminal(cwd: string, cols: number, rows: number): Promise<TerminalSession>;
   WriteTerminal(id: string, data: string): Promise<void>;
   ResizeTerminal(id: string, cols: number, rows: number): Promise<void>;
@@ -43,20 +47,6 @@ const MAX_PENDING_OUTPUT_BYTES = 1024 * 1024;
 const MIN_DIMENSION = 2;
 const MAX_DIMENSION = 500;
 const RESIZE_DELAY_MS = 100;
-
-function theme(dark: boolean): ITheme {
-  return dark ? {
-    background: "#202020", foreground: "#dededc", cursor: "#d6d6d3",
-    selectionBackground: "#414141", black: "#202020", brightBlack: "#8d8d89"
-  } : {
-    background: "#ffffff", foreground: "#292929", cursor: "#525250",
-    selectionBackground: "#e5e5e3", black: "#222222", brightBlack: "#777773",
-    red: "#a1343c", green: "#357244", yellow: "#856100", blue: "#315eaa",
-    magenta: "#8a4a99", cyan: "#2c7378", white: "#ededeb",
-    brightRed: "#ba4047", brightGreen: "#258249", brightYellow: "#8c6d11",
-    brightBlue: "#326ac4", brightMagenta: "#a05bb0", brightCyan: "#337e83", brightWhite: "#ffffff"
-  };
-}
 
 function embeddedParent(): Window | null {
   try {
@@ -131,6 +121,9 @@ class TerminalView {
   private readonly host = resolveHost();
   private unsubscribe: (() => void) | null = null;
   private directory = "";
+  private workspaceID = this.parent?.document.getElementById("terminalDock")?.dataset.workspaceId || "";
+  private directoryRequest = 0;
+  private manualDirectory = false;
   private sessionID: string | null = null;
   private opening = false;
   private choosing = false;
@@ -147,14 +140,15 @@ class TerminalView {
 
   constructor() {
     const webview = window as unknown as TerminalWindow;
+    applyTheme(readTheme());
     const options: ITerminalOptions = {
-      fontFamily: "monospace",
-      fontSize: 12,
-      lineHeight: 1.18,
-      cursorBlink: true,
+      fontFamily: '"Cascadia Mono", Consolas, "Liberation Mono", monospace',
+      fontSize: 13,
+      lineHeight: 1.25,
+      cursorBlink: !matchMedia("(prefers-reduced-motion: reduce)").matches,
       disableStdin: true,
       scrollback: 2000,
-      theme: theme(false),
+      theme: terminalTheme(activeTheme()),
       linkHandler: { activate: () => undefined },
     };
 
@@ -176,7 +170,9 @@ class TerminalView {
 
     window.addEventListener("message", event => {
       if (event.source !== this.parent || event.origin !== location.origin || event.data?.type !== "clawen:terminal-dock-state") return;
-      this.applyDockState(event.data.dark === true, event.data.expanded === true);
+      this.applyDockState(parseTheme(event.data.theme), event.data.expanded === true);
+      const workspaceID = event.data.workspaceID;
+      if (typeof workspaceID === "string" && workspaceID.length <= 128) this.setWorkspace(workspaceID);
     });
     this.postToDock("clawen:terminal-dock-ready");
 
@@ -199,6 +195,7 @@ class TerminalView {
 
     if (this.host) {
       this.unsubscribe = this.host.events.EventsOn(EVENT_TOPIC, event => this.receive(event));
+      void this.refreshDirectory();
     } else {
       this.emptyTitle.textContent = t("Local terminal", "Terminal cục bộ");
       this.emptyText.textContent = t("Open Clawen desktop to use the terminal.", "Mở Clawen desktop để sử dụng terminal.");
@@ -218,9 +215,12 @@ class TerminalView {
     if (this.container.clientWidth > 0 && this.container.clientHeight > 0) this.fit.fit();
   }
 
-  private applyDockState(dark: boolean, expanded: boolean): void {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    this.terminal.options.theme = theme(dark);
+  private applyDockState(mode: Theme, expanded: boolean): void {
+    if (activeTheme() !== mode) {
+      applyTheme(mode);
+      this.terminal.options.theme = terminalTheme(mode);
+    }
+
     this.hideButton.hidden = false;
     this.expandButton.hidden = false;
     const label = expanded ? t("Restore terminal size", "Thu nhỏ terminal") : t("Expand terminal", "Mở rộng terminal");
@@ -229,7 +229,8 @@ class TerminalView {
     this.expandButton.setAttribute("aria-pressed", String(expanded));
   }
 
-  private status(text: string): void {
+  private status(text: string, quiet = false): void {
+    this.statusLabel.dataset.quiet = String(quiet);
     this.statusLabel.textContent = text;
     this.statusLabel.title = text;
   }
@@ -259,28 +260,73 @@ class TerminalView {
     this.terminal.options.disableStdin = !active || busy;
   }
 
+  private setWorkspace(workspaceID: string): void {
+    if (this.workspaceID === workspaceID) return;
+
+    this.workspaceID = workspaceID;
+    this.manualDirectory = false;
+    void this.refreshDirectory();
+  }
+
+  private setDirectory(path: string): void {
+    this.directory = path;
+    const home = !this.manualDirectory && !this.workspaceID;
+    const leaf = path.split(/[\\/]/).filter(Boolean).at(-1) || path;
+    const shortened = path.length > 34 ? "… / " + leaf : path;
+    const label = home && path ? t("Home", "Thư mục cá nhân") : shortened;
+    this.pathLabel.textContent = label || t("Choose directory", "Chọn thư mục");
+    this.pathLabel.title = path;
+    this.chooseButton.title = path || t("Choose working directory", "Chọn thư mục làm việc");
+  }
+
+  private async refreshDirectory(): Promise<void> {
+    const bridge = this.host?.bridge;
+    if (!bridge?.TerminalStartDirectory || !bridge.OpenContextTerminal || this.manualDirectory ||
+        this.sessionID || this.choosing || this.opening || this.closing || this.disposed) return;
+
+    const revision = ++this.directoryRequest;
+    this.setDirectory("");
+    this.updateButtons();
+
+    try {
+      const path = await bridge.TerminalStartDirectory(this.workspaceID);
+      if (revision !== this.directoryRequest || this.disposed) return;
+
+      this.setDirectory(path);
+      this.emptyText.textContent = t("Start a shell in this directory, or choose another.",
+        "Mở shell tại thư mục này, hoặc chọn thư mục khác.");
+    } catch {
+      if (revision !== this.directoryRequest || this.disposed) return;
+
+      this.status(t("This directory is unavailable. Choose another folder.",
+        "Không tìm thấy thư mục này. Hãy chọn thư mục khác."));
+    } finally {
+      if (revision === this.directoryRequest) this.updateButtons();
+    }
+  }
+
   private async choose(): Promise<void> {
     if (!this.host || this.sessionID || this.choosing || this.opening) return;
 
     this.choosing = true;
+    this.directoryRequest++;
     this.updateButtons();
 
     try {
       const directory = await this.host.bridge.PickWorkspace();
 
       if (directory && !this.disposed) {
-        this.directory = directory;
-        this.pathLabel.textContent = directory;
-        this.pathLabel.title = directory;
-        this.chooseButton.title = directory;
-        this.emptyText.textContent = t("Directory selected. Select Open to start the session.", "Workspace đã chọn. Nhấn Mở để bắt đầu phiên.");
-        this.status(t("Directory selected. Select Open to start the terminal.", "Workspace đã chọn. Nhấn Mở terminal để bắt đầu."));
+        this.manualDirectory = true;
+        this.setDirectory(directory);
+        this.emptyText.textContent = t("Directory selected. Select Start to open the shell.", "Workspace đã chọn. Nhấn Mở để bắt đầu phiên.");
+        this.status(t("Directory selected. Select Start when ready.", "Workspace đã chọn. Nhấn Mở terminal để bắt đầu."));
       }
     } catch (error) {
       this.status(errorText(error));
     } finally {
       this.choosing = false;
       this.updateButtons();
+      if (!this.directory) void this.refreshDirectory();
     }
   }
 
@@ -298,11 +344,12 @@ class TerminalView {
     this.status(t("Opening local terminal…", "Đang mở terminal cục bộ…"));
 
     try {
-      const session = await this.host.bridge.OpenTerminal(
-        this.directory,
-        dimension(this.terminal.cols),
-        dimension(this.terminal.rows),
-      );
+      const bridge = this.host.bridge;
+      const cols = dimension(this.terminal.cols);
+      const rows = dimension(this.terminal.rows);
+      const session = !this.manualDirectory && bridge.OpenContextTerminal
+        ? await bridge.OpenContextTerminal(this.workspaceID, cols, rows)
+        : await bridge.OpenTerminal(this.directory, cols, rows);
 
       if (this.disposed || this.earlyOverflow) {
         await this.host.bridge.CloseTerminal(session.id);
@@ -311,8 +358,7 @@ class TerminalView {
       }
 
       this.sessionID = session.id;
-      this.status(t("Local terminal · commands you enter", "Terminal cục bộ · lệnh do bạn nhập"));
-      this.pathLabel.textContent = session.cwd;
+      this.status(t("Local terminal running.", "Terminal cục bộ đang chạy."), true);
       this.pathLabel.title = session.cwd;
       this.chooseButton.title = session.cwd;
 
@@ -329,6 +375,7 @@ class TerminalView {
       this.earlyBytes = 0;
       this.updateButtons();
       this.scheduleResize();
+      if (!this.sessionID && !this.manualDirectory) void this.refreshDirectory();
     }
   }
 
@@ -359,6 +406,7 @@ class TerminalView {
       this.sessionID = null;
       this.status(t(`Terminal ended (exit code ${event.exitCode ?? "?"}).`, `Terminal đã kết thúc (mã ${event.exitCode ?? "?"}).`));
       this.updateButtons();
+      if (!this.opening) void this.refreshDirectory();
       return;
     }
 
@@ -449,6 +497,7 @@ class TerminalView {
     } finally {
       this.closing = false;
       this.updateButtons();
+      void this.refreshDirectory();
     }
   }
 
