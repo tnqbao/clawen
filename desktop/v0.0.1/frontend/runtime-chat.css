@@ -59,7 +59,7 @@
     height: 47px;
     padding: 2px;
     border-radius: 7px;
-    color: color-mix(in srgb, var(--text) 68%, var(--muted));
+    color: var(--muted);
     background: transparent;
 }
 
@@ -72,10 +72,14 @@
     font-weight: 500;
 }
 
-.workspace-rail .rail-button:hover { background: var(--hover); color: var(--text); }
 .workspace-rail .rail-button[aria-pressed="true"] {
     color: var(--text);
-    background: var(--selected);
+    background: color-mix(in srgb, var(--text) 4%, var(--rail));
+}
+
+.workspace-rail .rail-button:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 8%, var(--rail));
 }
 
 .workspace-rail .rail-button[aria-pressed="true"]::before {
@@ -86,7 +90,7 @@
     width: 2px;
     height: 16px;
     border-radius: 2px;
-    background: currentColor;
+    background: var(--muted);
 }
 
 .runtime-live .conversations { min-width: 210px; max-width: 500px; background: var(--aside); }
