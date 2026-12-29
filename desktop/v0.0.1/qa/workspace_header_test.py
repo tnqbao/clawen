@@ -36,7 +36,7 @@ def run(base):
                     WindowIsMaximised:async()=>false, Quit(){},
                 });
                 window.__officeOpenCount = 0;
-                window.go.main.OfficeWindow = { Active:async()=>false, Open:async()=>{window.__officeOpenCount++}, Update:async()=>{}, Dock:async()=>{} };
+                window.go.main.OfficeWindow = { Active:async()=>false, Open:async state=>{window.__officeOpenCount++;window.__officeOpenState=state}, Update:async()=>{}, Dock:async()=>{} };
             }
         """)
         page.route("**/office/**", lambda route: route.fulfill(status=200, content_type="text/html", body=""))
@@ -96,8 +96,14 @@ def run(base):
         page.set_viewport_size({"width": 1440, "height": 850})
         if not office.is_visible():
             page.locator("#railOffice").click()
+        page.evaluate("""window.dispatchEvent(new CustomEvent('clawen:team-office-state',{detail:{
+            sequence:10,tasks:[{id:'task',runId:'team',leadId:'black',workerId:'orange',status:'running',
+            attemptId:'attempt',goal:'private-goal'}],events:[]}}))""")
+        expect(page.locator("#officeStatus")).to_have_text("1 working")
         office.locator("#detachOffice").click()
         page.wait_for_function("window.__officeOpenCount === 1")
+        assert page.evaluate("window.__officeOpenState.team.sequence") == 10
+        assert page.evaluate("!('goal' in window.__officeOpenState.team.tasks[0])")
         assert not errors, errors
 
         # The public browser preview has no native Office binding.
