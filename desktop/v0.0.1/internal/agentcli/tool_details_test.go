@@ -2,6 +2,7 @@ package agentcli
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -112,5 +113,52 @@ func TestClaudeReadSearchResultMetadata(t *testing.T) {
 	if d["tool-2"].Tool != "Grep" || d["tool-2"].OutputLines == nil || *d["tool-2"].OutputLines != 2 ||
 		d["tool-2"].Failure != "provider" || len(d["tool-2"].OutputPreview) != 0 {
 		t.Fatal("search failure metadata missing")
+	}
+}
+
+// Codex v0.180.0 exec emits generic attempts as {type:"tool_call",tool:"..."}.
+// See exec/src/exec_events.rs and event_processor_with_jsonl_output.rs at
+// https://github.com/openai/codex/tree/rust-v0.180.0/codex-rs/exec/src.
+// Synthetic fixtures only; never read provider transcripts for classification.
+func TestCodexGenericBuiltinToolNames(t *testing.T) {
+	fixture := `{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}
+{"type":"item.started","item":{"id":"code-mode","type":"tool_call","tool":"exec"}}
+{"type":"item.completed","item":{"id":"code-mode","type":"tool_call","tool":"exec"}}
+{"type":"item.completed","item":{"id":"search","type":"tool_call","tool":"tool_search"}}
+{"type":"item.completed","item":{"id":"plan","type":"tool_call","tool":"update_plan"}}
+{"type":"item.completed","item":{"id":"stdin","type":"tool_call","tool":"write_stdin","arguments":{"chars":"private-secret","session_id":"sk-protected"}}}
+{"type":"item.completed","item":{"id":"shell","type":"tool_call","tool":"local_shell"}}
+{"type":"item.completed","item":{"id":"view","type":"tool_call","tool":"view_image","arguments":{"path":"/private-secret"}}}
+{"type":"item.completed","item":{"id":"patch","type":"tool_call","tool":"apply_patch","arguments":{"patch":"private-secret"},"status":"failed"}}
+{"type":"item.completed","item":{"id":"image","type":"tool_call","tool":"image_generation"}}
+{"type":"item.completed","item":{"id":"unknown","type":"tool_call","tool":"private-secret.exec","command":"cat /private-secret","aggregated_output":"sk-protected"}}
+{"type":"item.completed","item":{"id":"conflicting","type":"tool_call","tool":"local_shell","name":"private-secret","command":"sleep 5"}}
+{"type":"item.completed","item":{"id":"answer","type":"agent_message","text":"Done"}}
+{"type":"turn.completed"}
+`
+	state, events, err := parseFixture(t, codexAdapter{}.parser(), fixture)
+	if err != nil || !state.complete {
+		t.Fatalf("parse: %v", err)
+	}
+
+	names := []string{"exec", "tool_search", "update_plan", "write_stdin", "local_shell", "view_image", "apply_patch", "image_generation", "tool_call", "tool_call"}
+	actions := []toolaction.Action{toolaction.Generic, toolaction.Generic, toolaction.Generic, toolaction.Terminal, toolaction.Terminal, toolaction.ReadFile, toolaction.EditFile, toolaction.Generic, toolaction.Generic, toolaction.Generic}
+	details := lastToolDetails(t, events)
+	if len(details) != len(names) {
+		t.Fatalf("unexpected detail count: %d", len(details))
+	}
+
+	for i, name := range names {
+		id := fmt.Sprintf("tool-%d", i+1)
+		d := details[id]
+		if d.Tool != name || d.Command != "" || d.ExitCode != nil || d.OutputBytes != nil || len(d.OutputPreview) != 0 {
+			t.Fatalf("tool detail should include name only: %s %+v", id, d)
+		}
+
+		for _, event := range events {
+			if event.Kind == ToolActivity && event.ToolID == id && event.ToolAction != actions[i] {
+				t.Fatalf("%s action %q, want %q", id, event.ToolAction, actions[i])
+			}
+		}
 	}
 }

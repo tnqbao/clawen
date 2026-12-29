@@ -33,6 +33,10 @@ type Details struct {
 var safeTools = []string{
 	"command_execution", "file_change", "mcp_tool_call", "web_search", "browser_use", "browser_action",
 	"tool_call", "collab_tool_call", "app_tool_call",
+	// Public Codex exec generic item names. The raw tool call may contain only
+	// its name, with no command, result, or reliable success evidence.
+	"exec", "tool_search", "update_plan", "image_generation",
+	"local_shell", "write_stdin", "view_image", "apply_patch",
 	"sleep", "wait", "clock.wait", "functions.wait",
 	"functions.exec", "functions.exec_command", "exec_command", "shell_command", "terminal.exec", "shell", "terminal",
 	"Bash", "Read", "Write", "Edit", "MultiEdit", "NotebookEdit", "Grep", "Glob", "WebSearch", "WebFetch",

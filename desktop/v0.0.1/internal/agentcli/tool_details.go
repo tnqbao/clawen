@@ -28,7 +28,7 @@ func recognizedToolName(names ...json.RawMessage) string {
 
 func shellTool(name string) bool {
 	switch name {
-	case "functions.exec", "functions.exec_command", "exec_command", "shell_command", "terminal.exec", "shell", "terminal":
+	case "functions.exec", "functions.exec_command", "exec_command", "shell_command", "terminal.exec", "shell", "terminal", "local_shell":
 		return true
 	}
 	return false
@@ -38,11 +38,14 @@ func codexCommand(itemType, name, command string, arguments json.RawMessage) str
 	if itemType != "command_execution" && itemType != "tool_call" {
 		return ""
 	}
-	if command != "" {
+	if itemType == "command_execution" {
 		return command
 	}
 	if !shellTool(name) {
 		return ""
+	}
+	if command != "" {
+		return command
 	}
 
 	// Only published shell-like tool names and exact command fields qualify.
