@@ -1,4 +1,4 @@
-import { hostText } from './host-strings.js';
+import { hostExamples, hostText } from './host-strings.js';
 import type { Host, HostKind, HostProfile, ProbeResult, RemoteHostKind } from './host-settings.js';
 import { setupElement as node, setupButton as button } from './setup-elements.js';
 
@@ -96,7 +96,7 @@ function wslFields(
 ): HTMLElement[] {
     const distribution = field(
         hostText.distribution, profile.distribution ?? '',
-        value => { profile.distribution = value; }, busy, { placeholder: 'Ubuntu' },
+        value => { profile.distribution = value; }, busy, { placeholder: hostExamples.distribution },
     );
     const discover = action(hostText.discoverWSL, actions.discover, busy);
 
@@ -114,11 +114,11 @@ function sshFields(profile: HostProfile, busy: boolean): HTMLElement[] {
     return [
         field(
             hostText.hostAddress, profile.host ?? '',
-            value => { profile.host = value; }, busy, { placeholder: 'dev.example.com' },
+            value => { profile.host = value; }, busy, { placeholder: hostExamples.host },
         ),
         field(
             hostText.sshUser, profile.user ?? '',
-            value => { profile.user = value; }, busy, { placeholder: 'developer' },
+            value => { profile.user = value; }, busy, { placeholder: hostExamples.user },
         ),
         field(
             hostText.port, String(profile.port ?? DEFAULT_SSH_PORT),
@@ -139,7 +139,7 @@ export function renderHostEditor(
     const title = profile.id ? hostText.editHost : hostText.addHost;
     const name = field(
         hostText.displayName, profile.name, value => { profile.name = value; },
-        busy, { placeholder: 'Development' },
+        busy, { placeholder: hostExamples.displayName },
     );
     const connectionFields = profile.kind === 'wsl'
         ? wslFields(profile, distributions, busy, actions)
@@ -147,7 +147,7 @@ export function renderHostEditor(
 
     const directory = field(
         hostText.projectDirectory, profile.projectPath ?? '',
-        value => { profile.projectPath = value; }, busy, { placeholder: '/home/developer/project' },
+        value => { profile.projectPath = value; }, busy, { placeholder: hostExamples.directory },
     );
     const controls = node('div', 'host-actions');
     controls.append(

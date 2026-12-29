@@ -54,3 +54,12 @@ export const hostText = {
     newHost: t('+ Add host', '+ Thêm host'),
     working: t('Working…', 'Đang xử lý…'),
 } as const;
+
+// Input hints are examples only; no endpoint or user is pre-filled.
+export const hostExamples = {
+    displayName: t('Development', 'Phát triển'),
+    distribution: 'Ubuntu',
+    host: 'dev.example.com',
+    user: 'developer',
+    directory: '/home/developer/project',
+} as const;
