@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,9 +17,10 @@ import (
 )
 
 type fixtureRegistry struct {
-	plan     string
-	starts   chan agentcli.Request
-	controls map[agentcli.ProviderID]chan struct{}
+	plan         string
+	starts       chan agentcli.Request
+	controls     map[agentcli.ProviderID]chan struct{}
+	continuation atomic.Uint64
 }
 
 func (f *fixtureRegistry) Providers() []agentcli.Provider {
@@ -30,7 +32,7 @@ func (f *fixtureRegistry) Prepare(request agentcli.Request) (agentcli.RunFunc, e
 		if request.SessionID != "" {
 			return fmt.Errorf("fresh team turn resumed")
 		}
-		emit(agentcli.Event{Kind: agentcli.SessionStarted, SessionID: "a868bc53-6cfe-4c4a-9222-7d7122dcad75"})
+		emit(agentcli.Event{Kind: agentcli.SessionStarted, SessionID: fmt.Sprintf("a868bc53-6cfe-4c4a-9222-%012x", f.continuation.Add(1))})
 
 		switch {
 		case strings.Contains(request.Prompt, "Propose a bounded plan"):

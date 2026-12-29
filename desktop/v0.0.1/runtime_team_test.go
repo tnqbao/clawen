@@ -87,7 +87,8 @@ test -f .team-fixture
 case "$*" in *"--sandbox read-only"*"--ask-for-approval never"*"--json"*) ;; *) exit 91 ;; esac
 case "$*" in *"resume"*) exit 92 ;; esac
 prompt=$(/bin/cat)
-printf '%s\n' '{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}'
+continuation=$(/bin/cat /proc/sys/kernel/random/uuid)
+printf '{"type":"thread.started","thread_id":"%s"}\n' "$continuation"
 case "$prompt" in
 *"Propose a bounded plan"*)
   printf '%s\n' '` + string(planItem) + `' ;;
@@ -106,7 +107,8 @@ case "$*" in *"--restricted"*"--permission-mode plan"*"--tools Read,Grep,Glob"*"
 case "$*" in *"--resume"*) exit 92 ;; esac
 prompt=$(/bin/cat)
 case "$prompt" in *"Execute only this approved task"*) ;; *) exit 93 ;; esac
-printf '%s\n' '{"type":"result","subtype":"success","session_id":"550e8400-e29b-41d4-a716-446655440001","result":"fixture Claude worker"}'
+continuation=$(/bin/cat /proc/sys/kernel/random/uuid)
+printf '{"type":"result","subtype":"success","session_id":"%s","result":"fixture Claude worker"}\n' "$continuation"
 `
 	if err := os.WriteFile(filepath.Join(workspacePath, ".team-fixture"), nil, 0600); err != nil {
 		t.Fatal(err)

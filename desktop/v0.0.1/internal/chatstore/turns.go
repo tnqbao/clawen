@@ -167,26 +167,6 @@ func (s *Store) AppendAssistant(ctx context.Context, turnID, delta string) error
 		RETURNING session_id`, delta)
 }
 
-// SaveProviderSession persists the CLI resume ID as soon as it becomes known.
-// A completed, cancelled or otherwise stale turn cannot overwrite a resume ID.
-func (s *Store) SaveProviderSession(ctx context.Context, turnID, providerSessionID string) error {
-	if strings.TrimSpace(providerSessionID) == "" {
-		return fmt.Errorf("%w: provider session ID required", ErrInvalid)
-	}
-
-	result, err := s.db.ExecContext(ctx, `UPDATE sessions
-		SET provider_session_id = ?, updated_at = ?
-		WHERE status = ? AND id = (
-			SELECT session_id FROM messages WHERE turn_id = ? AND role = ? AND status = ?
-		)`, providerSessionID, time.Now().UTC().UnixNano(), StatusRunning,
-		turnID, RoleAssistant, StatusRunning)
-	if err != nil {
-		return fmt.Errorf("save provider session: %w", err)
-	}
-
-	return requireTransition(result)
-}
-
 // FinishTurn atomically persists the final assistant state and session state.
 // It never discards partial output. Pass a sanitized, user-facing error message.
 func (s *Store) FinishTurn(ctx context.Context, turnID string, status Status, errorMessage string) error {

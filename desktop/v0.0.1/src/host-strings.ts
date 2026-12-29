@@ -37,6 +37,7 @@ export const hostText = {
     cancel: t('Cancel', 'Hủy'),
     save: t('Save profile', 'Lưu cấu hình'),
     profileSaved: t('Profile saved. No connection was made.', 'Đã lưu cấu hình, chưa kết nối.'),
+    profileRemoved: t('Profile removed.', 'Đã xóa cấu hình.'),
     testPath: t('Test path', 'Kiểm tra đường dẫn'),
     testHelp: t('Explicitly check the saved path only', 'Chỉ kiểm tra đường dẫn đã lưu'),
     missingHelper: t('Required helper is unavailable', 'Thiếu công cụ kết nối'),
