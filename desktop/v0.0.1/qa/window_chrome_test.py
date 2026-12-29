@@ -1,6 +1,7 @@
 """Window control placement and interactive no-drag behavior in the native shell."""
 import functools
 import http.server
+import re
 import threading
 
 from playwright.sync_api import expect, sync_playwright
@@ -116,6 +117,29 @@ def run():
             expect(page.locator("#windowClose")).to_have_attribute("aria-label", "Đóng Clawen")
             page.locator("#windowMaximise").click()
             expect(page.locator("#windowMaximise")).to_have_attribute("aria-label", "Khôi phục kích thước cửa sổ")
+            # A Windows Wails app owns a real system titlebar. Do not mount
+            # HTML controls or claim the platform drag region a second time.
+            windows = browser.new_page(viewport={"width": 1440, "height": 850})
+            windows.add_init_script(FIXTURE + """
+                if (window === window.top) {
+                    Object.assign(window.runtime, {
+                        WindowMinimise() {}, WindowToggleMaximise() {},
+                        WindowIsMaximised: async () => false, Quit() {},
+                        Environment: async () => ({platform: 'windows'}),
+                    });
+                }
+            """)
+            windows.goto(f"http://127.0.0.1:{server.server_port}/")
+            expect(windows.locator("body")).to_have_class(
+                re.compile("native-system-window-chrome")
+            )
+            expect(windows.locator("#nativeWindowChrome")).to_have_count(0)
+            expect(windows.locator(".toolbar")).to_be_hidden()
+            pane_tabs = windows.locator(".pane-tabs:visible").first
+            expect(pane_tabs).to_be_visible()
+            assert pane_tabs.evaluate(
+                "node=>getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
+            ) != "drag"
             browser.close()
         server.shutdown()
 
