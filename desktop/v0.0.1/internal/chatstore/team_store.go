@@ -14,30 +14,31 @@ import (
 
 type teamReader interface {
 	queryer
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	rowsQueryer
 }
 
 const teamRunColumns = `id,lead_agent_id,workspace_id,COALESCE(lead_session_id,''),COALESCE(report_session_id,''),COALESCE(report_turn_id,''),goal,status,revision,created_at,updated_at,project_routed,COALESCE(source_session_id,'')`
 const teamTaskColumns = `id,run_id,worker_agent_id,goal,deliverable,position,status,result,error,created_at,updated_at,required_skill_ids_json,assignment_reason,worker_role,skipped,skip_reason`
 const teamAttemptColumns = `id,task_id,run_id,agent_id,provider,COALESCE(session_id,''),COALESCE(turn_id,''),permission,result,error,number,status,created_at,updated_at`
 const teamEventColumns = `sequence,run_id,COALESCE(task_id,''),COALESCE(attempt_id,''),COALESCE(approval_id,''),kind,idempotency_key,status,created_at`
-const teamApprovalColumns = `id,run_id,task_id,attempt_id,workspace_id,agent_id,mode,change_hash,review_json,canonical_root,status,expires_at,created_at,updated_at`
+const teamApprovalPrefix = `id,run_id,task_id,attempt_id,workspace_id,agent_id,mode,change_hash,`
+const teamApprovalSuffix = `,status,expires_at,created_at,updated_at`
+const teamApprovalColumns = teamApprovalPrefix + `review_json,canonical_root` + teamApprovalSuffix
+const teamApprovalSummaryColumns = teamApprovalPrefix + `'', ''` + teamApprovalSuffix
 
-func teamList[T any](ctx context.Context, db teamReader, statement string, scan func(scanner) (T, error), args ...any) ([]T, error) {
-	rows, err := db.QueryContext(ctx, statement, args...)
-	if err != nil {
-		return nil, err
+type reviewProjection bool
+
+const (
+	approvalSummary reviewProjection = false
+	approvalPrivate reviewProjection = true
+)
+
+func (projection reviewProjection) columns() string {
+	if projection == approvalPrivate {
+		return teamApprovalColumns
 	}
-	defer rows.Close()
-	values := make([]T, 0)
-	for rows.Next() {
-		value, err := scan(rows)
-		if err != nil {
-			return nil, err
-		}
-		values = append(values, value)
-	}
-	return values, rows.Err()
+
+	return teamApprovalSummaryColumns
 }
 
 func scanTeamRun(row scanner) (teamdomain.Run, error) { return scanTeamRunPrefixed(row) }
@@ -62,10 +63,6 @@ func scanTeamTask(row scanner) (teamdomain.Task, error) {
 	v.CreatedAt, v.UpdatedAt = timestamp(created), timestamp(updated)
 	v.Dependencies = make([]string, 0)
 	return v, scanError(err)
-}
-
-func scanPlanRevision(row scanner) (teamdomain.PlanRevision, error) {
-	return scanPlanRevisionPrefixed(row)
 }
 
 func scanPlanRevisionPrefixed(row scanner, prefix ...any) (teamdomain.PlanRevision, error) {
@@ -124,73 +121,49 @@ func getTeamApproval(ctx context.Context, db queryer, id string) (teamdomain.App
 func (s *Store) ListTeamRuns(ctx context.Context, workspaceID string) ([]teamdomain.Run, error) {
 	statement := "SELECT " + teamRunColumns + " FROM team_runs"
 	if workspaceID == "" {
-		return teamList(ctx, s.db, statement+" ORDER BY updated_at DESC,id", scanTeamRun)
+		return queryList(ctx, s.db, statement+" ORDER BY updated_at DESC,id", scanTeamRun)
 	}
-	return teamList(ctx, s.db, statement+" WHERE workspace_id=? ORDER BY updated_at DESC,id", scanTeamRun, workspaceID)
+	return queryList(ctx, s.db, statement+" WHERE workspace_id=? ORDER BY updated_at DESC,id", scanTeamRun, workspaceID)
 }
 
-// TeamSnapshot is a consistent point-in-time view from one transaction, with
-// set-based lists rather than one query per task. LastSequence is its cursor.
+// TeamSnapshot returns a consistent summary; private reviewed file contents
+// are excluded at the SQL boundary, including for scheduler and UI callers.
 func (s *Store) TeamSnapshot(ctx context.Context, runID string) (teamdomain.Snapshot, error) {
+	return s.readTeamSnapshot(ctx, runID, approvalSummary)
+}
+
+// TeamSnapshotForEdit is the explicit private review projection for teamedit.
+// It must not be returned by normal runtime/UI snapshot endpoints.
+func (s *Store) TeamSnapshotForEdit(ctx context.Context, runID string) (teamdomain.Snapshot, error) {
+	return s.readTeamSnapshot(ctx, runID, approvalPrivate)
+}
+
+func (s *Store) readTeamSnapshot(ctx context.Context, runID string, projection reviewProjection) (teamdomain.Snapshot, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return teamdomain.Snapshot{}, err
 	}
+
 	defer tx.Rollback()
-	return commitTeamSnapshot(ctx, tx, runID)
+	snapshot, err := loadTeamSnapshot(ctx, tx, runID, projection)
+	if err != nil {
+		return teamdomain.Snapshot{}, err
+	}
+
+	return snapshot, tx.Commit()
 }
 
 func teamSnapshot(ctx context.Context, db teamReader, runID string) (teamdomain.Snapshot, error) {
-	var snap teamdomain.Snapshot
-	run, err := getTeamRun(ctx, db, runID)
+	return loadTeamSnapshot(ctx, db, runID, approvalSummary)
+}
+
+func loadTeamSnapshot(ctx context.Context, db teamReader, runID string, projection reviewProjection) (teamdomain.Snapshot, error) {
+	snapshots, err := loadTeamSnapshots(ctx, db, []string{runID}, projection)
 	if err != nil {
-		return snap, err
+		return teamdomain.Snapshot{}, err
 	}
-	snap.Run = run
-	snap.Tasks, err = teamList(ctx, db, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, runID)
-	if err != nil {
-		return snap, err
-	}
-	rows, err := db.QueryContext(ctx, "SELECT task_id,depends_on_id FROM team_task_dependencies WHERE run_id=? ORDER BY task_id,depends_on_id", runID)
-	if err != nil {
-		return snap, err
-	}
-	positions := make(map[string]int, len(snap.Tasks))
-	for i, t := range snap.Tasks {
-		positions[t.ID] = i
-	}
-	for rows.Next() {
-		var id, dependency string
-		if err := rows.Scan(&id, &dependency); err != nil {
-			rows.Close()
-			return snap, err
-		}
-		i, ok := positions[id]
-		if !ok {
-			rows.Close()
-			return snap, fmt.Errorf("%w: missing dependency task", ErrConflict)
-		}
-		snap.Tasks[i].Dependencies = append(snap.Tasks[i].Dependencies, dependency)
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return snap, err
-	}
-	snap.Attempts, err = teamList(ctx, db, "SELECT "+teamAttemptColumns+" FROM task_attempts WHERE run_id=? ORDER BY task_id,number", scanTeamAttempt, runID)
-	if err != nil {
-		return snap, err
-	}
-	snap.Approvals, err = teamList(ctx, db, "SELECT "+teamApprovalColumns+" FROM workspace_approvals WHERE run_id=? ORDER BY created_at,id", scanTeamApproval, runID)
-	if err != nil {
-		return snap, err
-	}
-	snap.Revisions, err = teamList(ctx, db, "SELECT revision,goal,tasks_json,created_at FROM team_plan_revisions WHERE run_id=? ORDER BY revision", scanPlanRevision, runID)
-	if err != nil {
-		return snap, err
-	}
-	err = db.QueryRowContext(ctx, "SELECT COALESCE(MAX(sequence),0) FROM task_events WHERE run_id=?", runID).Scan(&snap.LastSequence)
-	return snap, err
+
+	return snapshots[0], nil
 }
 
 func commitTeamSnapshot(ctx context.Context, tx *sql.Tx, runID string) (teamdomain.Snapshot, error) {
@@ -201,12 +174,23 @@ func commitTeamSnapshot(ctx context.Context, tx *sql.Tx, runID string) (teamdoma
 	return snap, tx.Commit()
 }
 
+// TeamLastSequence returns a run's event cursor without loading its tasks,
+// attempts or approvals. A missing run is still reported as not found.
+func (s *Store) TeamLastSequence(ctx context.Context, runID string) (int64, error) {
+	var sequence int64
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(
+        (SELECT MAX(sequence) FROM task_events WHERE run_id=team_runs.id),0)
+        FROM team_runs WHERE id=?`, runID).Scan(&sequence)
+
+	return sequence, scanError(err)
+}
+
 // TeamEvents returns the next page of committed, sanitized state events.
 func (s *Store) TeamEvents(ctx context.Context, runID string, after int64) ([]teamdomain.Event, error) {
 	if after < 0 {
 		return nil, ErrInvalid
 	}
-	return teamList(ctx, s.db, "SELECT "+teamEventColumns+" FROM task_events WHERE run_id=? AND sequence>? ORDER BY sequence LIMIT 1000", scanTeamEvent, runID, after)
+	return queryList(ctx, s.db, "SELECT "+teamEventColumns+" FROM task_events WHERE run_id=? AND sequence>? ORDER BY sequence LIMIT 1000", scanTeamEvent, runID, after)
 }
 
 func validTeamKey(key string) bool {
@@ -249,7 +233,7 @@ func teamNow() int64 { return time.Now().UTC().UnixNano() }
 
 // TeamOccupiedWorkers returns the durable live-worker set in one ordered query.
 func (s *Store) TeamOccupiedWorkers(ctx context.Context) ([]string, error) {
-	return teamList(ctx, s.db, "SELECT DISTINCT agent_id FROM task_attempts WHERE status IN ('running','waiting-approval') ORDER BY agent_id", func(row scanner) (string, error) { var id string; err := row.Scan(&id); return id, err })
+	return queryList(ctx, s.db, "SELECT DISTINCT agent_id FROM task_attempts WHERE status IN ('running','waiting-approval') ORDER BY agent_id", func(row scanner) (string, error) { var id string; err := row.Scan(&id); return id, err })
 }
 
 // TeamCommandExists lets the scheduler distinguish durable command replay

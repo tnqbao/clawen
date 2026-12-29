@@ -27,6 +27,7 @@ interface WorkspaceSnapshot {
 
 const STORAGE_KEY = 'clawen.ui.panes.v1';
 const DRAFTS_KEY = 'clawen.ui.pane-drafts.v1';
+const DRAFT_WRITE_DELAY_MS = 250;
 export const MAX_PANES = 3;
 
 function id(prefix: string): string {
@@ -75,6 +76,8 @@ export class PaneWorkspace {
     focusedPaneID = this.panes[0].id;
     direction: SplitDirection = 'horizontal';
     private drafts = new Map<string, string>();
+    private draftTimer?: number;
+    private draftDirty = false;
     private restored = false;
     private agentIDs = new Set<AgentID>();
 
@@ -133,19 +136,33 @@ export class PaneWorkspace {
 
     setDraft(tab: ChatTab, value: string): void {
         const key = this.draftKey(tab);
-        if (value) {
-            this.drafts.set(key, value);
-            this.markOpen(tab);
-        } else {
-            this.drafts.delete(key);
-        }
+        if ((this.drafts.get(key) || '') === value) return;
+
+        if (value) this.drafts.set(key, value);
+        else this.drafts.delete(key);
+
+        this.scheduleDraftWrite();
+        if (value) this.markOpen(tab);
+    }
+
+    private scheduleDraftWrite(): void {
+        this.draftDirty = true;
+        globalThis.clearTimeout(this.draftTimer);
+        this.draftTimer = globalThis.setTimeout(() => this.flushDrafts(), DRAFT_WRITE_DELAY_MS);
+    }
+
+    flushDrafts(): void {
+        globalThis.clearTimeout(this.draftTimer);
+        this.draftTimer = undefined;
+        if (!this.draftDirty) return;
 
         writeStorage(DRAFTS_KEY, Object.fromEntries(this.drafts));
+        this.draftDirty = false;
     }
 
     attachSession(tab: ChatTab, session: ChatSession): void {
         const draft = this.draft(tab);
-        this.drafts.delete(this.draftKey(tab));
+        if (this.drafts.delete(this.draftKey(tab))) this.scheduleDraftWrite();
         Object.assign(tab, {
             sessionID: session.id,
             agentId: session.agentId,
@@ -328,10 +345,9 @@ export class PaneWorkspace {
 
     closePane(pane: ChatPane): void {
         for (const tab of pane.tabs) {
-            if (!tab.sessionID) this.drafts.delete(this.draftKey(tab));
+            if (!tab.sessionID && this.drafts.delete(this.draftKey(tab))) this.draftDirty = true;
         }
 
-        writeStorage(DRAFTS_KEY, Object.fromEntries(this.drafts));
         if (this.panes.length === 1) {
             const tab = newTab(this.defaultAgent);
             pane.tabs = [tab];
@@ -345,6 +361,7 @@ export class PaneWorkspace {
     }
 
     save(): void {
+        this.flushDrafts();
         const snapshot: WorkspaceSnapshot = {
             panes: this.panes.map(pane => ({
                 ...pane,

@@ -455,6 +455,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     const user = message.role === 'user';
     const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
     bubble.dataset.messageId = message.id;
+    bubble.dataset.turnId = message.turnId;
     bubble.dataset.role = message.role;
     bubble.title = timeLabel(message.createdAt);
 
@@ -568,6 +569,79 @@ export function renderMessages(
     transcript.scrollTop = stickToBottom ? transcript.scrollHeight : scrollTop;
 }
 
+function updateMessageProgress(bubble: HTMLElement, message: ChatMessage | undefined, drafting: boolean): void {
+    if (message?.status !== 'running') return;
+
+    const progress = bubble.querySelector<HTMLElement>('.runtime-run-progress');
+    if (!progress) return;
+
+    if (drafting) progress.dataset.drafting = 'true';
+    else delete progress.dataset.drafting;
+    progress.textContent = progressLabel(message, drafting);
+}
+
+interface ToolFocus {
+    selector: string;
+    copy: boolean;
+}
+
+function toolFocus(root: HTMLElement): ToolFocus | undefined {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !root.contains(active)) return;
+
+    const detail = active.closest<HTMLElement>('[data-tool-detail], [data-tool-group], [data-tool-turn]');
+    if (!detail) return;
+
+    const key = ['data-tool-detail', 'data-tool-group', 'data-tool-turn'].find(attribute => detail.hasAttribute(attribute));
+    if (!key) return;
+
+    return {
+        selector: '[' + key + '="' + CSS.escape(detail.getAttribute(key) || '') + '"]',
+        copy: active.classList.contains('runtime-tool-copy'),
+    };
+}
+
+function restoreToolFocus(root: HTMLElement, focus?: ToolFocus): void {
+    if (!focus) return;
+
+    const target = root.matches(focus.selector) ? root : root.querySelector<HTMLElement>(focus.selector);
+    const control = focus.copy && target?.querySelector<HTMLElement>('.runtime-tool-copy');
+    (control || target?.querySelector<HTMLElement>('summary') || root.querySelector<HTMLElement>('summary'))?.focus({ preventScroll: true });
+}
+
+export function updateVisibleTools(
+    transcript: HTMLElement, turnId: string, tools: ToolActivity[], message?: ChatMessage, drafting = false,
+): boolean {
+    const bubble = transcript.querySelector<HTMLElement>('[data-role="assistant"][data-turn-id="' + CSS.escape(turnId) + '"]');
+    const content = bubble?.querySelector('.runtime-content');
+    if (!bubble || !content) return false;
+
+    const previous = bubble.querySelector<HTMLDetailsElement>('[data-tool-turn]');
+    if (!tools.length) {
+        previous?.remove();
+        return true;
+    }
+
+    const stickToBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 80;
+    const scrollTop = transcript.scrollTop;
+    const focus = previous && toolFocus(previous);
+    const groups = new Set([...previous?.querySelectorAll<HTMLDetailsElement>('[data-tool-group][open]') || []]
+        .map(group => group.dataset.toolGroup!));
+    const details = new Set([...previous?.querySelectorAll<HTMLDetailsElement>('[data-tool-detail][open]') || []]
+        .map(detail => detail.dataset.toolDetail!));
+    const replacement = renderToolActivity(turnId, tools, !!previous?.open, groups, details);
+
+    if (previous) previous.replaceWith(replacement);
+    else content.before(replacement);
+
+    updateMessageProgress(bubble, message, drafting);
+
+    restoreToolFocus(replacement, focus || undefined);
+    transcript.scrollTop = stickToBottom ? transcript.scrollHeight : scrollTop;
+
+    return true;
+}
+
 export function updateVisibleMessage(transcript: HTMLElement, message: ChatMessage, drafting: boolean): boolean {
     const content = transcript.querySelector<HTMLElement>(
         '[data-message-id="' + CSS.escape(message.id) + '"] .runtime-content',
@@ -578,14 +652,7 @@ export function updateVisibleMessage(transcript: HTMLElement, message: ChatMessa
     const stickToBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 80;
     renderMarkdown(content, message.content);
     // This path runs only on an actual provider text delta, not an idle timer.
-    if (message.status === 'running') {
-        const progress = content.parentElement?.querySelector<HTMLElement>('.runtime-run-progress');
-        if (progress) {
-            if (drafting) progress.dataset.drafting = 'true';
-            else delete progress.dataset.drafting;
-            progress.textContent = progressLabel(message, drafting);
-        }
-    }
+    if (content.parentElement) updateMessageProgress(content.parentElement, message, drafting);
 
     if (stickToBottom) transcript.scrollTop = transcript.scrollHeight;
 

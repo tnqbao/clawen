@@ -99,6 +99,10 @@ export class ToolActivityIndex {
         return newest;
     }
 
+    forTurn(sessionId: string, turnId: string): ToolActivity[] {
+        return [...this.sessions.get(sessionId)?.get(turnId)?.values() || []];
+    }
+
     byTurn(sessionId: string): ReadonlyMap<string, ToolActivity[]> {
         const turns = this.sessions.get(sessionId);
         return new Map([...turns ?? []].map(([turn, tools]) => [turn, [...tools.values()]]));

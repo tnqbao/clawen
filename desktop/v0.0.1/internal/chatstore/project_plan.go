@@ -105,7 +105,7 @@ func projectPlanRoster(ctx context.Context, db teamReader, workspaceID, leadID, 
 		}
 	}
 
-	members, err := teamList(ctx, db, "SELECT "+agentColumns+" FROM agents WHERE id IN (SELECT agent_id FROM project_agents WHERE project_id=?) ORDER BY id", scanAgent, workspace.ProjectID)
+	members, err := queryList(ctx, db, "SELECT "+agentColumns+" FROM agents WHERE id IN (SELECT agent_id FROM project_agents WHERE project_id=?) ORDER BY id", scanAgent, workspace.ProjectID)
 	if err != nil {
 		return nil, err
 	}

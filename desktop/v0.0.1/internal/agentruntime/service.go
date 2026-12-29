@@ -51,6 +51,7 @@ type Store interface {
 	ForkSession(context.Context, chatstore.ForkInput) (chatstore.Session, error)
 	ListSessions(context.Context, string) ([]chatstore.Session, error)
 	ListMessages(context.Context, string) ([]chatstore.Message, error)
+	TeamAssistantTurn(context.Context, string, string) (chatstore.Message, error)
 	StartTurnWithModelOptions(context.Context, string, string, string, string) (chatstore.Turn, error)
 	SetSessionModelOptions(context.Context, string, string, string) (chatstore.Session, error)
 	AppendAssistant(context.Context, string, string) error

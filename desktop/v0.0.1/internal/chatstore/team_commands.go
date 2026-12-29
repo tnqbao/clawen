@@ -61,26 +61,36 @@ func cancellable(status teamdomain.Status) bool {
 	}
 }
 
-func cancelTeamTask(ctx context.Context, tx *sql.Tx, task teamdomain.Task, key string, now int64) error {
+func liveTeamAttempt(ctx context.Context, tx *sql.Tx, taskID string) (teamdomain.Attempt, error) {
+	attempt, err := scanTeamAttempt(tx.QueryRowContext(ctx,
+		"SELECT "+teamAttemptColumns+" FROM task_attempts WHERE task_id=? AND status IN ('running','waiting-approval')", taskID))
+
+	if errors.Is(err, ErrNotFound) {
+		return teamdomain.Attempt{}, nil
+	}
+
+	return attempt, err
+}
+
+func cancelTeamTask(ctx context.Context, tx *sql.Tx, task teamdomain.Task, attempt teamdomain.Attempt, key string, now int64) error {
 	if !cancellable(task.Status) {
 		return ErrConflict
 	}
-	attempt, err := scanTeamAttempt(tx.QueryRowContext(ctx, "SELECT "+teamAttemptColumns+" FROM task_attempts WHERE task_id=? AND status IN ('running','waiting-approval')", task.ID))
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return err
-	}
 
-	if err == nil {
-		_, err = finishAttempt(ctx, tx, attempt, teamdomain.Cancelled, attempt.Result, "", "attempt-finished", "", now)
-		if err != nil {
+	if attempt.ID != "" {
+		if attempt.TaskID != task.ID || attempt.RunID != task.RunID {
+			return ErrConflict
+		}
+
+		if _, err := finishAttempt(ctx, tx, attempt, teamdomain.Cancelled, attempt.Result, "", "attempt-finished", "", now); err != nil {
 			return err
 		}
 	} else {
-		if _, err = tx.ExecContext(ctx, "UPDATE team_tasks SET status='cancelled',updated_at=? WHERE id=?", now, task.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE team_tasks SET status='cancelled',updated_at=? WHERE id=?", now, task.ID); err != nil {
 			return err
 		}
-		attempt.ID = ""
 	}
+
 	return recordTeamEvent(ctx, tx, task.RunID, task.ID, attempt.ID, "task-cancelled", key, teamdomain.Cancelled, now)
 }
 
@@ -118,7 +128,11 @@ func (s *Store) CancelTeamTask(ctx context.Context, input teamdomain.TaskCommand
 	if busy {
 		return empty, ErrConflict
 	}
-	if err := cancelTeamTask(ctx, tx, task, input.Key, now); err != nil {
+	attempt, err := liveTeamAttempt(ctx, tx, task.ID)
+	if err != nil {
+		return empty, err
+	}
+	if err := cancelTeamTask(ctx, tx, task, attempt, input.Key, now); err != nil {
 		return empty, err
 	}
 	if err := refreshTeamRun(ctx, tx, run.ID, now); err != nil {
@@ -169,15 +183,27 @@ func (s *Store) CancelTeamRun(ctx context.Context, input teamdomain.RunCommand) 
 
 	// Descendant events are in the same transaction; no late completion can
 	// overwrite a cancelled attempt or move a cancelled batch back to running.
-	tasks, err := teamList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
+	tasks, err := queryList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
 	if err != nil {
 		return empty, err
 	}
+	attempts, err := queryList(ctx, tx, "SELECT "+teamAttemptColumns+" FROM task_attempts WHERE run_id=? AND status IN ('running','waiting-approval')", scanTeamAttempt, run.ID)
+	if err != nil {
+		return empty, err
+	}
+
+	// The live-task unique index ensures at most one entry per task. Load once
+	// for the batch instead of querying separately for every descendant.
+	liveByTask := make(map[string]teamdomain.Attempt, len(attempts))
+	for _, attempt := range attempts {
+		liveByTask[attempt.TaskID] = attempt
+	}
+
 	for _, task := range tasks {
 		if !cancellable(task.Status) {
 			continue
 		}
-		if err := cancelTeamTask(ctx, tx, task, "", now); err != nil {
+		if err := cancelTeamTask(ctx, tx, task, liveByTask[task.ID], "", now); err != nil {
 			return empty, err
 		}
 	}
@@ -194,7 +220,7 @@ func (s *Store) RecoverTeamInterrupted(ctx context.Context) (int64, error) {
 	}
 	defer tx.Rollback()
 
-	attempts, err := teamList(ctx, tx, "SELECT "+teamAttemptColumns+" FROM task_attempts WHERE status IN ('running','waiting-approval') ORDER BY run_id,task_id,number", scanTeamAttempt)
+	attempts, err := queryList(ctx, tx, "SELECT "+teamAttemptColumns+" FROM task_attempts WHERE status IN ('running','waiting-approval') ORDER BY run_id,task_id,number", scanTeamAttempt)
 	if err != nil {
 		return 0, err
 	}
@@ -202,7 +228,7 @@ func (s *Store) RecoverTeamInterrupted(ctx context.Context) (int64, error) {
 	if err := revokeApprovals(ctx, tx, "UPDATE workspace_approvals SET status='revoked',updated_at=? WHERE status IN ('proposed','approved') RETURNING "+teamApprovalColumns, []any{now}, now); err != nil {
 		return 0, err
 	}
-	consumed, err := teamList(ctx, tx, "SELECT "+teamApprovalColumns+" FROM workspace_approvals WHERE status='consumed'", scanTeamApproval)
+	consumed, err := queryList(ctx, tx, "SELECT "+teamApprovalColumns+" FROM workspace_approvals WHERE status='consumed'", scanTeamApproval)
 	if err != nil {
 		return 0, err
 	}
