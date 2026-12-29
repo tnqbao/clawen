@@ -73,8 +73,8 @@ function writeStorage(key: string, value: unknown): void {
 }
 
 export class PaneWorkspace {
-    panes: ChatPane[] = [newPane(newTab(''))];
-    focusedPaneID = this.panes[0].id;
+    panes: ChatPane[] = [];
+    focusedPaneID = '';
     direction: SplitDirection = 'horizontal';
     private drafts = new Map<string, string>();
     private parkedDrafts: ChatTab[] = [];
@@ -223,7 +223,7 @@ export class PaneWorkspace {
                     seenTabs.add(tab.id);
                 }
 
-                if (!tabs.length) tabs.push(newTab(this.defaultAgent));
+                if (!tabs.length) continue;
 
                 restored.push({
                     id: pane.id,
@@ -233,11 +233,11 @@ export class PaneWorkspace {
                 seenPanes.add(pane.id);
             }
 
-            if (restored.length) {
+            if (restored.length || saved.panes.length === 0) {
                 this.parkedDrafts = this.restoreParkedDrafts(saved.parkedDrafts, seenTabs);
                 this.panes = restored;
                 this.focusedPaneID = restored.some(pane => pane.id === saved.focusedPaneID)
-                    ? saved.focusedPaneID : restored[0].id;
+                    ? saved.focusedPaneID : restored[0]?.id ?? '';
                 this.direction = saved.direction === 'vertical' ? 'vertical' : 'horizontal';
                 this.save();
                 return;
@@ -245,7 +245,7 @@ export class PaneWorkspace {
         }
 
         const first = sessions[0];
-        if (first) this.panes = [newPane(sessionTab(first))];
+        this.panes = [newPane(first ? sessionTab(first) : newTab(this.defaultAgent))];
         this.focusedPaneID = this.panes[0].id;
         this.save();
     }
@@ -274,20 +274,12 @@ export class PaneWorkspace {
         return this.parkedDrafts;
     }
 
-    reopenDraft(tabID: string, target: ChatPane = this.focused()): ChatTab | undefined {
+    reopenDraft(tabID: string, target = this.focused()): ChatPane | undefined {
         const index = this.parkedDrafts.findIndex(tab => tab.id === tabID);
         if (index < 0) return;
 
         const [tab] = this.parkedDrafts.splice(index, 1);
-        const current = this.active(target);
-        if (!current.sessionID && !this.draft(current) && !current.workingDir && current.placeholder) {
-            target.tabs[target.tabs.indexOf(current)] = tab;
-        } else {
-            target.tabs.push(tab);
-        }
-
-        this.activate(target, tab.id);
-        return tab;
+        return this.insertTab(tab, target, !!target && this.active(target).placeholder);
     }
 
     private parkDraft(tab: ChatTab): void {
@@ -296,12 +288,14 @@ export class PaneWorkspace {
         this.parkedDrafts.push(tab);
     }
 
-    focused(): ChatPane {
+    focused(): ChatPane | undefined {
         return this.panes.find(pane => pane.id === this.focusedPaneID) || this.panes[0];
     }
 
-    active(pane: ChatPane = this.focused()): ChatTab {
-        return pane.tabs.find(tab => tab.id === pane.activeTabID) || pane.tabs[0];
+    active(): ChatTab | undefined;
+    active(pane: ChatPane): ChatTab;
+    active(pane = this.focused()): ChatTab | undefined {
+        return pane?.tabs.find(tab => tab.id === pane.activeTabID) || pane?.tabs[0];
     }
 
     focus(pane: ChatPane): void {
@@ -319,7 +313,7 @@ export class PaneWorkspace {
         return this.panes.find(pane => this.active(pane).sessionID === sessionID);
     }
 
-    openSession(session: ChatSession, target: ChatPane = this.focused()): ChatPane {
+    openSession(session: ChatSession, target = this.focused()): ChatPane {
         for (const pane of this.panes) {
             const open = pane.tabs.find(tab => tab.sessionID === session.id);
             if (!open) continue;
@@ -328,11 +322,23 @@ export class PaneWorkspace {
             return pane;
         }
 
-        const tab = sessionTab(session);
-        const previous = this.active(target);
+        return this.insertTab(sessionTab(session), target, true);
+    }
 
-        // Replace only a pristine new tab; never discard an unsent prompt.
-        if (!previous.sessionID && !this.draft(previous) && !previous.workingDir) {
+    openNew(agentId: AgentID = this.active()?.agentId ?? this.defaultAgent, target = this.focused()): ChatPane {
+        return this.insertTab(newTab(agentId, false), target, false);
+    }
+
+    private insertTab(tab: ChatTab, target: ChatPane | undefined, replacePristine: boolean): ChatPane {
+        if (!target) {
+            const pane = newPane(tab);
+            this.panes.push(pane);
+            this.focus(pane);
+            return pane;
+        }
+
+        const previous = this.active(target);
+        if (replacePristine && !previous.sessionID && !this.draft(previous) && !previous.workingDir) {
             target.tabs[target.tabs.indexOf(previous)] = tab;
         } else {
             target.tabs.push(tab);
@@ -340,13 +346,6 @@ export class PaneWorkspace {
 
         this.activate(target, tab.id);
         return target;
-    }
-
-    openNew(agentId: AgentID = this.active().agentId, target: ChatPane = this.focused()): ChatTab {
-        const tab = newTab(agentId, false);
-        target.tabs.push(tab);
-        this.activate(target, tab.id);
-        return tab;
     }
 
     activate(pane: ChatPane, tabID: string): void {
@@ -375,18 +374,20 @@ export class PaneWorkspace {
 
     split(direction: SplitDirection): ChatPane {
         this.direction = direction;
-        if (this.panes.length > 1) {
+        const focused = this.focused();
+        if (this.panes.length > 1 && focused) {
             this.save();
-            return this.focused();
+            return focused;
         }
 
         return this.addPane();
     }
 
     addPane(): ChatPane {
-        if (this.panes.length >= MAX_PANES) return this.focused();
+        const focused = this.focused();
+        if (this.panes.length >= MAX_PANES && focused) return focused;
 
-        const pane = newPane(newTab(this.active().agentId));
+        const pane = newPane(newTab(this.active()?.agentId ?? this.defaultAgent));
         this.panes.push(pane);
         this.focus(pane);
         return pane;
@@ -397,15 +398,8 @@ export class PaneWorkspace {
             this.parkDraft(tab);
         }
 
-        if (this.panes.length === 1) {
-            const tab = newTab(this.defaultAgent);
-            pane.tabs = [tab];
-            pane.activeTabID = tab.id;
-        } else {
-            this.panes = this.panes.filter(item => item.id !== pane.id);
-            this.focusedPaneID = this.panes[0].id;
-        }
-
+        this.panes = this.panes.filter(item => item.id !== pane.id);
+        this.focusedPaneID = this.focused()?.id ?? '';
         this.save();
     }
 

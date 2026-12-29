@@ -224,6 +224,18 @@
 .pane-workspace[data-panes="3"][data-direction="horizontal"] > .chat-pane:first-child { grid-row: span 2; }
 .pane-workspace[data-panes="3"][data-direction="vertical"] { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.4fr) minmax(0, 1fr); }
 .pane-workspace[data-panes="3"][data-direction="vertical"] > .chat-pane:first-child { grid-column: span 2; }
+.workspace-empty {
+    display: grid; place-items: center; min-height: 0; min-width: 0;
+    padding: 24px; background: var(--chat);
+}
+.workspace-empty-content { max-width: 280px; text-align: center; }
+.workspace-empty-content h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.workspace-empty-content p { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.workspace-empty-action {
+    padding: 8px 14px; border-radius: 6px; background: var(--accent);
+    color: var(--action-text); font-size: 12px; font-weight: 550;
+}
+.workspace-empty-action:disabled { opacity: .5; cursor: default; }
 .chat-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--chat); overflow: hidden; container-type: inline-size; }
 .pane-tabbar { display: flex; align-items: center; min-width: 0; flex: 0 0 33px; background: var(--chat); border-bottom: 1px solid var(--line); padding: 0 4px; }
 /* Each tab is one visual surface; the close control is a stable trailing slot. */
