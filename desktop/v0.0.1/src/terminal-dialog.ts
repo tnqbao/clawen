@@ -1,3 +1,5 @@
+import { activeTheme, THEME_CHANGE } from './theme.js';
+
 // Keep the real PTY mounted when the user hides or changes workspace layout.
 const toolbar = document.getElementById('terminalButton') as HTMLButtonElement;
 const rail = document.getElementById('railTerminal') as HTMLButtonElement;
@@ -7,7 +9,7 @@ const chat = document.getElementById('railChat') as HTMLButtonElement;
 const frame = document.getElementById('terminalFrame') as HTMLIFrameElement;
 const resizeHandle = document.getElementById('terminalResize') as HTMLElement;
 
-const DEFAULT_HEIGHT = 258;
+const DEFAULT_HEIGHT = 280;
 const MIN_HEIGHT = 148;
 const CHAT_RESERVE = 148;
 const EXPANDED_RESERVE = 84;
@@ -28,7 +30,8 @@ function sendState(): void {
 
     frame.contentWindow?.postMessage({
         type: 'clawen:terminal-dock-state',
-        dark: document.body.classList.contains('dark'),
+        theme: activeTheme(),
+        workspaceID: dock.dataset.workspaceId || '',
         expanded,
         embedded: true,
     }, location.origin === "null" ? "*" : location.origin);
@@ -83,7 +86,8 @@ new MutationObserver(() => {
     syncHeight();
     syncToggles();
 }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
-new MutationObserver(sendState).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+window.addEventListener(THEME_CHANGE, sendState);
+new MutationObserver(sendState).observe(dock, { attributes: true, attributeFilter: ['data-workspace-id'] });
 new ResizeObserver(syncHeight).observe(panel);
 
 window.addEventListener('message', event => {

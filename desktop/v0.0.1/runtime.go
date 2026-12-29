@@ -197,8 +197,10 @@ func (r *Runtime) PickWorkspace() (string, error) {
 		return "", errRuntimeUnavailable
 	}
 
+	home, _ := terminalHome()
 	path, err := wailsruntime.OpenDirectoryDialog(ctx, wailsruntime.OpenDialogOptions{
-		Title: "Choose a local workspace",
+		Title:            "Choose a local workspace",
+		DefaultDirectory: home,
 	})
 	if err != nil {
 		return "", errors.New("could not open workspace picker")
