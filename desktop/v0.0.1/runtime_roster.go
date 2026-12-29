@@ -156,3 +156,19 @@ func (r *Runtime) DeleteWorkspace(id string) error {
 
 	return service.DeleteWorkspace(id)
 }
+
+func (r *Runtime) ListAgentRoleCatalog() chatstore.RoleCatalog {
+	return chatstore.AgentRoleCatalog()
+}
+
+func (r *Runtime) ListProjectAgents(projectID string) ([]chatstore.Agent, error) {
+	return withRuntime(r, func(service *agentruntime.Service) ([]chatstore.Agent, error) {
+		return service.ListProjectAgents(projectID)
+	})
+}
+
+func (r *Runtime) SetProjectAgents(projectID string, agentIDs []string) ([]chatstore.Agent, error) {
+	return withRuntime(r, func(service *agentruntime.Service) ([]chatstore.Agent, error) {
+		return service.SetProjectAgents(projectID, agentIDs)
+	})
+}

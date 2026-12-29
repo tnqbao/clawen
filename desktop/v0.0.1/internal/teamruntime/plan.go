@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"gauas.local/clawen/internal/chatstore"
 	"gauas.local/clawen/internal/teamdomain"
 )
 
@@ -23,8 +24,31 @@ var (
 )
 
 type planDocument struct {
-	Version int                   `json:"version"`
-	Tasks   []teamdomain.TaskSpec `json:"tasks"`
+	Version int          `json:"version"`
+	Tasks   []planTaskV1 `json:"tasks"`
+}
+
+type planTaskV1 struct {
+	ID            string   `json:"id"`
+	WorkerAgentID string   `json:"workerAgentId"`
+	Goal          string   `json:"goal"`
+	Deliverable   string   `json:"deliverable"`
+	Dependencies  []string `json:"dependencies"`
+}
+
+type projectPlanTask struct {
+	planTaskV1
+	RequiredSkillIDs []string `json:"requiredSkillIds"`
+	AssignmentReason string   `json:"assignmentReason"`
+}
+
+type projectPlanDocument struct {
+	Version int               `json:"version"`
+	Tasks   []projectPlanTask `json:"tasks"`
+}
+
+func taskSpec(task planTaskV1) teamdomain.TaskSpec {
+	return teamdomain.TaskSpec{ID: task.ID, WorkerAgentID: task.WorkerAgentID, Goal: task.Goal, Deliverable: task.Deliverable, Dependencies: task.Dependencies}
 }
 
 // ParsePlan accepts one exact JSON document, never ordinary assistant prose,
@@ -44,14 +68,58 @@ func ParsePlan(raw string, lead string, allowed []string) ([]teamdomain.TaskSpec
 		return nil, ErrPlan
 	}
 
+	tasks := make([]teamdomain.TaskSpec, 0, len(plan.Tasks))
+	for _, task := range plan.Tasks {
+		tasks = append(tasks, taskSpec(task))
+	}
+	return validatePlanTasks(tasks, lead, allowed)
+}
+
+func ParseProjectPlan(raw, lead string, roster []chatstore.Agent) ([]teamdomain.TaskSpec, error) {
+	if len(raw) > maxPlanBytes || !utf8.ValidString(raw) || !uniqueJSONKeys([]byte(raw)) {
+		return nil, ErrPlan
+	}
+	var plan projectPlanDocument
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&plan); err != nil || plan.Version != 2 || len(plan.Tasks) == 0 || len(plan.Tasks) > teamdomain.MaxTasks {
+		return nil, ErrPlan
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return nil, ErrPlan
+	}
+	members := make(map[string]chatstore.Agent, len(roster))
+	allowed := make([]string, 0, len(roster))
+	for _, agent := range roster {
+		if agent.ID == lead || agent.Role == "lead" {
+			continue
+		}
+		members[agent.ID] = agent
+		allowed = append(allowed, agent.ID)
+	}
+	tasks := make([]teamdomain.TaskSpec, 0, len(plan.Tasks))
+	for _, task := range plan.Tasks {
+		worker, exists := members[task.WorkerAgentID]
+		reason := strings.TrimSpace(task.AssignmentReason)
+		if !exists || !validText(reason, teamdomain.MaxAssignmentReasonBytes) || !chatstore.HasRequiredSkills(worker, task.RequiredSkillIDs) {
+			return nil, ErrPlan
+		}
+		spec := taskSpec(task.planTaskV1)
+		spec.RequiredSkillIDs, spec.AssignmentReason, spec.WorkerRole = task.RequiredSkillIDs, reason, worker.Role
+		tasks = append(tasks, spec)
+	}
+	return validatePlanTasks(tasks, lead, allowed)
+}
+
+func validatePlanTasks(tasks []teamdomain.TaskSpec, lead string, allowed []string) ([]teamdomain.TaskSpec, error) {
 	workers := make(map[string]bool, len(allowed))
 	for _, id := range allowed {
 		workers[id] = true
 	}
 
-	ids := make(map[string]teamdomain.TaskSpec, len(plan.Tasks))
-	for i := range plan.Tasks {
-		task := &plan.Tasks[i]
+	ids := make(map[string]teamdomain.TaskSpec, len(tasks))
+	for i := range tasks {
+		task := &tasks[i]
 		task.Goal = strings.TrimSpace(task.Goal)
 		task.Deliverable = strings.TrimSpace(task.Deliverable)
 		if !localID.MatchString(task.ID) || task.WorkerAgentID == lead || !workers[task.WorkerAgentID] || !validText(task.Goal, teamdomain.MaxGoalBytes) || !validText(task.Deliverable, teamdomain.MaxDeliverableBytes) {
@@ -93,7 +161,7 @@ func ParsePlan(raw string, lead string, allowed []string) ([]teamdomain.TaskSpec
 			return nil, ErrPlan
 		}
 	}
-	return plan.Tasks, nil
+	return tasks, nil
 }
 
 func validText(s string, max int) bool {

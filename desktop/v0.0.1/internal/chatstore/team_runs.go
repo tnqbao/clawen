@@ -3,6 +3,7 @@ package chatstore
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -20,10 +21,16 @@ func validateTeamPlan(input teamdomain.CreateRun) error {
 		len(input.Tasks) == 0 || len(input.Tasks) > teamdomain.MaxTasks {
 		return ErrInvalid
 	}
+	if !input.ProjectRouted && input.SourceSessionID != "" {
+		return ErrInvalid
+	}
 	tasks := make(map[string]teamdomain.TaskSpec, len(input.Tasks))
 	for _, task := range input.Tasks {
 		if !validName(task.ID) || !validName(task.WorkerAgentID) || task.WorkerAgentID == input.LeadAgentID ||
 			!validNonempty(task.Goal, teamdomain.MaxGoalBytes) || !validNonempty(task.Deliverable, teamdomain.MaxDeliverableBytes) {
+			return ErrInvalid
+		}
+		if !input.ProjectRouted && (len(task.RequiredSkillIDs) > 0 || task.AssignmentReason != "" || task.WorkerRole != "") {
 			return ErrInvalid
 		}
 		if _, exists := tasks[task.ID]; exists {
@@ -146,13 +153,16 @@ func (s *Store) CreateTeamRun(ctx context.Context, input teamdomain.CreateRun) (
 	if err := validateTeamIdentities(ctx, tx, input); err != nil {
 		return empty, err
 	}
+	if err := validateProjectAssignments(ctx, tx, teamdomain.Run{ProjectRouted: input.ProjectRouted, SourceSessionID: input.SourceSessionID, WorkspaceID: input.WorkspaceID, LeadAgentID: input.LeadAgentID}, input.Tasks); err != nil {
+		return empty, err
+	}
 	runID, err := newID()
 	if err != nil {
 		return empty, err
 	}
 	now := teamNow()
-	_, err = tx.ExecContext(ctx, `INSERT INTO team_runs(id,lead_agent_id,workspace_id,lead_session_id,goal,status,revision,created_at,updated_at)
-		VALUES(?,?,?,?,?,'proposed',1,?,?)`, runID, input.LeadAgentID, input.WorkspaceID, nullableProject(input.LeadSessionID), input.Goal, now, now)
+	_, err = tx.ExecContext(ctx, `INSERT INTO team_runs(id,lead_agent_id,workspace_id,lead_session_id,goal,status,revision,created_at,updated_at,project_routed,source_session_id)
+		VALUES(?,?,?,?,?,'proposed',1,?,?,?,?)`, runID, input.LeadAgentID, input.WorkspaceID, nullableProject(input.LeadSessionID), input.Goal, now, now, input.ProjectRouted, nullableProject(input.SourceSessionID))
 	if err != nil {
 		return empty, err
 	}
@@ -164,8 +174,12 @@ func (s *Store) CreateTeamRun(ctx context.Context, input teamdomain.CreateRun) (
 			return empty, err
 		}
 		ids[task.ID] = id
-		_, err = tx.ExecContext(ctx, `INSERT INTO team_tasks(id,run_id,worker_agent_id,goal,deliverable,position,status,created_at,updated_at)
-			VALUES(?,?,?,?,?,?,'proposed',?,?)`, id, runID, task.WorkerAgentID, task.Goal, task.Deliverable, i, now, now)
+		skillJSON, err := json.Marshal(task.RequiredSkillIDs)
+		if err != nil {
+			return empty, err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO team_tasks(id,run_id,worker_agent_id,goal,deliverable,position,status,created_at,updated_at,required_skill_ids_json,assignment_reason,worker_role)
+			VALUES(?,?,?,?,?,?,'proposed',?,?,?,?,?)`, id, runID, task.WorkerAgentID, task.Goal, task.Deliverable, i, now, now, string(skillJSON), task.AssignmentReason, task.WorkerRole)
 		if err != nil {
 			return empty, err
 		}
@@ -213,6 +227,19 @@ func (s *Store) DecideTeamRun(ctx context.Context, input teamdomain.RunDecision)
 		return empty, ErrConflict
 	}
 
+	if input.Approve && run.ProjectRouted {
+		tasks, err := teamList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
+		if err != nil {
+			return empty, err
+		}
+		specs := make([]teamdomain.TaskSpec, 0, len(tasks))
+		for _, task := range tasks {
+			specs = append(specs, assignmentSpec(task))
+		}
+		if err = validateProjectAssignments(ctx, tx, run, specs); err != nil {
+			return empty, err
+		}
+	}
 	now := teamNow()
 	if _, err = tx.ExecContext(ctx, "UPDATE team_runs SET status=?,updated_at=? WHERE id=?", status, now, run.ID); err != nil {
 		return empty, err
@@ -313,13 +340,13 @@ func findLeadTeamRun(ctx context.Context, tx *sql.Tx, sessionID string) (string,
 
 func sameTeamProposal(snapshot teamdomain.Snapshot, input teamdomain.CreateRun) bool {
 	run := snapshot.Run
-	if run.Goal != input.Goal || run.WorkspaceID != input.WorkspaceID || run.LeadAgentID != input.LeadAgentID || run.LeadSessionID != input.LeadSessionID || len(snapshot.Tasks) != len(input.Tasks) {
+	if run.Goal != input.Goal || run.WorkspaceID != input.WorkspaceID || run.LeadAgentID != input.LeadAgentID || run.LeadSessionID != input.LeadSessionID || run.ProjectRouted != input.ProjectRouted || run.SourceSessionID != input.SourceSessionID || len(snapshot.Tasks) != len(input.Tasks) {
 		return false
 	}
 	ids := make(map[string]string, len(input.Tasks))
 	for i, task := range input.Tasks {
 		saved := snapshot.Tasks[i]
-		if saved.WorkerAgentID != task.WorkerAgentID || saved.Goal != task.Goal || saved.Deliverable != task.Deliverable {
+		if saved.WorkerAgentID != task.WorkerAgentID || saved.Goal != task.Goal || saved.Deliverable != task.Deliverable || saved.WorkerRole != task.WorkerRole || saved.AssignmentReason != task.AssignmentReason || !slices.Equal(saved.RequiredSkillIDs, task.RequiredSkillIDs) {
 			return false
 		}
 		ids[task.ID] = saved.ID
