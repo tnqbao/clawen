@@ -55,7 +55,8 @@ type Store interface {
 	SetSessionModelOptions(context.Context, string, string, string) (chatstore.Session, error)
 	AppendAssistant(context.Context, string, string) error
 	SaveProviderSession(context.Context, string, string) error
-	SaveForkProviderSession(context.Context, string, string) error
+	CheckProviderSession(context.Context, chatstore.Session) error
+	ReadForkContext(context.Context, string) (chatstore.ForkContext, error)
 	FinishTurn(context.Context, string, chatstore.Status, string) error
 	RecoverInterrupted(context.Context) (int64, error)
 	Close() error
@@ -422,7 +423,13 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 		return chatstore.Turn{}, ErrStorage
 	}
 
-	inherited, err := s.inheritedPrompt(session, prompt)
+	switch err := s.store.CheckProviderSession(ctx, session); {
+	case errors.Is(err, chatstore.ErrProviderSessionOwned):
+		return chatstore.Turn{}, err
+	case err != nil:
+		return chatstore.Turn{}, ErrStorage
+	}
+	inherited, err := s.inheritedPrompt(ctx, session, prompt)
 	if err != nil {
 		return chatstore.Turn{}, err
 	}

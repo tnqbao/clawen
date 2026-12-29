@@ -3,24 +3,30 @@ package chatstore
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
+
+	"gauas.local/clawen/internal/teamdomain"
 )
 
 const (
-	maxForkMessages  = 2000
-	maxForkBytes     = 64 << 20
-	ForkContextBytes = 16 << 10
-	ForkContextMode  = "visible-transcript"
+	maxForkMessages = 2000
+	maxForkBytes    = 64 << 20
+	ForkContextMode = "visible-transcript"
+)
+
+type ForkMode string
+
+const (
+	ForkBranch    ForkMode = "branch"
+	ForkDuplicate ForkMode = "duplicate"
 )
 
 var (
 	ErrForkUnavailable = errors.New("only completed, inactive ordinary conversations can be copied or branched")
 	ErrForkBoundary    = errors.New("select a message in a completed turn; copied history must contain only completed turns")
 	ErrForkLimit       = errors.New("conversation history exceeds the local copy limit; branch from an earlier turn")
-	ErrForkProvider    = errors.New("provider attempted to reuse another conversation")
 )
 
 type ForkInput struct {
@@ -28,8 +34,9 @@ type ForkInput struct {
 	ThroughMessageID string `json:"throughMessageId"`
 }
 
-// ForkSession copies the visible transcript in one immediate transaction. Source
-// messages, provider sessions, team runs, grants and tool activity stay untouched.
+// ForkSession copies the visible transcript in one immediate transaction.
+// Source messages, provider continuation, team runs and tool activity remain
+// untouched. Only the new conversation receives new message and turn IDs.
 func (s *Store) ForkSession(ctx context.Context, input ForkInput) (Session, error) {
 	if strings.TrimSpace(input.SessionID) == "" {
 		return Session{}, ErrInvalid
@@ -41,22 +48,13 @@ func (s *Store) ForkSession(ctx context.Context, input ForkInput) (Session, erro
 	}
 	defer tx.Rollback()
 
-	source, err := scanSession(tx.QueryRowContext(ctx, "SELECT "+sessionColumns+sessionJoin+" WHERE sessions.id=?", input.SessionID))
-	if err != nil {
-		return Session{}, scanError(err)
-	}
-
-	if source.TeamManaged || source.Status != StatusCompleted || !validModelOptions(source.Model, source.Effort) {
-		return Session{}, ErrForkUnavailable
-	}
-	var active bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM team_runs
-		WHERE source_session_id=? AND status IN ('proposed','queued','running','waiting-approval','interrupted'))`, source.ID).Scan(&active)
+	source, err := getSession(ctx, tx, input.SessionID)
 	if err != nil {
 		return Session{}, err
 	}
-	if active {
-		return Session{}, ErrForkUnavailable
+
+	if err := validateForkSource(ctx, tx, source); err != nil {
+		return Session{}, err
 	}
 
 	mode, boundary, err := forkBoundary(ctx, tx, source.ID, input.ThroughMessageID)
@@ -64,7 +62,12 @@ func (s *Store) ForkSession(ctx context.Context, input ForkInput) (Session, erro
 		return Session{}, err
 	}
 
-	messages, err := loadForkMessages(ctx, tx, source.ID, boundary)
+	count, err := validateForkPrefix(ctx, tx, source.ID, boundary)
+	if err != nil {
+		return Session{}, err
+	}
+
+	history, err := readVisibleContext(ctx, tx, source.ID, boundary)
 	if err != nil {
 		return Session{}, err
 	}
@@ -73,61 +76,103 @@ func (s *Store) ForkSession(ctx context.Context, input ForkInput) (Session, erro
 	if err != nil {
 		return Session{}, err
 	}
-	now := time.Now().UTC()
+
 	status := StatusCompleted
-	if len(messages) == 0 {
+	if count == 0 {
 		status = StatusIdle
 	}
 
-	title := source.Title
-	if title == "" {
-		title = "Conversation"
-	}
-	title = promptTitle(title + " (" + mode + ")")
+	now := time.Now().UTC().UnixNano()
 	_, err = tx.ExecContext(ctx, `INSERT INTO sessions
 		(id,agent_id,provider,working_dir,title,status,created_at,updated_at,workspace_id,personal,team_managed,model,effort)
-		SELECT ?,agent_id,provider,working_dir,?,?,?, ?,workspace_id,personal,0,model,effort FROM sessions WHERE id=?`,
-		id, title, status, now.UnixNano(), now.UnixNano(), source.ID)
+		SELECT ?,agent_id,provider,working_dir,?,?,?,?,workspace_id,personal,0,model,effort FROM sessions WHERE id=?`,
+		id, forkTitle(source.Title, mode), status, now, now, source.ID)
 	if err != nil {
 		return Session{}, err
 	}
 
-	_, truncated := VisibleForkContext(messages)
 	if _, err := tx.ExecContext(ctx, `INSERT INTO session_forks
 		(session_id,source_session_id,source_message_id,mode,context_truncated) VALUES (?,?,?,?,?)`,
-		id, source.ID, input.ThroughMessageID, mode, truncated); err != nil {
+		id, source.ID, input.ThroughMessageID, mode, history.Truncated); err != nil {
 		return Session{}, err
 	}
 
-	if err := cloneForkMessages(ctx, tx, id, messages); err != nil {
+	if err := copyForkMessages(ctx, tx, source.ID, id, boundary, count); err != nil {
 		return Session{}, err
 	}
+
+	created, err := getSession(ctx, tx, id)
+	if err != nil {
+		return Session{}, err
+	}
+
 	if err := tx.Commit(); err != nil {
 		return Session{}, err
 	}
 
-	source.ID, source.Title, source.ProviderSessionID = id, title, ""
-	source.Status, source.CreatedAt, source.UpdatedAt = status, now, now
-	source.ForkSourceSessionID, source.ForkSourceMessageID, source.ForkMode = input.SessionID, input.ThroughMessageID, mode
-	source.ForkContextMode, source.ForkContextTruncated = ForkContextMode, truncated
-	return source, nil
+	return created, nil
 }
 
-// A user bubble is a before-turn boundary; assistant bubble includes its turn.
-// Even a before-turn boundary must refer to a completed, paired turn.
-func forkBoundary(ctx context.Context, tx *sql.Tx, sourceID, messageID string) (string, int64, error) {
+func validateForkSource(ctx context.Context, tx *sql.Tx, source Session) error {
+	if source.TeamManaged || source.Status != StatusCompleted || !validModelOptions(source.Model, source.Effort) {
+		return ErrForkUnavailable
+	}
+
+	active, err := hasUnfinishedTeamRun(ctx, tx, source.ID)
+	if err != nil {
+		return err
+	}
+	if active {
+		return ErrForkUnavailable
+	}
+
+	return nil
+}
+
+// A failed run remains unfinished until it has a durable report: failed tasks
+// may be retried, blocked tasks skipped, and an in-progress report completed.
+func hasUnfinishedTeamRun(ctx context.Context, db queryer, sourceID string) (bool, error) {
+	var active bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM team_runs run
+		LEFT JOIN sessions report ON run.report_session_id=report.id
+		WHERE run.source_session_id=? AND (
+			run.status NOT IN (?,?,?,?)
+			OR (run.status=? AND run.report_session_id IS NULL)
+			OR report.status=?))`, sourceID,
+		teamdomain.Completed, teamdomain.Cancelled, teamdomain.Rejected, teamdomain.Failed, teamdomain.Failed, StatusRunning).Scan(&active)
+	return active, err
+}
+
+func forkTitle(title string, mode ForkMode) string {
+	title = promptTitle(title)
+	if title == "" {
+		title = "Conversation"
+	}
+
+	suffix := " (" + string(mode) + ")"
+	prefix := []rune(title)
+	limit := maxTitleRunes - len([]rune(suffix))
+	if len(prefix) > limit {
+		prefix = prefix[:limit]
+	}
+	return string(prefix) + suffix
+}
+
+// A user bubble forks before its turn; an assistant bubble includes its turn.
+// Both selected messages must be from a completed, paired turn.
+func forkBoundary(ctx context.Context, tx *sql.Tx, sourceID, messageID string) (ForkMode, int64, error) {
 	if messageID == "" {
 		var boundary int64
 		err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(sequence),0) FROM messages WHERE session_id=?`, sourceID).Scan(&boundary)
-		return "duplicate", boundary, err
+		return ForkDuplicate, boundary, err
 	}
 
 	var sequence int64
 	var role string
 	err := tx.QueryRowContext(ctx, `SELECT selected.sequence,selected.role
 		FROM messages selected JOIN messages paired ON selected.turn_id=paired.turn_id AND selected.session_id=paired.session_id
-		AND selected.role!=paired.role AND paired.status='completed'
-		WHERE selected.session_id=? AND selected.id=? AND selected.status='completed'`, sourceID, messageID).Scan(&sequence, &role)
+		AND selected.role!=paired.role AND paired.status=?
+		WHERE selected.session_id=? AND selected.id=? AND selected.status=?`, StatusCompleted, sourceID, messageID, StatusCompleted).Scan(&sequence, &role)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrForkBoundary
 	}
@@ -137,123 +182,61 @@ func forkBoundary(ctx context.Context, tx *sql.Tx, sourceID, messageID string) (
 	if role == RoleUser {
 		sequence--
 	}
-	return "branch", sequence, nil
+	return ForkBranch, sequence, nil
 }
 
-func loadForkMessages(ctx context.Context, tx *sql.Tx, id string, boundary int64) ([]Message, error) {
-	var count, bytes int64
-	err := tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(length(CAST(content AS BLOB))),0)
-		FROM messages WHERE session_id=? AND sequence<=?`, id, boundary).Scan(&count, &bytes)
+// Validate the prefix using indexed pair lookups and byte counts in SQLite.
+// No transcript content enters Go memory to perform the full local copy.
+func validateForkPrefix(ctx context.Context, tx *sql.Tx, id string, boundary int64) (int64, error) {
+	if boundary > maxForkMessages {
+		return 0, ErrForkLimit
+	}
+
+	var count, bytes, invalid int64
+	err := tx.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(SUM(length(CAST(m.content AS BLOB))),0),
+		COALESCE(SUM(CASE WHEN m.status!=? OR paired.id IS NULL OR paired.status!=?
+			OR (m.role=? AND paired.sequence!=m.sequence+1)
+			OR (m.role=? AND paired.sequence!=m.sequence-1)
+			THEN 1 ELSE 0 END),0)
+		FROM messages m LEFT JOIN messages paired ON m.turn_id=paired.turn_id AND m.session_id=paired.session_id
+			AND m.role!=paired.role AND paired.sequence<=?
+		WHERE m.session_id=? AND m.sequence<=?`, StatusCompleted, StatusCompleted, RoleUser, RoleAssistant, boundary, id, boundary).Scan(&count, &bytes, &invalid)
 	if err != nil {
-		return nil, err
+		return 0, err
 	}
 	if count > maxForkMessages || bytes > maxForkBytes {
-		return nil, ErrForkLimit
+		return 0, ErrForkLimit
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT "+messageColumns+" FROM messages WHERE session_id=? AND sequence<=? ORDER BY sequence", id, boundary)
-	if err != nil {
-		return nil, err
+	if invalid != 0 || count%2 != 0 || count != boundary {
+		return 0, ErrForkBoundary
 	}
-	defer rows.Close()
-	messages := make([]Message, 0, count)
-	for rows.Next() {
-		m, err := scanMessage(rows)
-		if err != nil {
-			return nil, err
-		}
-		messages = append(messages, m)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if len(messages)%2 != 0 {
-		return nil, ErrForkBoundary
-	}
-	for i := 0; i < len(messages); i += 2 {
-		if !completePair(messages[i], messages[i+1]) {
-			return nil, ErrForkBoundary
-		}
-	}
-	return messages, nil
+
+	return count, nil
 }
 
-func completePair(user, assistant Message) bool {
-	return user.Role == RoleUser && assistant.Role == RoleAssistant &&
-		user.TurnID == assistant.TurnID && user.Sequence+1 == assistant.Sequence &&
-		user.Status == StatusCompleted && assistant.Status == StatusCompleted
-}
-
-func cloneForkMessages(ctx context.Context, tx *sql.Tx, id string, messages []Message) error {
-	for i := 0; i < len(messages); i += 2 {
-		turnID, err := newID()
-		if err != nil {
-			return err
-		}
-		for j, m := range messages[i : i+2] {
-			m.ID, err = newID()
-			if err != nil {
-				return err
-			}
-			m.SessionID, m.TurnID, m.Sequence, m.Error = id, turnID, int64(i+j+1), ""
-			if err := insertMessage(ctx, tx, m); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-type visibleTurn struct {
-	User      string `json:"user"`
-	Assistant string `json:"assistant"`
-}
-
-// VisibleForkContext includes a contiguous suffix of complete turn pairs only;
-// encoding prevents control characters from breaking the transcript structure.
-// Local copies retain the full accepted transcript even when the provider
-// receives only the recent bounded suffix.
-func VisibleForkContext(messages []Message) (string, bool) {
-	var encoded []string
-	bytes := 2
-	start := len(messages)
-	last := len(messages)
-	for last >= 2 && !completePair(messages[last-2], messages[last-1]) {
-		last -= 2
-	}
-	for i := last - 2; i >= 0; i -= 2 {
-		if !completePair(messages[i], messages[i+1]) {
-			break
-		}
-		pair, err := json.Marshal(visibleTurn{messages[i].Content, messages[i+1].Content})
-		if err != nil || len(pair)+bytes+1 > ForkContextBytes {
-			break
-		}
-		encoded = append(encoded, string(pair))
-		bytes += len(pair) + 1
-		start = i
-	}
-	for i, j := 0, len(encoded)-1; i < j; i, j = i+1, j-1 {
-		encoded[i], encoded[j] = encoded[j], encoded[i]
-	}
-	return "[" + strings.Join(encoded, ",") + "]", start != 0 || last != len(messages)
-}
-
-// SaveForkProviderSession cannot bind a fork to a continuation already owned
-// by another local conversation. A provider emitting such an ID fails closed.
-func (s *Store) SaveForkProviderSession(ctx context.Context, turnID, providerSessionID string) error {
-	if strings.TrimSpace(providerSessionID) == "" {
-		return ErrInvalid
-	}
-	result, err := s.db.ExecContext(ctx, `UPDATE sessions SET provider_session_id=?,updated_at=?
-		WHERE status='running' AND id=(SELECT session_id FROM messages WHERE turn_id=? AND role='assistant' AND status='running')
-		AND EXISTS (SELECT 1 FROM session_forks WHERE session_id=sessions.id)
-		AND NOT EXISTS (SELECT 1 FROM sessions other WHERE other.id!=sessions.id AND other.provider=sessions.provider AND lower(other.provider_session_id)=lower(?))`,
-		providerSessionID, time.Now().UTC().UnixNano(), turnID, providerSessionID)
+// A materialized turn map guarantees one new ID per original turn. The copy
+// is one SQL write regardless of transcript size; messages keep order, content,
+// timestamps and model snapshots, without importing errors or tool activity.
+func copyForkMessages(ctx context.Context, tx *sql.Tx, sourceID, targetID string, boundary, count int64) error {
+	result, err := tx.ExecContext(ctx, `WITH turn_map AS MATERIALIZED (
+		SELECT turn_id, lower(hex(randomblob(16))) AS target_turn_id FROM messages
+		WHERE session_id=? AND sequence<=? AND role=?
+	)
+	INSERT INTO messages(id,session_id,turn_id,role,content,error,status,sequence,created_at,updated_at,model,effort)
+	SELECT lower(hex(randomblob(16))),?,turn_map.target_turn_id,m.role,m.content,'',m.status,m.sequence,m.created_at,m.updated_at,m.model,m.effort
+	FROM messages m JOIN turn_map ON turn_map.turn_id=m.turn_id
+	WHERE m.session_id=? AND m.sequence<=? ORDER BY m.sequence`, sourceID, boundary, RoleUser, targetID, sourceID, boundary)
 	if err != nil {
 		return err
 	}
-	if err := requireTransition(result); err != nil {
-		return ErrForkProvider
+
+	copied, err := result.RowsAffected()
+	if err != nil {
+		return err
 	}
+	if copied != count {
+		return ErrForkBoundary
+	}
+
 	return nil
 }

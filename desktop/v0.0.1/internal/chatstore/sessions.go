@@ -155,10 +155,9 @@ const forkReadColumns = sessionColumns + `,COALESCE(session_forks.source_session
 const forkReadJoin = sessionJoin + ` LEFT JOIN session_forks ON sessions.id=session_forks.session_id`
 
 func (s *Store) GetSession(ctx context.Context, id string) (Session, error) {
-	row := s.db.QueryRowContext(ctx, "SELECT "+forkReadColumns+forkReadJoin+" WHERE sessions.id = ?", id)
-	session, err := scanSession(row, true)
+	session, err := getSession(ctx, s.db, id)
 	if err != nil {
-		return Session{}, fmt.Errorf("get session: %w", scanError(err))
+		return Session{}, fmt.Errorf("get session: %w", err)
 	}
 
 	return session, nil
@@ -176,48 +175,35 @@ func (s *Store) ListSessions(ctx context.Context, agentID string) ([]Session, er
 	}
 	query += " ORDER BY sessions.updated_at DESC, sessions.id"
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	sessions, err := queryList(ctx, s.db, query, scanSession, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
-	defer rows.Close()
-
-	sessions := make([]Session, 0)
-	for rows.Next() {
-		session, err := scanSession(rows, true)
-		if err != nil {
-			return nil, fmt.Errorf("scan session: %w", err)
-		}
-		sessions = append(sessions, session)
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read sessions: %w", err)
-	}
-
 	return sessions, nil
 }
 
-func scanSession(row scanner, includeFork ...bool) (Session, error) {
+func getSession(ctx context.Context, db queryer, id string) (Session, error) {
+	session, err := scanSession(db.QueryRowContext(ctx, "SELECT "+forkReadColumns+forkReadJoin+" WHERE sessions.id=?", id))
+	if err != nil {
+		return Session{}, scanError(err)
+	}
+	return session, nil
+}
+
+func scanSession(row scanner) (Session, error) {
 	var session Session
 	var created, updated int64
-	fields := []any{&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir,
-		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal, &session.TeamManaged, &session.Model, &session.Effort}
-	if len(includeFork) > 0 && includeFork[0] {
-		fields = append(fields, &session.ForkSourceSessionID, &session.ForkSourceMessageID, &session.ForkMode, &session.ForkContextTruncated)
-	}
-	err := row.Scan(fields...)
-	if session.ForkMode != "" {
-		session.ForkContextMode = ForkContextMode
-	}
-
+	err := row.Scan(&session.ID, &session.AgentID, &session.Provider, &session.WorkingDir,
+		&session.Title, &session.ProviderSessionID, &session.Status, &created, &updated, &session.WorkspaceID, &session.ProjectID, &session.Personal, &session.TeamManaged, &session.Model, &session.Effort,
+		&session.ForkSourceSessionID, &session.ForkSourceMessageID, &session.ForkMode, &session.ForkContextTruncated)
 	if err != nil {
 		return Session{}, err
 	}
-
+	if session.ForkMode != "" {
+		session.ForkContextMode = ForkContextMode
+	}
 	session.CreatedAt = timestamp(created)
 	session.UpdatedAt = timestamp(updated)
-
 	return session, nil
 }
 
