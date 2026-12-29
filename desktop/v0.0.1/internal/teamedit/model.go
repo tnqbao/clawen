@@ -5,12 +5,18 @@ package teamedit
 import "time"
 
 type Request struct {
-	RunID       string `json:"runId"`
-	TaskID      string `json:"taskId"`
-	AttemptID   string `json:"attemptId"`
+	RunID       string         `json:"runId"`
+	TaskID      string         `json:"taskId"`
+	AttemptID   string         `json:"attemptId"`
+	Path        string         `json:"path"`
+	Replacement string         `json:"replacement"`
+	Key         string         `json:"key"`
+	Files       []FileProposal `json:"files,omitempty"`
+}
+
+type FileProposal struct {
 	Path        string `json:"path"`
 	Replacement string `json:"replacement"`
-	Key         string `json:"key"`
 }
 
 type Lookup struct {
@@ -25,15 +31,23 @@ type Decision struct {
 	Key        string `json:"key"`
 }
 
+type RevokeRequest struct {
+	Lookup
+	ChangeHash string `json:"changeHash"`
+	Key        string `json:"key"`
+}
+
 type ApplyRequest struct {
 	Lookup
 	ChangeHash string `json:"changeHash"`
 }
 
 type FileReview struct {
-	Path   string `json:"path"`
-	Before string `json:"before"`
-	After  string `json:"after"`
+	Path         string `json:"path"`
+	Before       string `json:"before"`
+	After        string `json:"after"`
+	BeforeSHA256 string `json:"beforeSHA256"`
+	AfterSHA256  string `json:"afterSHA256"`
 }
 
 type Detail struct {

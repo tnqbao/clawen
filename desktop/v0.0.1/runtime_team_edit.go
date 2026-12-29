@@ -63,7 +63,7 @@ func safeTeamEditError(err error) error {
 	}
 	for _, safe := range []error{
 		workspaceedit.ErrUnsupported, workspaceedit.ErrScope, workspaceedit.ErrPath,
-		workspaceedit.ErrText, workspaceedit.ErrNoChange, workspaceedit.ErrConflict,
+		workspaceedit.ErrText, workspaceedit.ErrNoChange, workspaceedit.ErrConflict, workspaceedit.ErrBatch,
 		workspaceedit.ErrApproval, teamedit.ErrSelection, teamedit.ErrApproval,
 		teamedit.ErrFinalize, context.Canceled, context.DeadlineExceeded,
 	} {
@@ -95,5 +95,11 @@ func (r *Runtime) DecideTeamEdit(input teamedit.Decision) (teamedit.Detail, erro
 func (r *Runtime) ApplyTeamEdit(input teamedit.ApplyRequest) (teamedit.Detail, error) {
 	return callTeamEdit(r, input.RunID, true, func(ctx context.Context, s *teamedit.Service) (teamedit.Detail, error) {
 		return s.Apply(ctx, input)
+	})
+}
+
+func (r *Runtime) RevokeTeamEdit(input teamedit.RevokeRequest) (teamedit.Detail, error) {
+	return callTeamEdit(r, input.RunID, true, func(ctx context.Context, s *teamedit.Service) (teamedit.Detail, error) {
+		return s.Revoke(ctx, input)
 	})
 }
