@@ -25,9 +25,10 @@ def verify(base):
         assert page.evaluate(API + ".getCamera().zoom") > 1.6
         assert frame.locator("#compactOfficeCount").inner_text() == "1 agent · 1 working"
 
-        frame.locator("#zoomReset").click()
+        assert frame.locator(".camera-controls").count() == 0
+        frame.locator("#office").press("0")
         assert page.evaluate(API + ".getCamera().zoom") == 1
-        frame.locator("#compactFit").click()
+        frame.locator("#office").press("f")
         assert page.evaluate(API + ".getCamera().zoom") > 1.6
 
         page.evaluate(API + ".setTheme(true)")

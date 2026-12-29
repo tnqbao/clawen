@@ -13,9 +13,9 @@ def verify(base):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, args=["--no-sandbox"])
         for language, expected in (
-            ("en", {"office": "Office", "zoom": "Zoom in", "fit": "Auto fit",
+            ("en", {"office": "Office", "camera": "Ctrl/⌘ + scroll",
                     "work": "Reading file", "count": "1 agent · 1 working", "ready": "Ready"}),
-            ("vi", {"office": "Văn phòng", "zoom": "Phóng to", "fit": "Tự động vừa khung",
+            ("vi", {"office": "Văn phòng", "camera": "Ctrl/⌘ + cuộn",
                     "work": "Đọc tệp", "count": "1 agent · 1 đang làm việc", "ready": "Sẵn sàng"}),
         ):
             page = browser.new_page(viewport={"width": 290, "height": 670})
@@ -27,8 +27,8 @@ def verify(base):
             page.wait_for_function(API + "?.stats().assetsReady", timeout=90000)
             frame = page.frame_locator("iframe")
             assert frame.locator("#sceneOffice").inner_text() == expected["office"]
-            assert frame.locator("#zoomIn").get_attribute("aria-label") == expected["zoom"]
-            assert frame.locator("#compactFit").get_attribute("aria-label") == expected["fit"]
+            assert frame.locator("#office").get_attribute("title").startswith(expected["camera"])
+            assert frame.locator("#office").get_attribute("aria-keyshortcuts") == "+ - 0 F"
             records = roster(1)
             records[0].update(name="Mèo của tôi", screenKey="work-file", activityLabel="Đọc tệp")
             update(page, records)
@@ -38,7 +38,7 @@ def verify(base):
             assert state["agents"][0]["activityLabel"] == "Đọc tệp"
             assert frame.locator("#compactOfficeState").inner_text() == expected["work"]
             assert frame.locator("#compactOfficeCount").inner_text() == expected["count"]
-            assert frame.locator("#zoomReset").inner_text() == "100%"
+            assert frame.locator(".camera-controls").count() == 0
             summon(page, "agent-0", "ready-test")
             records[0].update(status="idle", openChats=1)
             update(page, records)
