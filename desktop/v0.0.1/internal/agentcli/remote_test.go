@@ -71,7 +71,7 @@ func TestRemoteTransportFixture(t *testing.T) {
 			if err := run(context.Background(), func(event Event) { received = append(received, event) }); err != nil {
 				t.Fatal(err)
 			}
-			if len(received) != 3 || received[0].Kind != SessionStarted || received[1].Text != "fixture result" || received[2].Kind != Completed {
+			if len(received) != 3 || received[0].Kind != SessionStarted || received[1].Text != "fixture result" || received[2].Kind != Completed || received[2].Usage == nil || received[2].Usage.InputTokens == nil || *received[2].Usage.InputTokens != 10 || received[2].Usage.CacheReadInputTokens == nil || *received[2].Usage.CacheReadInputTokens != 4 {
 				t.Fatalf("unexpected stream: %+v", received)
 			}
 		})
@@ -115,6 +115,6 @@ func TestRemoteProcessHelper(t *testing.T) {
 		os.Exit(3)
 	}
 	fmt.Fprintln(os.Stdout, `{"type":"item.completed","item":{"id":"msg","type":"agent_message","text":"fixture result"}}`)
-	fmt.Fprintln(os.Stdout, `{"type":"turn.completed"}`)
+	fmt.Fprintln(os.Stdout, `{"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":4,"output_tokens":2}}`)
 	os.Exit(0)
 }

@@ -45,7 +45,7 @@ func TestTerminalInvocationIsBoundAndInert(t *testing.T) {
 			}
 
 			if kind == WSL {
-				want := []string{"--distribution", "Ubuntu Test", "--cd", profile.ProjectPath, "--exec", "/bin/sh", "-i"}
+				want := []string{"--distribution", "Ubuntu Test", "--exec", remoteShell, "-c", terminalScript, "clawen", profile.ProjectPath, "wsl"}
 				if !reflect.DeepEqual(command.Args, want) {
 					t.Fatalf("args = %#v", command.Args)
 				}
@@ -53,12 +53,12 @@ func TestTerminalInvocationIsBoundAndInert(t *testing.T) {
 			}
 
 			last := command.Args[len(command.Args)-1]
-			want := "cd '/home/fixture/a'\"'\"'b;$(touch sentinel)' && exec /bin/sh -i"
+			want := strings.Join([]string{shellQuote(remoteShell), shellQuote("-c"), shellQuote(terminalScript), shellQuote("clawen"), shellQuote(profile.ProjectPath), shellQuote("ssh")}, " ")
 			if last != want {
 				t.Fatalf("unsafe command: %q", last)
 			}
 			joined := " " + strings.Join(command.Args[:len(command.Args)-1], " ") + " "
-			for _, required := range []string{" -tt ", " -F none ", " BatchMode=yes ", " StrictHostKeyChecking=yes ", " ClearAllForwardings=yes ", " ForwardAgent=no ", " -e none ", " -l fixture ", " -- example.invalid "} {
+			for _, required := range []string{" -tt ", " -F none ", " BatchMode=yes ", " StrictHostKeyChecking=yes ", " ClearAllForwardings=yes ", " ForwardAgent=no ", " -e none ", " ServerAliveInterval=15 ", " ServerAliveCountMax=2 ", " -l fixture ", " -- example.invalid "} {
 				if !strings.Contains(joined, required) {
 					t.Errorf("missing %q", required)
 				}

@@ -28,9 +28,9 @@ def emit(**event):
     print(json.dumps(event), flush=True)
 
 prompt = sys.stdin.read()
-if "User request and eligible project roster (JSON data):\n" in prompt:
+if "User request, eligible project roster and bounded visible history from this chat (JSON data):\n" in prompt:
     assert provider == "codex"
-    payload = json.loads(prompt.split("User request and eligible project roster (JSON data):\n", 1)[1])
+    payload = json.loads(prompt.split("User request, eligible project roster and bounded visible history from this chat (JSON data):\n", 1)[1])
     assert len(payload["workers"]) == 2
     workers = {worker["provider"]: worker for worker in payload["workers"]}
     assert workers["claude"]["role"] == "code" and "coding" in workers["claude"]["skillIds"]

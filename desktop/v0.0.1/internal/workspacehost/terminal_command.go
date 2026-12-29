@@ -1,6 +1,9 @@
 package workspacehost
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // TerminalCommand is a resolved transport invocation, never user-supplied
 // shell text. Only an explicit terminal bridge action executes it.
@@ -46,41 +49,21 @@ func (t Target) terminalCommand(find executableFinder) (TerminalCommand, error) 
 	}, nil
 }
 
+const terminalScript = remoteWorkspaceGuard + "\nexec /bin/sh -i"
+
 func terminalCommandArgs(profile Profile) ([]string, error) {
-	if err := validate(profile); err != nil || profile.ID == "" {
+	if _, err := NewTarget(profile); err != nil {
 		return nil, ErrProfile
 	}
-
-	switch profile.Kind {
-	case WSL:
-		// --cd requires the absolute Linux directory; never use a local cwd.
-		// --exec bypasses a shell parser for the distribution and directory.
-		return []string{"--distribution", profile.Distribution, "--cd", profile.ProjectPath, "--exec", "/bin/sh", "-i"}, nil
-	case SSH:
-		if profile.User == "" {
-			return nil, ErrProfile
-		}
-
-		args := sshArgs(profile, false)
-		resolved := false
-		for index, arg := range args {
-			if arg == "-T" {
-				args[index] = "-tt"
-				resolved = true
-				break
-			}
-		}
-		if !resolved {
-			return nil, errors.New("SSH terminal transport unavailable")
-		}
-
-		// SSH's remote command is interpreted by the account's login shell.
-		// Only this fixed command and the validated, POSIX-quoted path cross
-		// that boundary; no argument comes from a chat or terminal prompt.
-		return append(args, "-e", "none", "-o", "ServerAliveInterval=15",
-			"-o", "ServerAliveCountMax=2", "--", profile.Host,
-			"cd "+shellQuote(profile.ProjectPath)+" && exec /bin/sh -i"), nil
-	default:
-		return nil, ErrProfile
+	args := remoteCommandArgs(profile, terminalScript, nil, false)
+	if profile.Kind == WSL {
+		return args, nil
 	}
+	tty := slices.Index(args, "-T")
+	separator := slices.Index(args, "--")
+	if tty < 0 || separator < 0 || tty >= separator {
+		return nil, errors.New("SSH terminal transport unavailable")
+	}
+	args[tty] = "-tt"
+	return slices.Insert(args, separator, "-e", "none"), nil
 }

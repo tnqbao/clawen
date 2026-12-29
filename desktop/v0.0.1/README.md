@@ -1,4 +1,4 @@
-# Clawen 0.0.5 — local agent workspace
+# Clawen 0.0.5 — agent workspace
 
 Clawen connects installed agent CLIs to a Wails desktop chat and 2.5D office.
 The same Go/TypeScript project directory is retained from 0.0.1; the version
@@ -29,7 +29,7 @@ lives in package metadata rather than a duplicate source tree.
   starts without a shared provider resume ID and uses bounded inherited
   context on its first turn. Team-managed sessions cannot be forked.
 - Workspace host profiles for Local, WSL and SSH, with explicit path checks.
-  Only Local supports runtime execution; see [workspace hosts](docs/workspace-hosts.md).
+  V0.0.5 adds host-bound read-only remote chat and explicit remote terminal; see [workspace hosts](docs/workspace-hosts.md).\n- Any eligible local project agent can coordinate its own chat; Team reviews a plan, Auto explicitly permits bounded read-only delegation. See [dynamic coordinator](docs/v005-dynamic-coordinator.md).\n- Completed turns show provider-reported token and cache counts when available; this is telemetry, not an app-level prompt cache. See [usage](docs/provider-token-usage.md).
 
 The chat runtime uses conservative read-only/plan provider modes. It does not
 grant arbitrary agent writes, bypass approvals, install or authenticate CLI

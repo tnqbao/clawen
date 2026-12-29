@@ -45,9 +45,9 @@ export const hostText = {
     remove: t('Remove', 'Xóa'),
     confirmRemove: t('Confirm remove', 'Xác nhận xóa'),
     description: t(
-        'WSL and SSH profiles support ordinary read-only chat after explicit CLI discovery. Team tasks, project edits and terminal remain local. ' +
+        'WSL and SSH profiles support read-only chat after explicit CLI discovery and an explicitly started remote terminal. Team tasks and project edits remain local. ' +
         'Testing may start the selected WSL distribution or attempt an SSH public-key connection. No credentials are stored.',
-        'WSL/SSH hỗ trợ chat chỉ đọc sau khi bạn yêu cầu tìm CLI. Tác vụ nhóm, sửa dự án và terminal vẫn ở máy cục bộ. ' +
+        'WSL/SSH hỗ trợ chat chỉ đọc sau khi bạn yêu cầu tìm CLI và terminal từ xa khi bạn chủ động mở. Tác vụ nhóm và sửa dự án vẫn ở máy cục bộ. ' +
         'Kiểm tra có thể khởi động distro WSL hoặc thử SSH bằng khóa công khai. Không lưu thông tin xác thực.',
     ),
     savedHosts: t('Saved hosts', 'Host đã lưu'),

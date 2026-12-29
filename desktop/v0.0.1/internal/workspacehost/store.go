@@ -102,6 +102,9 @@ func (s *Store) Save(p Profile) (Host, error) {
 	if p.ID == LocalID {
 		return Host{}, ErrLocal
 	}
+	if !safeRemoteProfilePath(p) {
+		return Host{}, ErrProfile
+	}
 	if err := validate(p); err != nil {
 		return Host{}, err
 	}

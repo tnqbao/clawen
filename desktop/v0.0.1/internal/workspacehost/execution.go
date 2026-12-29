@@ -14,10 +14,9 @@ import (
 const (
 	// RemoteRunLimit is enforced by the Linux timeout helper, independently of
 	// the client. A disconnected transport cannot prove remote termination.
-	RemoteRunLimit          = 20 * time.Minute
-	remoteKillGrace         = 2 * time.Second
-	remoteShell             = "/bin/sh"
-	remoteTimeoutExecutable = "/usr/bin/timeout"
+	RemoteRunLimit  = 20 * time.Minute
+	remoteKillGrace = 2 * time.Second
+	remoteShell     = "/bin/sh"
 )
 
 var (
@@ -35,7 +34,7 @@ type Target struct {
 }
 
 func NewTarget(profile Profile) (Target, error) {
-	if profile.ID == "" || validate(profile) != nil || (profile.Kind == SSH && profile.User == "") {
+	if profile.ID == "" || validate(profile) != nil || !safeRemoteProfilePath(profile) || (profile.Kind == SSH && profile.User == "") {
 		return Target{}, ErrExecutionHost
 	}
 
@@ -84,19 +83,23 @@ type ProviderDiscovery struct {
 
 func validProvider(name string) bool { return name == "codex" || name == "claude" }
 
-const discoveryScript = `cd "$1" || exit 1
-test -x /usr/bin/timeout || exit 1
+const discoveryScript = remoteWorkspaceGuard + remoteProviderGuard + `
 for provider in codex claude; do
-	if command -v "$provider" >/dev/null 2>&1; then
-		printf '%s=1\n' "$provider"
-	else
-		printf '%s=0\n' "$provider"
-	fi
+ if resolve_provider "$provider" >/dev/null; then
+  printf '%s=1\n' "$provider"
+ else
+  printf '%s=0\n' "$provider"
+ fi
 done`
 
-const launchScript = `cd "$1" || exit 1
-shift
-exec "$@"`
+const launchScript = remoteWorkspaceGuard + remoteProviderGuard + `
+shift 2
+duration=$1
+grace=$2
+provider=$3
+shift 3
+provider_path=$(resolve_provider "$provider") || exit 1
+exec /usr/bin/timeout "$grace" "$duration" "$provider_path" "$@"`
 
 func (t Target) plan(find executableFinder, script string, arguments []string, discardInput bool) (Command, error) {
 	if t.scope == "" {
@@ -108,20 +111,20 @@ func (t Target) plan(find executableFinder, script string, arguments []string, d
 		return Command{}, ErrExecutionHost
 	}
 
-	argv := append([]string{remoteShell, "-c", script, "clawen", t.profile.ProjectPath}, arguments...)
-	if t.profile.Kind == WSL {
-		return Command{Executable: exe, Args: append([]string{"--distribution", t.profile.Distribution, "--exec"}, argv...)}, nil
-	}
+	return Command{Executable: exe, Args: remoteCommandArgs(t.profile, script, arguments, discardInput)}, nil
+}
 
+func remoteCommandArgs(profile Profile, script string, arguments []string, discardInput bool) []string {
+	argv := append([]string{remoteShell, "-c", script, "clawen", profile.ProjectPath, string(profile.Kind)}, arguments...)
+	if profile.Kind == WSL {
+		return append([]string{"--distribution", profile.Distribution, "--exec"}, argv...)
+	}
 	quoted := make([]string, len(argv))
 	for i, token := range argv {
 		quoted[i] = shellQuote(token)
 	}
-
-	args := append(sshArgs(t.profile, discardInput), "--", t.profile.Host, strings.Join(quoted, " "))
-	return Command{Executable: exe, Args: args}, nil
+	return append(sshArgs(profile, discardInput), "--", profile.Host, strings.Join(quoted, " "))
 }
-
 func (t Target) ProviderCommand(provider string, arguments []string) (Command, error) {
 	return t.providerCommand(findExecutable, provider, arguments)
 }
@@ -139,7 +142,7 @@ func (t Target) providerCommand(find executableFinder, provider string, argument
 
 	duration := strconv.FormatInt(int64(RemoteRunLimit/time.Second), 10) + "s"
 	grace := strconv.FormatInt(int64(remoteKillGrace/time.Second), 10) + "s"
-	argv := append([]string{remoteTimeoutExecutable, "--kill-after=" + grace, duration, provider}, arguments...)
+	argv := append([]string{duration, "--kill-after=" + grace, provider}, arguments...)
 	return t.plan(find, launchScript, argv, false)
 }
 

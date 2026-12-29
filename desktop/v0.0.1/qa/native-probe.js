@@ -102,7 +102,7 @@
 
         const agents = [];
         for (const entry of [
-            ['Native lead', 'black', 'codex', 'lead', ['planning', 'delegation']],
+            ['Native coordinator', 'black', 'codex', 'code', ['coding']],
             ['Native Claude', 'orange', 'claude', 'code', ['coding']],
             ['Native Codex', 'cat4', 'codex', 'qa', ['testing']],
         ]) {
@@ -128,8 +128,9 @@
         window.dispatchEvent(new CustomEvent('clawen:workspace-open', {
             detail: {id: workspace.id, path: workspace.path},
         }));
-        await until(() => [...document.querySelectorAll('.lead-mode button')].some(button =>
-            button.textContent.trim() === 'Team' && button.getAttribute('aria-pressed') === 'true'), 'default team mode');
+        await until(() => qs('[data-collaboration-mode=direct]')?.getAttribute('aria-pressed') === 'true', 'default direct mode');
+        await click('[data-collaboration-mode=team]');
+        await until(() => qs('[data-collaboration-mode=team]')?.getAttribute('aria-pressed') === 'true', 'explicit team mode');
         await send('Native team dependency objective');
         const run = await until(async () => (await teamRuns()).find(item => item.goal === 'Native team dependency objective'),
             'persisted proposed plan');
@@ -330,7 +331,8 @@
         await click('#settingsBottom');
         await click('[data-section=hosts]');
         await until(() => qs('#providerSettingsPage')?.innerText.includes('Renamed native SSH'), 'render persisted host');
-        assert(qs('#providerSettingsPage').innerText.includes('remote execution unavailable'), 'missing remote limitation');
+        assert(qs('#providerSettingsPage').innerText.includes('read-only chat after explicit CLI discovery') &&
+            qs('#providerSettingsPage').innerText.includes('Team tasks and project edits remain local'), 'missing remote boundaries');
         report('SCREEN v004-hosts');
         await verifyStored();
         report('PASS v004-first');
