@@ -23,14 +23,14 @@ func runProcess(ctx context.Context, executable string, args []string, req Reque
 	diagnostics := &diagnosticBuffer{}
 	cmd.Stderr = diagnostics
 	cmd.WaitDelay = processWaitDelay
-	configureProcess(cmd)
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return ErrRunFailed
 	}
 
-	if err := cmd.Start(); err != nil {
+	cleanup, err := startCommand(cmd)
+	if err != nil {
 		stdout.Close()
 
 		if ctx.Err() != nil {
@@ -39,6 +39,8 @@ func runProcess(ctx context.Context, executable string, args []string, req Reque
 
 		return ErrCLIStart
 	}
+
+	defer cleanup()
 
 	stopClose := context.AfterFunc(runCtx, func() { stdout.Close() })
 	defer stopClose()
@@ -76,4 +78,16 @@ func runProcess(ctx context.Context, executable string, args []string, req Reque
 	}
 
 	return nil
+}
+
+// runCommand manages short non-inference provider probes with the same
+// process lifecycle as streamed runs.
+func runCommand(cmd *exec.Cmd) error {
+	cleanup, err := startCommand(cmd)
+	if err != nil {
+		return err
+	}
+
+	defer cleanup()
+	return cmd.Wait()
 }

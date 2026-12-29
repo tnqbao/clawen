@@ -134,13 +134,12 @@ func checkLocalAuth(ctx context.Context, id ProviderID, launcher launchSpec) Aut
 	// Run from a neutral directory and inherit the same process environment.
 	cmd.Dir = filepath.Dir(launcher.executable)
 	cmd.WaitDelay = processWaitDelay
-	configureProcess(cmd)
 
 	var stdout, stderr authOutput
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	err := cmd.Run()
+	err := runCommand(cmd)
 	if ctx.Err() != nil || stdout.truncated || stderr.truncated {
 		return AuthNotChecked
 	}

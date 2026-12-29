@@ -82,11 +82,10 @@ func queryPackagedCodex() (string, error) {
 	// Do not use PATH, profile scripts, user arguments, or arbitrary commands.
 	cmd := exec.CommandContext(ctx, powershell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", codexPackageQuery)
 	cmd.Dir = systemDir
-	configureProcess(cmd)
 	cmd.WaitDelay = processWaitDelay
 	var stdout, stderr authOutput
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil || stdout.truncated || stderr.truncated {
+	if err := runCommand(cmd); err != nil || stdout.truncated || stderr.truncated {
 		return "", exec.ErrNotFound
 	}
 
