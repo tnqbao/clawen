@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import {
     teamBinding, key, type TeamBinding, type PlanInput, type PlanRequest,
@@ -41,7 +41,7 @@ export class TeamWorkspace {
     private readonly detail = node('section', 'team-detail');
     private readonly notice = node('p', 'team-notice');
     private readonly search = node('input', 'team-search');
-    private readonly newRun = button(t('New run', 'Tác vụ mới'), 'team-action');
+    private readonly newRun = button(translate('team_workspace_new_run'), 'team-action');
     private readonly state: TeamState;
     private readonly edit: TeamEdit;
     private readonly revision: TeamRevision;
@@ -79,11 +79,11 @@ export class TeamWorkspace {
         this.page.hidden = true;
         this.page.setAttribute('aria-labelledby', 'teamTasksTitle');
         this.rail.id = 'railTasks';
-        this.rail.title = t('Team tasks', 'Tác vụ nhóm');
+        this.rail.title = translate('team_workspace_team_tasks');
         this.rail.setAttribute('aria-label', this.rail.title);
         this.rail.setAttribute('aria-controls', this.page.id);
         this.rail.setAttribute('aria-pressed', 'false');
-        this.rail.append(tasksIcon(), node('span', 'rail-label', t('Tasks', 'Tác vụ')));
+        this.rail.append(tasksIcon(), node('span', 'rail-label', translate('team_workspace_tasks')));
         this.rail.addEventListener('click', () => this.open());
         window.addEventListener('clawen:open-team-tasks', event => {
             this.open();
@@ -99,33 +99,33 @@ export class TeamWorkspace {
         document.getElementById('railPrimary')?.append(this.rail);
 
         const header = node('header', 'team-topbar');
-        const title = node('h1', '', t('Team tasks', 'Tác vụ nhóm'));
+        const title = node('h1', '', translate('team_workspace_team_tasks'));
         title.id = 'teamTasksTitle';
-        const subtitle = node('span', 'team-muted', t('Follow your team’s work', 'Theo dõi công việc của đội ngũ'));
+        const subtitle = node('span', 'team-muted', translate('team_workspace_follow_your_team_s_work'));
         const label = node('div', 'team-topbar-label');
         label.append(title, subtitle);
-        const refresh = action(t('Refresh', 'Làm mới'), () => void this.refresh());
+        const refresh = action(translate('team_workspace_refresh'), () => void this.refresh());
         this.newRun.id = 'teamNewRun';
         this.newRun.addEventListener('click', () => this.select(this.projectRouting ? LAUNCH : NEW));
         if (this.projectRouting) {
-            this.newRun.textContent = t('Assign work', 'Giao việc');
+            this.newRun.textContent = translate('team_workspace_assign_work');
             this.newRun.classList.add('primary');
             const more = node('details', 'team-topbar-more');
             const summary = node('summary', '', '···');
-            summary.setAttribute('aria-label', t('More actions', 'Tùy chọn khác'));
+            summary.setAttribute('aria-label', translate('team_workspace_more_actions'));
             refresh.addEventListener('click', () => { more.open = false; });
             more.append(summary, refresh);
             header.append(label, this.newRun, more);
         } else header.append(label, refresh, this.newRun);
 
         const sidebar = node('aside', 'team-runs');
-        sidebar.setAttribute('aria-label', t('Team runs', 'Các tác vụ nhóm'));
+        sidebar.setAttribute('aria-label', translate('team_workspace_team_runs'));
         this.search.type = 'search';
-        this.search.placeholder = t('Find a run', 'Tìm tác vụ');
+        this.search.placeholder = translate('team_workspace_find_a_run');
         this.search.setAttribute('aria-label', this.search.placeholder);
         this.search.addEventListener('input', () => this.renderList());
         sidebar.append(this.search, this.list);
-        this.detail.setAttribute('aria-label', t('Team task details', 'Chi tiết công việc nhóm'));
+        this.detail.setAttribute('aria-label', translate('team_workspace_team_task_details'));
         const body = node('div', 'team-body');
         body.append(sidebar, this.detail);
         this.notice.hidden = true;
@@ -172,8 +172,7 @@ export class TeamWorkspace {
         this.started = true;
         try {
             await Promise.all([this.state.start(), this.refreshRoster(), this.edit.start()]);
-            if (!this.state.hasLiveEvents) this.setNotice(t('Live task events are unavailable. Use Refresh to read persisted state.',
-                'Không có luồng sự kiện trực tiếp. Dùng Làm mới để đọc trạng thái đã lưu.'));
+            if (!this.state.hasLiveEvents) this.setNotice(translate('team_workspace_live_task_events_are_unavailable_use_refresh'));
             if ((this.selected === NEW || !this.selected) && this.state.runs.length) this.select(this.state.runs[0].id);
             else this.render();
             let pendingId: string | null = null;
@@ -225,7 +224,7 @@ export class TeamWorkspace {
         }
 
         if (!entries.length) entries.push(node('p', 'team-empty-list', query
-            ? t('No matching runs', 'Không có tác vụ phù hợp') : t('No team runs yet', 'Chưa có tác vụ nhóm')));
+            ? translate('team_workspace_no_matching_runs') : translate('team_workspace_no_team_runs_yet')));
         this.list.replaceChildren(...entries);
         if (previous) this.list.querySelector<HTMLElement>('[data-team-run="' + CSS.escape(previous) + '"]')?.focus();
     }
@@ -293,9 +292,9 @@ export class TeamWorkspace {
         } else {
             const snapshot = this.state.snapshots.get(this.selected);
             if (!snapshot) {
-                const label = this.selected ? t('Loading run…', 'Đang tải tác vụ…')
-                    : this.projectRouting ? t('Team runs appear here after the lead proposes a plan in chat.', 'Tác vụ nhóm sẽ xuất hiện ở đây khi trưởng nhóm đề xuất kế hoạch trong chat.')
-                        : t('Select a run or create a new one.', 'Chọn hoặc tạo một tác vụ nhóm.');
+                const label = this.selected ? translate('team_workspace_loading_run')
+                    : this.projectRouting ? translate('team_workspace_team_runs_appear_here_after_the_lead')
+                        : translate('team_workspace_select_a_run_or_create_a_new');
                 this.detail.replaceChildren(node('p', 'team-placeholder', label));
                 return;
             }
@@ -335,12 +334,12 @@ export class TeamWorkspace {
         const heading = node('header', 'team-run-header');
         heading.append(statusBadge(request.status), node('h2', '', request.goal));
         if (request.status === 'running') heading.append(node('p', 'team-muted',
-            t('The lead is preparing the plan. Workers have not started.', 'Agent trưởng đang lập kế hoạch. Các agent thực hiện chưa bắt đầu.')));
+            translate('team_workspace_the_lead_is_preparing_the_plan_workers')));
         if (request.error) heading.append(node('p', 'team-task-error', request.error));
         const controls = node('div', 'team-actions');
-        if (request.sessionId) controls.append(action(t('Lead conversation', 'Hội thoại agent trưởng'), () => this.openSession(request.sessionId)));
-        if (request.status === 'running') controls.append(action(t('Stop planning', 'Dừng lập kế hoạch'), () => void this.cancelPlan(), false, this.busy));
-        else controls.append(action(t('New run', 'Tác vụ mới'), () => this.select(NEW), true));
+        if (request.sessionId) controls.append(action(translate('team_workspace_lead_conversation'), () => this.openSession(request.sessionId)));
+        if (request.status === 'running') controls.append(action(translate('team_workspace_stop_planning'), () => void this.cancelPlan(), false, this.busy));
+        else controls.append(action(translate('team_workspace_new_run'), () => this.select(NEW), true));
         heading.append(controls);
         view.append(heading);
         return view;
