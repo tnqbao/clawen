@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import { AGENT_IDS, type AgentID, type AgentIdentity, type AvatarID, type RuntimeBinding, type RunStatus } from './runtime-client.js';
 
 import { DEFAULT_ACTIVITY_LABEL, type WorkScreen } from './tool-display.js';
@@ -20,7 +20,7 @@ export interface OfficeWork {
 }
 
 export const EMPTY_AGENT: AgentIdentity = {
-    id: '', name: t('Choose AI agent', 'Chọn AI agent'), role: '',
+    id: '', name: translate('runtime_roster_choose_ai_agent'), role: '',
 };
 
 export function toIdentity(agent: StoredAgent): AgentIdentity & { teamRole?: string } {

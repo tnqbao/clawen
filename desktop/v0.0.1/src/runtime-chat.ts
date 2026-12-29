@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import { copyConversation, forkAvailability, forkPreview, revalidateFork, type ForkContext, type ForkPreview } from './chat-fork.js';
 import { renderForkControls, renderForkOrigin, showForkDialog } from './chat-fork-view.js';
 import { forkLabels } from './chat-fork-labels.js';
@@ -182,7 +182,7 @@ export class RuntimeChat {
         if (queued) {
             if (!queued.dispatching && this.desk.state(queued.tab.agentId) === 'unconfirmed') {
                 this.removeQueued(queued);
-                this.hooks.toast(t('The agent has not confirmed its return to the desk. Your message remains a draft.', 'Chưa xác nhận agent đã về bàn. Tin nhắn vẫn ở bản nháp.'));
+                this.hooks.toast(translate('runtime_chat_the_agent_has_not_confirmed_its_return'));
             }
             return;
         }
@@ -195,7 +195,7 @@ export class RuntimeChat {
         window.dispatchEvent(new CustomEvent('clawen:runtime-starting'));
         this.eventsConnected = !!subscribeToRuns(event => this.onRunEvent(event));
 
-        if (!this.eventsConnected) this.initializationError = t('Unable to connect to the runtime event stream.', 'Không thể kết nối luồng sự kiện của runtime.');
+        if (!this.eventsConnected) this.initializationError = translate('runtime_chat_unable_to_connect_to_the_runtime_event');
 
         this.workspace.setRoster(this.agents.map(agent => agent.id));
         this.bindUI();
@@ -598,21 +598,21 @@ export class RuntimeChat {
 
     private closeBlocked(tab: ChatTab): boolean {
         if (this.queuedPrompts.has(tab.id)) {
-            this.hooks.toast(t('Cancel the queued message before closing the chat.', 'Hủy tin nhắn đang chờ trước khi đóng hội thoại.'));
+            this.hooks.toast(translate('runtime_chat_cancel_the_queued_message_before_closing_the'));
             return true;
         }
 
         const session = this.session(tab);
         if (session?.status === 'running' || this.pendingSends.has(session?.id ?? '')) {
             this.hooks.toast(session?.teamManaged
-                ? t('Stop the running team task in Team Tasks before closing this chat.', 'Dừng tác vụ đang chạy trong Team Tasks trước khi đóng hội thoại.')
-                : t('Stop the running response before closing this chat.', 'Dừng phản hồi đang chạy trước khi đóng hội thoại.'));
+                ? translate('runtime_chat_stop_the_running_team_task_in_team')
+                : translate('runtime_chat_stop_the_running_response_before_closing_this'));
             return true;
         }
 
         if (this.creating.has(tab.id) || this.picking.has(tab.id) || this.modelSelectionPending.has(tab.id)
             || this.forking.has(session?.id ?? '') || this.lead.planning(session?.id ?? '')) {
-            this.hooks.toast(t('Wait for the current chat action to finish before closing.', 'Chờ thao tác hội thoại hiện tại hoàn tất trước khi đóng.'));
+            this.hooks.toast(translate('runtime_chat_wait_for_the_current_chat_action_to'));
             return true;
         }
 
@@ -736,7 +736,7 @@ export class RuntimeChat {
         }
 
         if (removedQueuedPrompt) {
-            this.hooks.toast(t('An agent was removed. Its queued message remains a draft.', 'Agent đã bị xóa. Tin nhắn đang chờ vẫn ở bản nháp.'));
+            this.hooks.toast(translate('runtime_chat_an_agent_was_removed_its_queued_message'));
             this.advanceQueue();
         }
     }
@@ -891,7 +891,7 @@ export class RuntimeChat {
 
         const tab = this.workspace.active(pane);
         if (this.workspace.draft(tab).trim()) {
-            this.hooks.toast(t('Your existing draft was kept. Clear it before restoring this request.', 'Bản nháp hiện tại được giữ nguyên. Xóa nội dung trước khi phục hồi yêu cầu.'));
+            this.hooks.toast(translate('runtime_chat_your_existing_draft_was_kept_clear_it'));
             return false;
         }
 
@@ -926,7 +926,7 @@ export class RuntimeChat {
             view.transcript.querySelector('.runtime-welcome')?.remove();
             const notice = document.createElement('p');
             notice.className = 'runtime-empty';
-            notice.textContent = t('Structured plan · Review in the source chat or Tasks.', 'Kế hoạch có cấu trúc · Xem ở hội thoại gốc hoặc Tác vụ.');
+            notice.textContent = translate('runtime_chat_structured_plan_review_in_the_source_chat');
             view.transcript.querySelector('.transcript-inner')?.append(notice);
         }
         this.lead.setVisible(this.workspace.panes.map(item => this.workspace.active(item).sessionID || '').filter(Boolean));
@@ -953,10 +953,10 @@ export class RuntimeChat {
         const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
         const teamPrompt = mode.visible && mode.mode !== 'direct';
         view.modelPicker.update(this.modelPickerState(tab, teamPrompt));
-        view.draft.placeholder = teamPrompt ? t('Describe a team task…', 'Mô tả tác vụ nhóm…')
-            : t('Ask anything…', 'Hỏi bất cứ điều gì…');
-        const sendLabel = mode.mode === 'auto' ? t('Delegate read-only', 'Tự giao việc chỉ đọc')
-            : teamPrompt ? t('Request team plan', 'Yêu cầu kế hoạch nhóm') : t('Send request', 'Gửi yêu cầu');
+        view.draft.placeholder = teamPrompt ? translate('runtime_chat_describe_a_team_task')
+            : translate('runtime_chat_ask_anything');
+        const sendLabel = mode.mode === 'auto' ? translate('runtime_chat_delegate_read_only')
+            : teamPrompt ? translate('runtime_chat_request_team_plan') : translate('runtime_chat_send_request');
         view.send.title = sendLabel + ' (' + shortcutLabel('sendMessage') + ')';
         view.send.setAttribute('aria-label', sendLabel);
         const canSend = (!teamPrompt || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
@@ -964,19 +964,19 @@ export class RuntimeChat {
         this.draftCanSend.set(view, canSend);
         const enabled = canSend && !!this.workspace.draft(tab).trim();
 
-        let status = t('Ready', 'Sẵn sàng');
-        if (!this.initialized) status = t('Connecting to runtime…', 'Đang kết nối runtime…');
-        else if (!this.eventsConnected) status = t('Unable to receive runtime events', 'Không thể nhận sự kiện runtime');
-        else if (pending || picking) status = t('Getting ready…', 'Đang chuẩn bị…');
-        else if (!this.agent(tab).id) status = t('Create or select an AI agent', 'Tạo hoặc chọn AI agent');
-        else if (remoteBlocked) status = t('Remote resume blocked · Start a new chat', 'Không thể tiếp tục từ xa · Tạo hội thoại mới');
-        else if (!available) status = tab.hostId ? t('Discover the remote CLI to continue', 'Tìm CLI từ xa để tiếp tục') : t('CLI unavailable', 'CLI chưa khả dụng');
-        else if (this.lead.planning(id)) status = t('Preparing team assignments…', 'Đang chuẩn bị giao việc…');
+        let status = translate('runtime_chat_ready');
+        if (!this.initialized) status = translate('runtime_chat_connecting_to_runtime');
+        else if (!this.eventsConnected) status = translate('runtime_chat_unable_to_receive_runtime_events');
+        else if (pending || picking) status = translate('runtime_chat_getting_ready');
+        else if (!this.agent(tab).id) status = translate('runtime_chat_create_or_select_an_ai_agent');
+        else if (remoteBlocked) status = translate('runtime_chat_remote_resume_blocked_start_a_new_chat');
+        else if (!available) status = tab.hostId ? translate('runtime_chat_discover_the_remote_cli_to_continue') : translate('runtime_chat_cli_unavailable');
+        else if (this.lead.planning(id)) status = translate('runtime_chat_preparing_team_assignments');
         else if (working) status = statusLabel(session!.status);
-        else if (desk === 'returning') status = this.agent(tab).name + t(' is returning to the desk…', ' đang về bàn…');
-        else if (desk === 'unconfirmed') status = t('Agent return not confirmed · call again', 'Chưa xác nhận agent đã về bàn · gọi lại');
-        else if (desk === 'away') status = t('Agent is away · type to call back', 'Agent đang nghỉ · nhập tin để gọi về');
-        else if (desk === 'inactive') status = t('Select a chat to call the agent', 'Chọn hội thoại để gọi agent');
+        else if (desk === 'returning') status = this.agent(tab).name + translate('runtime_chat_is_returning_to_the_desk');
+        else if (desk === 'unconfirmed') status = translate('runtime_chat_agent_return_not_confirmed_call_again');
+        else if (desk === 'away') status = translate('runtime_chat_agent_is_away_type_to_call_back');
+        else if (desk === 'inactive') status = translate('runtime_chat_select_a_chat_to_call_the_agent');
         else if (session) status = statusLabel(session.status);
 
         updateComposer(view, {
@@ -1073,7 +1073,7 @@ export class RuntimeChat {
             await this.refreshSessions();
             const session = this.sessions.get(sessionId);
             if (!session) {
-                this.hooks.toast(t('Conversation not found.', 'Không tìm thấy hội thoại.'));
+                this.hooks.toast(translate('runtime_chat_conversation_not_found'));
                 return;
             }
 
@@ -1266,7 +1266,7 @@ export class RuntimeChat {
     private async submitPrompt(queued: QueuedPrompt): Promise<void> {
         const { pane, tab, prompt, retry } = queued;
         if (!this.agent(tab).id || !providerAvailable(this.provider(tab))) {
-            this.hooks.toast(t('Agent or CLI unavailable. Your message remains a draft.', 'Agent hoặc CLI chưa khả dụng. Tin nhắn vẫn ở bản nháp.'));
+            this.hooks.toast(translate('runtime_chat_agent_or_cli_unavailable_your_message_remains'));
             return;
         }
 
@@ -1341,16 +1341,16 @@ export class RuntimeChat {
         this.renderComposer(pane);
 
         try {
-            const title = conversationTitle(prompt) || t('New chat', 'Hội thoại mới');
+            const title = conversationTitle(prompt) || translate('runtime_chat_new_chat');
             const input = {
                 agentId: tab.agentId, provider: tab.provider, workingDir: tab.workingDir, workspaceId: tab.workspaceId, title,
                 model: tab.model || '', effort: tab.effort || '',
             };
             let session: ChatSession;
             if (tab.hostId) {
-                if (!this.binding.CreateRemoteSession || !providerAvailable(this.provider(tab))) throw new Error(t('Discover the selected host CLI first.', 'Tìm CLI trên máy đã chọn trước.'));
+                if (!this.binding.CreateRemoteSession || !providerAvailable(this.provider(tab))) throw new Error(translate('runtime_chat_discover_the_selected_host_cli_first'));
                 session = await this.binding.CreateRemoteSession({ ...input, workingDir: '', workspaceId: '', model: '', effort: '' }, tab.hostId);
-                if (session.hostId !== tab.hostId) throw new Error(t('Remote session host mismatch. Nothing was sent.', 'Máy của phiên từ xa không khớp. Chưa gửi yêu cầu.'));
+                if (session.hostId !== tab.hostId) throw new Error(translate('runtime_chat_remote_session_host_mismatch_nothing_was_sent'));
             } else {
                 session = await this.binding.CreateSession(input);
             }

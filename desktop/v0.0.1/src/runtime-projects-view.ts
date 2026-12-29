@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 
 export interface ProjectChatGroup {
     id: string;
@@ -37,7 +37,7 @@ function control(action: string, label: string, caption: string): HTMLButtonElem
 }
 
 function newChat(group: ProjectChatGroup, caption: string): HTMLButtonElement {
-    const button = control('project-new-chat', t('New chat in ', 'Chat mới trong ') + group.name, caption);
+    const button = control('project-new-chat', translate('runtime_projects_view_new_chat_in') + group.name, caption);
     button.dataset.project = group.id;
     if (group.workspaceId) button.dataset.workspaceId = group.workspaceId;
     return button;
@@ -45,12 +45,12 @@ function newChat(group: ProjectChatGroup, caption: string): HTMLButtonElement {
 
 export function projectSidebar(groups: ProjectChatGroup[], query: string, previous: ReadonlyMap<string, boolean>): HTMLElement {
     const section = element('section', 'project-sidebar');
-    section.setAttribute('aria-label', t('Projects', 'Dự án'));
+    section.setAttribute('aria-label', translate('runtime_projects_view_projects'));
     const header = element('div', 'project-sidebar-header');
-    const manage = control('manage-projects', t('Manage projects', 'Quản lý dự án'), t('Manage', 'Quản lý'));
+    const manage = control('manage-projects', translate('runtime_projects_view_manage_projects'), translate('runtime_projects_view_manage'));
     manage.id = 'manageProjects';
-    const add = control('team-new-chat', t('New project chat', 'Chat dự án mới'), '+');
-    header.append(element('span', 'project-sidebar-label', t('Projects', 'Dự án')), manage, add);
+    const add = control('team-new-chat', translate('runtime_projects_view_new_project_chat'), '+');
+    header.append(element('span', 'project-sidebar-label', translate('runtime_projects_view_projects')), manage, add);
     section.append(header);
 
     const ordered = [...groups].sort((a, b) => Number(b.active) - Number(a.active)
@@ -69,12 +69,12 @@ export function projectSidebar(groups: ProjectChatGroup[], query: string, previo
         const list = element('div', 'project-sidebar-children');
         list.append(...project.children);
         if (!project.children.length) {
-            list.append(newChat(project, t('Start a chat', 'Bắt đầu chat')));
+            list.append(newChat(project, translate('runtime_projects_view_start_a_chat')));
         }
         group.append(list);
         section.append(group);
     }
 
-    if (!ordered.length && !query) section.append(element('small', 'project-sidebar-empty', t('No projects yet', 'Chưa có dự án')));
+    if (!ordered.length && !query) section.append(element('small', 'project-sidebar-empty', translate('runtime_projects_view_no_projects_yet')));
     return section;
 }

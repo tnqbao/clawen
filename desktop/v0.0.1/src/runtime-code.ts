@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 
 interface SyntaxHighlighter {
     getLanguage(language: string): unknown;
@@ -94,16 +94,16 @@ export function codeBlock(language: string, lines: string[]): HTMLElement {
     label.className = 'runtime-code-language';
     const plainText = /^(text|plaintext|txt)$/i.test(language);
     container.classList.toggle('runtime-text-block', plainText);
-    label.textContent = plainText ? t('Text', 'Văn bản') : language || t('Code', 'Mã nguồn');
+    label.textContent = plainText ? translate('runtime_code_text') : language || translate('runtime_code_code');
 
     const copy = document.createElement('button');
     copy.type = 'button';
     copy.className = 'runtime-code-copy';
-    const copyLabel = plainText ? t('Copy text', 'Sao chép văn bản') : t('Copy code', 'Sao chép mã');
+    const copyLabel = plainText ? translate('runtime_code_copy_text') : translate('runtime_code_copy_code');
     copy.textContent = copyLabel;
     copy.addEventListener('click', async () => {
         copy.disabled = true;
-        copy.textContent = await copyText(text) ? t('Copied', 'Đã sao chép') : t('Copy failed', 'Không thể sao chép');
+        copy.textContent = await copyText(text) ? translate('runtime_code_copied') : translate('runtime_code_copy_failed');
         window.setTimeout(() => {
             copy.disabled = false;
             copy.textContent = copyLabel;
