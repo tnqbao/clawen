@@ -3,6 +3,7 @@ package chatstore
 // V5 adds private team state without altering existing provider sessions,
 // permission grants, messages or registered workspace identities.
 var migrationV5 = []string{
+	`ALTER TABLE sessions ADD COLUMN team_managed INTEGER NOT NULL DEFAULT 0 CHECK(team_managed IN (0,1))`,
 	`CREATE TABLE team_runs (
 		id TEXT PRIMARY KEY NOT NULL,
 		lead_agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE RESTRICT,
@@ -72,7 +73,7 @@ var migrationV5 = []string{
 		run_id TEXT NOT NULL REFERENCES team_runs(id) ON DELETE CASCADE,
 		task_id TEXT,
 		attempt_id TEXT,
- approval_id TEXT,
+ approval_id TEXT REFERENCES workspace_approvals(id) ON DELETE CASCADE,
 		kind TEXT NOT NULL,
 		idempotency_key TEXT NOT NULL UNIQUE,
 		status TEXT NOT NULL,

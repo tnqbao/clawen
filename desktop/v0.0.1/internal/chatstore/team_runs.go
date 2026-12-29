@@ -104,7 +104,9 @@ func validateTeamIdentities(ctx context.Context, tx *sql.Tx, input teamdomain.Cr
 		return nil
 	}
 	var exists bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sessions WHERE id=? AND agent_id=? AND workspace_id=? AND personal=0 AND status='completed')`, input.LeadSessionID, input.LeadAgentID, input.WorkspaceID).Scan(&exists)
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sessions s WHERE id=? AND agent_id=? AND workspace_id=? AND personal=0 AND team_managed=1 AND status='completed'
+  AND NOT EXISTS(SELECT 1 FROM task_attempts WHERE session_id=s.id)
+  AND NOT EXISTS(SELECT 1 FROM team_runs WHERE report_session_id=s.id))`, input.LeadSessionID, input.LeadAgentID, input.WorkspaceID).Scan(&exists)
 	if err != nil {
 		return err
 	}
@@ -243,7 +245,7 @@ func validateTeamSession(ctx context.Context, tx *sql.Tx, workspaceID, agentID, 
 	var exists bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(
 		SELECT 1 FROM sessions s JOIN messages m ON m.session_id=s.id
-		WHERE s.id=? AND s.workspace_id=? AND s.agent_id=? AND s.personal=0 AND m.turn_id=? AND m.role='assistant'
+		WHERE s.id=? AND s.workspace_id=? AND s.agent_id=? AND s.personal=0 AND s.team_managed=1 AND m.turn_id=? AND m.role='assistant'
 		AND m.status='running' AND (?='' OR s.provider=?)
 		AND (SELECT COUNT(*) FROM messages WHERE session_id=s.id)=2
 		AND NOT EXISTS(SELECT 1 FROM task_attempts WHERE session_id=s.id)
