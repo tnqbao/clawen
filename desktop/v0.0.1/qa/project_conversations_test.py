@@ -54,7 +54,7 @@ def run():
 
             project.locator('[data-session=team-source]').click()
             mode=page.locator('.collaboration-summary:visible')
-            expect(mode).to_have_attribute('data-mode','team')
+            expect(mode).to_have_attribute('data-mode','auto')
             mode.click()
             page.get_by_role('button',name='Direct',exact=True).click()
             expect(project.locator('[data-session=team-source]')).to_be_visible()
@@ -63,10 +63,10 @@ def run():
             page.reload(wait_until='domcontentloaded')
             page.wait_for_function('window.__ready?.ready')
             expect(project.locator('[data-session=team-source]')).to_be_visible()
-            expect(mode).to_have_attribute('data-mode','team')
+            expect(mode).to_have_attribute('data-mode','auto')
             assert not errors,errors
             browser.close()
-            print('PASS durable Team source, direct project chats and internal activity separated from DMs; safe Team default after reload')
+            print('PASS durable Team source, direct project chats and internal activity separated from DMs; automatic collaboration for eligible project chat after reload')
     finally:
         server.shutdown()
         server.server_close()

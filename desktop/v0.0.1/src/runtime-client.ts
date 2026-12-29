@@ -211,6 +211,7 @@ export function isTerminal(status: RunStatus | undefined): boolean {
 }
 
 const errorLabels: Readonly<Record<string, TranslationKey>> = {
+    "The source conversation changed or could not save the coordinator reply.": 'runtime_client_error_coordinator_reply',
     "select and test a saved remote workspace host": 'runtime_client_error_remote_unavailable',
     "remote execution host is invalid or unavailable": 'runtime_client_error_remote_host',
     "remote provider discovery failed": 'runtime_client_error_remote_discovery',

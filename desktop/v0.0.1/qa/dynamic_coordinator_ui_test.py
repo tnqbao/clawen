@@ -12,10 +12,17 @@ AUTO_FIXTURE = r"""
     const request = api.RequestProjectPlan;
     const collect = api.CollectTeamPlan;
     let empty;
+    const history = api.ListMessages;
+    api.ListMessages = async id => [...await history(id), ...(JSON.parse(localStorage.getItem("fixture-auto-answer") || "{}")[id] || [])];
     api.RequestProjectPlan = async input => {
         window.__lastCoordination = {...input};
         if (input.autoDispatchReadOnly && input.goal === 'Simple question') {
-            empty = {...input, id:'fixture-empty', sessionId:'fixture-planner', turnId:'fixture-turn', status:'completed', noDelegation:true};
+            empty = {...input, id:'fixture-empty', sessionId:'fixture-planner', turnId:'fixture-turn', status:'completed', noDelegation:true, answerCommitted:true};
+            const id = input.sourceSessionId, now = new Date().toISOString();
+            const records = JSON.parse(localStorage.getItem('fixture-auto-answer') || '{}');
+            records[id] = [{id:'reply-user',sessionId:id,turnId:'reply-turn',role:'user',content:input.goal,sequence:1,status:'completed',createdAt:now,updatedAt:now},
+                {id:'reply-assistant',sessionId:id,turnId:'reply-turn',role:'assistant',content:'One actual coordinator answer.',sequence:2,status:'completed',createdAt:now,updatedAt:now}];
+            localStorage.setItem('fixture-auto-answer', JSON.stringify(records));
             return empty;
         }
         return request(input);
@@ -54,7 +61,7 @@ def run():
                 lead.mode(context);
                 await new Promise(resolve=>setTimeout(resolve,0));
                 const mode=lead.mode(context);
-                return mode.eligible && mode.count===1;
+                return mode.eligible && mode.count===1 && mode.mode==="auto";
             }""")
             page.locator("#railTasks").click()
             expect(page.locator(".team-launch-lead")).to_have_count(3)
@@ -76,19 +83,20 @@ def run():
             mode.locator(".collaboration-summary").click()
             mode.get_by_role("button", name="Auto (read-only)", exact=True).click()
             expect(mode.locator(".collaboration-summary")).to_have_attribute("data-mode", "auto")
-            assert "read-only tasks" in mode.locator(".collaboration-summary").get_attribute("title")
+            assert "read-only" in mode.locator(".collaboration-summary").get_attribute("title")
             draft = page.locator("[data-part=draft]:visible")
             draft.fill("Simple question")
             page.locator("[data-action=send]:visible").click()
-            expect(page.get_by_role("button", name="Continue directly")).to_be_visible(timeout=20000)
-            assert page.evaluate("window.__lastCoordination.leadAgentId==='orange' && window.__lastCoordination.autoDispatchReadOnly===true && !!window.__lastCoordination.sourceSessionId")
+            expect(page.locator(".pane-transcript:visible")).to_contain_text("One actual coordinator answer.",timeout=20000)
+            expect(page.get_by_role("button", name="Continue directly")).to_have_count(0)
+            assert page.evaluate("window.__lastCoordination.leadAgentId==='orange' && window.__lastCoordination.autoDispatchReadOnly===true && window.__lastCoordination.conversationReply===true && !!window.__lastCoordination.sourceSessionId")
             assert page.evaluate("window.__teamFixture.calls.worker === 0 && window.__testCounters.sends === 0")
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function("window.__ready?.ready")
-            expect(page.get_by_role("button", name="Continue directly")).to_be_visible(timeout=15000)
-            page.get_by_role("button", name="Continue directly").click()
-            expect(draft).to_have_value("Simple question")
-            expect(mode.locator(".collaboration-summary")).to_have_attribute("data-mode", "direct")
+            expect(page.locator(".pane-transcript:visible")).to_contain_text("One actual coordinator answer.",timeout=15000)
+            expect(page.get_by_role("button", name="Continue directly")).to_have_count(0)
+            expect(draft).to_have_value("")
+            expect(mode.locator(".collaboration-summary")).to_have_attribute("data-mode", "auto")
             assert page.evaluate("window.__testCounters.sends===0")
             mode.locator(".collaboration-summary").click()
             mode.get_by_role("button", name="Team", exact=True).click()
@@ -106,7 +114,7 @@ def run():
             expect(mode.get_by_role("button",name="Auto (read-only)",exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             assert not errors, errors
-            print("PASS: non-lead coordinator, explicit Auto/direct fallback, per-chat opt-in, Team approval gate, narrow layout")
+            print("PASS: non-lead coordinator, default Auto and real answer without direct resend, explicit override, Team approval gate, narrow layout")
             browser.close()
     finally:
         server.shutdown()

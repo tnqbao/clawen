@@ -5,6 +5,7 @@ import { setupElement as node } from './setup-elements.js';
 import { key, subscribeToTeam, teamBinding, getTeamSnapshots, LEAD_PAGE_SIZE, type PlanRequest, type TeamBinding, type TeamRun, type TeamSnapshot, type TeamTask, type LeadPage } from './team-client.js';
 import { action, statusBadge } from './team-view.js';
 import { TeamRevision } from './team-revision.js';
+import { renderMarkdown } from './runtime-markdown.js';
 import { teamProjectWorkspace, eligibleCoordinator, eligibleWorker } from './team-form.js';
 
 type ProjectAgent = StoredAgent & { role?: string; skillIds?: string[] };
@@ -12,7 +13,7 @@ type ProjectRun = TeamRun & { sourceSessionId?: string };
 type ProjectTask = TeamTask & { workerRole?: string; requiredSkillIds?: string[]; assignmentReason?: string };
 interface LeadBinding extends TeamBinding {
     ListProjectAgents(projectId: string): Promise<ProjectAgent[]>;
-    RequestProjectPlan(input: { leadAgentId: string; workspaceId: string; goal: string; sourceSessionId: string; autoDispatchReadOnly: boolean }): Promise<PlanRequest>;
+    RequestProjectPlan(input: { leadAgentId: string; workspaceId: string; goal: string; sourceSessionId: string; autoDispatchReadOnly: boolean; conversationReply: boolean }): Promise<PlanRequest>;
 }
 type Pending = { id: string; goal: string; sessionId: string; request?: PlanRequest; error?: string; autoDispatchReadOnly?: boolean; noDelegation?: boolean };
 export type CollaborationMode = 'direct' | 'team' | 'auto';
@@ -69,6 +70,7 @@ export class LeadChat {
         private readonly open: (id: string) => void,
         private readonly notify: (message: string) => void,
         private readonly stageDirect: (sessionId: string, goal: string) => boolean,
+        private readonly sourceUpdated: (sessionId: string) => Promise<void> = async () => {},
     ) {
         const binding = runtime as LeadBinding;
         this.revision = new TeamRevision(binding, { accept: snapshot => { this.accept(snapshot); this.schedule(); }, changed: this.changed });
@@ -147,7 +149,9 @@ export class LeadChat {
             hint = translate('lead_chat_connect_a_provider_for_this_agent');
         }
         const mode = this.selectedMode(tabId, agent.id, workspace?.id)
-            || (context.teamSource || this.pending.has(context.sessionId) ? 'team' : 'direct');
+            || (this.pending.has(context.sessionId)
+                ? (this.pending.get(context.sessionId)?.autoDispatchReadOnly ? 'auto' : 'team')
+                : eligible ? 'auto' : 'direct');
         return { visible: true, mode, eligible, hint, count: available.length, setup };
     }
 
@@ -262,7 +266,7 @@ export class LeadChat {
 
         this.offsets.set(context.sessionId, 0);
         const request = await this.binding.RequestProjectPlan({
-            leadAgentId: context.agent.id, workspaceId: context.workspace.id, goal, sourceSessionId: context.sessionId, autoDispatchReadOnly,
+            leadAgentId: context.agent.id, workspaceId: context.workspace.id, goal, sourceSessionId: context.sessionId, autoDispatchReadOnly, conversationReply: autoDispatchReadOnly,
         });
         const pending = { id: request.id, goal, sessionId: context.sessionId, request, autoDispatchReadOnly };
         this.pending.set(context.sessionId, pending);
@@ -287,7 +291,10 @@ export class LeadChat {
 
             pending.request = result.request;
             pending.noDelegation = result.request.noDelegation === true;
-            if (result.snapshot) {
+            if (result.request.answerCommitted) {
+                this.pending.delete(pending.sessionId);
+                await this.sourceUpdated(pending.sessionId);
+            } else if (result.snapshot) {
                 this.accept(result.snapshot);
                 this.pending.delete(pending.sessionId);
                 this.schedule();
@@ -470,10 +477,10 @@ export class LeadChat {
             const header = node('header', 'lead-plan-heading');
             header.append(node('strong', '', translate('lead_chat_team_plan')), statusBadge(pending.error ? 'failed' : status));
             const noDelegation = !!pending.noDelegation;
-            card.append(header, node('p', '', pending.error || pending.request?.error || (noDelegation
+            card.append(header, node('p', '', pending.error || (pending.request?.error ? errorText(pending.request.error) : "") || (noDelegation
                 ? translate('lead_chat_no_teammate_was_needed_you_can_continue')
                 : pending.autoDispatchReadOnly
-                ? translate('lead_chat_planning_read_only_assignments_for_automatic_dispatch')
+                ? translate('lead_chat_answering_or_coordinating')
                 : translate('lead_chat_preparing_assignments_workers_have_not_started'))));
             if (this.planning(sessionId)) card.append(action(translate('lead_chat_stop_planning'), () => void this.stop(pending)));
             if (noDelegation) card.append(action(translate('lead_chat_continue_directly'), () => {
@@ -551,7 +558,15 @@ export class LeadChat {
             if (task.skipped) row.append(node('small', '', translate('lead_chat_skipped') + (task.skipReason || '')));
             const skip = this.revision.skip(snapshot, task, busy);
             if (skip) row.append(skip);
-            if (task.error) row.append(node('p', 'team-task-error', task.error));
+            if (task.error) row.append(node('p', 'team-task-error', errorText(task.error)));
+            if (task.result && ['completed', 'report-ready', 'acknowledged'].includes(task.status)) {
+                const result = node('section', 'lead-worker-result');
+                result.append(node('small', 'team-muted', translate('lead_chat_worker_result')));
+                const content = node('div', 'runtime-content');
+                renderMarkdown(content, task.result);
+                result.append(content);
+                row.append(result);
+            }
             card.append(row);
         }
         const controls = node('div', 'team-actions');
@@ -571,7 +586,7 @@ export class LeadChat {
                 action(translate('lead_chat_reject'), () => decide(false), false, busy));
         }
         if (['completed', 'failed', 'interrupted', 'report-ready'].includes(run.status) && this.binding?.RequestTeamReport && !run.reportSessionId) {
-            controls.append(action(translate('lead_chat_request_report'), () => void this.command(run.id, () =>
+            controls.append(action(translate('lead_chat_optional_report'), () => void this.command(run.id, () =>
                 this.binding!.RequestTeamReport!({ runId: run.id, key: key() })), true, busy));
         }
         if (run.reportSessionId) controls.append(action(translate('lead_chat_report_conversation'), () => this.open(run.reportSessionId!)));
