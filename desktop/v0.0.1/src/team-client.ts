@@ -15,6 +15,8 @@ export interface TeamRun {
     goal: string;
     status: TeamStatus;
     revision: number;
+    sourceSessionId?: string;
+    projectRouted?: boolean;
     createdAt: string;
     updatedAt: string;
 }
@@ -27,6 +29,11 @@ export interface TeamTask {
     deliverable: string;
     dependencies: string[] | null;
     position: number;
+    workerRole?: string;
+    requiredSkillIds?: string[];
+    assignmentReason?: string;
+    skipped?: boolean;
+    skipReason?: string;
     status: TeamStatus;
     result: string;
     error: string;
@@ -64,12 +71,40 @@ export interface TeamApproval {
     expiresAt: string;
 }
 
+export interface PlanRevision {
+    revision: number;
+    goal: string;
+    tasks: TeamTask[] | null;
+    createdAt: string;
+}
+
+export interface RevisionTask {
+    id: string;
+    workerAgentId: string;
+    goal: string;
+    deliverable: string;
+    dependencies: string[];
+    requiredSkillIds?: string[];
+    assignmentReason?: string;
+}
+
+export interface RevisePlanInput {
+    runId: string;
+    revision: number;
+    key: string;
+    goal: string;
+    tasks: RevisionTask[];
+}
+
+export interface SkipTaskInput { taskId: string; revision: number; key: string; reason: string }
+
 export interface TeamSnapshot {
     run: TeamRun;
     tasks: TeamTask[] | null;
     attempts: TeamAttempt[] | null;
     approvals: TeamApproval[] | null;
     lastSequence: number;
+    revisions?: PlanRevision[] | null;
 }
 
 export interface TeamEvent {
@@ -138,6 +173,8 @@ export interface TeamBinding extends RuntimeBinding {
     RequestTeamPlan(input: PlanInput): Promise<PlanRequest>;
     CollectTeamPlan(requestId: string): Promise<ProposalResult>;
     CancelTeamPlan(requestId: string): Promise<PlanRequest>;
+    ReviseTeamPlan?(input: RevisePlanInput): Promise<TeamSnapshot>;
+    SkipBlockedTeamTask?(input: SkipTaskInput): Promise<TeamSnapshot>;
     DecideTeamRun(input: RunDecision): Promise<TeamSnapshot | void>;
     CancelTeamRun(input: RunCommand): Promise<TeamSnapshot | void>;
     CancelTeamTask(input: TaskCommand): Promise<TeamSnapshot | void>;

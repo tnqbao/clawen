@@ -45,6 +45,10 @@ PROJECT_FIXTURE = r"""
     api.GetTeamRun = async id => enrich(await get(id));
     const decide = api.DecideTeamRun;
     api.DecideTeamRun = async input => enrich(await decide(input));
+    const revise = api.ReviseTeamPlan;
+    api.ReviseTeamPlan = async input => enrich(await revise(input));
+    const skip = api.SkipBlockedTeamTask;
+    api.SkipBlockedTeamTask = async input => enrich(await skip(input));
 })();
 """
 

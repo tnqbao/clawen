@@ -113,6 +113,28 @@
         }
         return clone(snapshot);
     };
+    api.ReviseTeamPlan = async input => {
+        const snapshot = snapshotOfRun(input.runId);
+        if (window.__rejectRevision) throw Error('Revision rejected by fixture');
+        if (!input.key || snapshot.run.revision !== input.revision || snapshot.run.status !== 'proposed' || snapshot.attempts.length) throw Error('Invalid revision');
+        snapshot.revisions ||= [];
+        snapshot.revisions.push({revision:snapshot.run.revision,goal:snapshot.run.goal,tasks:clone(snapshot.tasks),createdAt:now()});
+        snapshot.run.revision++;
+        snapshot.run.goal=input.goal;
+        snapshot.tasks=input.tasks.map((task,position)=>({...task,position,runId:input.runId,status:'proposed',result:'',error:'',createdAt:now(),updatedAt:now()}));
+        data.calls.revise=(data.calls.revise||0)+1;
+        emit(snapshot,null,null,'run-revised','proposed');
+        return clone(snapshot);
+    };
+    api.SkipBlockedTeamTask = async input => {
+        const snapshot = snapshotOfTask(input.taskId);
+        const task = snapshot.tasks.find(item=>item.id===input.taskId);
+        if (!input.key || !input.reason.trim() || snapshot.run.revision !== input.revision || task.status!=='blocked') throw Error('Cannot skip');
+        task.status='cancelled'; task.skipped=true; task.skipReason=input.reason;
+        data.calls.skip=(data.calls.skip||0)+1;
+        emit(snapshot,task,null,'task-skipped','cancelled');
+        return clone(snapshot);
+    };
     api.CancelTeamTask = async input => {
         const snapshot = snapshotOfTask(input.taskId);
         const task = snapshot.tasks.find(item=>item.id===input.taskId);
@@ -186,6 +208,14 @@
             if (!entry) throw new Error('No pending fixture plan');
             entry.finished = true;
             save();
+        },
+        blockWaitingTasks() {
+            const snapshot=data.runs[0];
+            snapshot.run.status='blocked';
+            snapshot.tasks.filter(task=>task.status==='queued').forEach(task=>{
+                task.status='blocked';
+                emit(snapshot,task,null,'task-blocked','blocked');
+            });
         },
         finishTask(runId) {
             const snapshot = snapshotOfRun(runId);
