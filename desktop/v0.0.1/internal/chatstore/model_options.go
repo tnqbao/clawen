@@ -3,29 +3,14 @@ package chatstore
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"time"
+
+	"gauas.local/clawen/internal/modeloptions"
 )
 
-var modelOptionPattern = regexp.MustCompile(`^[a-z][a-z0-9.-]{0,79}$`)
-
-// The store validates shape; the runtime validates membership in the
-// provider's current capability catalog before starting external execution.
+// The store validates shape; the runtime validates provider membership.
 func validModelOptions(model, effort string) bool {
-	if model == "" {
-		return effort == ""
-	}
-
-	if !modelOptionPattern.MatchString(model) {
-		return false
-	}
-
-	switch effort {
-	case "", "low", "medium", "high", "xhigh", "max":
-		return true
-	default:
-		return false
-	}
+	return (modeloptions.Options{Model: model, Effort: effort}).Valid()
 }
 
 // SetSessionModelOptions is deliberately unavailable on a live provider

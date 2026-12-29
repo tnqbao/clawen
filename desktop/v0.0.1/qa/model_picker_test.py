@@ -88,6 +88,11 @@ def main():
             p.reload(wait_until='domcontentloaded')
             p.wait_for_function('window.__ready?.ready')
             expect(summary).to_contain_text('Local Model A · High')
+            # Selecting the already-selected model does not clear its effort.
+            summary.click()
+            pick.locator('[data-action=select-model][data-value=local-model-a]').click()
+            expect(summary).to_contain_text('Local Model A · High')
+            p.keyboard.press('Escape')
             expect(draft).to_have_value('draft before model save')
 
             summary.click()

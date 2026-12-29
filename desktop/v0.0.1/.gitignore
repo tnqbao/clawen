@@ -78,3 +78,6 @@ frontend/chat-fork.js
 
 /frontend/host-settings-view.js
 /frontend/host-strings.js
+
+frontend/chat-fork-labels.js
+frontend/chat-fork-view.js
