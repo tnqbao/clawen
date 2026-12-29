@@ -35,7 +35,8 @@ def run(base):
                     WindowMinimise(){}, WindowToggleMaximise(){},
                     WindowIsMaximised:async()=>false, Quit(){},
                 });
-                window.go.main.OfficeWindow = { Active:async()=>false, Open:async()=>{}, Dock:async()=>{} };
+                window.__officeOpenCount = 0;
+                window.go.main.OfficeWindow = { Active:async()=>false, Open:async()=>{window.__officeOpenCount++}, Update:async()=>{}, Dock:async()=>{} };
             }
         """)
         page.route("**/office/**", lambda route: route.fulfill(status=200, content_type="text/html", body=""))
@@ -49,6 +50,9 @@ def run(base):
         chat = page.locator("#panel-chat")
         expect(office.locator(".office-header-actions #detachOffice")).to_be_visible()
         expect(office.locator("#detachOffice")).to_have_attribute("aria-label", "Open Office in a separate window")
+        expect(office.locator("#detachOffice")).to_have_attribute("title", "Open Office in a separate window")
+        expect(office.locator("#detachOffice")).to_have_text("")
+        assert office.locator("#detachOffice svg").count() == 1
         assert page.locator(".panel-drag-grip").count() == 0
         assert office.locator(".office-header").evaluate(
             "node => getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
@@ -60,10 +64,10 @@ def run(base):
         fits(page, office, ".office-header-actions button, .native-window-controls button")
         fits(page, chat, ".pane-actions .pane-icon, .native-window-controls button")
         page.screenshot(path=str(ROOT / "qa/workspace-header-wide.png"))
-        expect(office.locator("#detachOffice .office-window-action-label")).to_be_hidden()
+        assert size(office.locator("#detachOffice"))["width"] == size(office.locator("#maximizeOffice"))["width"]
         office.locator("#maximizeOffice").click()
-        expect(office.locator("#detachOffice .office-window-action-label")).to_have_text("New window")
-        expect(office.locator("#detachOffice .office-window-action-label")).to_be_visible()
+        expect(office.locator("#detachOffice")).to_have_text("")
+        assert size(office.locator("#detachOffice"))["width"] == size(office.locator("#maximizeOffice"))["width"]
         office.locator("#maximizeOffice").click()
         expect(chat).to_be_visible()
 
@@ -89,7 +93,20 @@ def run(base):
         expect(page.locator(".pane-focused [data-action=next-pane]")).to_be_visible()
         click_layout(page.locator(".pane-focused"), "close-pane")
         expect(page.locator(".chat-pane")).to_have_count(1)
+        page.set_viewport_size({"width": 1440, "height": 850})
+        if not office.is_visible():
+            page.locator("#railOffice").click()
+        office.locator("#detachOffice").click()
+        page.wait_for_function("window.__officeOpenCount === 1")
         assert not errors, errors
+
+        # The public browser preview has no native Office binding.
+        preview = browser.new_page()
+        preview.route("**/office/**", lambda route: route.fulfill(status=200, content_type="text/html", body=""))
+        preview.goto(base)
+        expect(preview.locator("#maximizeOffice")).to_be_attached()
+        expect(preview.locator("#detachOffice")).to_have_count(0)
+        expect(preview.locator("html")).not_to_have_attribute("data-office-detach-available", "true")
         browser.close()
 
 
