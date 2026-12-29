@@ -901,7 +901,7 @@ export class RuntimeChat {
         const planTranscript = this.lead.isPlanTranscript(id, this.session(tab)?.teamManaged);
         const messages = planTranscript ? [] : this.messages.get(id) || [];
         renderMessages(view.transcript, messages, this.agent(tab),
-            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id), this.queuedPrompts.get(tab.id)?.prompt, this.draftingTurns.get(id));
+            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id), this.queuedPrompts.get(tab.id)?.prompt, this.draftingTurns.get(id), !!this.session(tab)?.teamManaged);
         if (planTranscript) {
             view.transcript.querySelector('.runtime-welcome')?.remove();
             const notice = document.createElement('p');

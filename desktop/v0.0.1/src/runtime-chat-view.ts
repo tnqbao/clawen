@@ -3,6 +3,7 @@ import { createBranchButton } from './chat-fork-view.js';
 import { t, locale } from './i18n.js';
 import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
+import { renderTeamInput } from './team-transcript.js';
 import { copyText } from './runtime-code.js';
 import { projectSidebar } from './runtime-projects-view.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
@@ -520,9 +521,10 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     return details;
 }
 
-function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>, drafting: boolean, infoOpen: boolean): HTMLElement {
+function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>, drafting: boolean, infoOpen: boolean, teamManaged: boolean, teamInputOpen: boolean): HTMLElement {
     const user = message.role === 'user';
     const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
+    bubble.classList.toggle('team-input-message', user && teamManaged);
     bubble.dataset.messageId = message.id;
     bubble.dataset.turnId = message.turnId;
     bubble.dataset.role = message.role;
@@ -538,7 +540,8 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     bubble.append(header);
 
     const content = create('div', 'runtime-content');
-    if (user) content.textContent = message.content;
+    if (user && teamManaged) renderTeamInput(content, message.content, message.id, teamInputOpen);
+    else if (user) content.textContent = message.content;
     else if (message.content) renderMarkdown(content, message.content);
     else if (message.status === 'running') content.append(create('p', 'message-wait', t('Waiting for response…', 'Đang chờ phản hồi…')));
 
@@ -563,7 +566,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
             status.classList.add('response-actions');
             if (message.content) status.append(copyButton(t('Copy response', 'Sao chép phản hồi'), message.content, 'response-icon runtime-response-copy', true));
             const info = responseInfo(message, infoOpen);
-            if (message.status === 'completed' && message.content) status.append(createBranchButton(message));
+            if (!teamManaged && message.status === 'completed' && message.content) status.append(createBranchButton(message));
             status.append(info.trigger, progress);
             bubble.append(status, info.panel);
         }
@@ -574,7 +577,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
         }
     }
 
-    if (user && message.content) bubble.append(createBranchButton(message));
+    if (user && message.content && !teamManaged) bubble.append(createBranchButton(message));
 
     return bubble;
 }
@@ -589,6 +592,7 @@ export function renderMessages(
     tools: ReadonlyMap<string, ToolActivity[]> = new Map(),
     queuedPrompt?: string,
     draftingTurn?: string,
+    teamManaged = false,
 ): void {
     const scrollTop = transcript.scrollTop;
     const stickToBottom = transcript.scrollHeight - scrollTop - transcript.clientHeight < 80;
@@ -603,8 +607,11 @@ export function renderMessages(
         .map(details => details.dataset.toolDetail!));
     const openInfo = new Set([...transcript.querySelectorAll<HTMLButtonElement>('[data-message-info][aria-expanded=true]')]
         .map(details => details.dataset.messageInfo!));
+    const openedTeamInput = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-team-input][open]')]
+        .map(details => details.dataset.teamInput!));
     for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [],
-        opened.has(message.turnId), openGroups, openDetails, draftingTurn === message.turnId, openInfo.has(message.id)));
+        opened.has(message.turnId), openGroups, openDetails, draftingTurn === message.turnId, openInfo.has(message.id),
+        teamManaged, openedTeamInput.has(message.id)));
 
     if (!loading && !messages.length && !error && !queuedPrompt) {
         const welcome = create('div', 'runtime-welcome');
