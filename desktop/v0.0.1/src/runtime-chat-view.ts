@@ -543,7 +543,8 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
             status.classList.add('response-actions');
             if (message.content) status.append(copyButton(t('Copy response', 'Sao chép phản hồi'), message.content, 'response-icon runtime-response-copy', true));
             const info = responseInfo(message, infoOpen);
-            status.append(createBranchButton(message), info.trigger, progress);
+            if (message.status === 'completed' && message.content) status.append(createBranchButton(message));
+            status.append(info.trigger, progress);
             bubble.append(status, info.panel);
         }
         if (message.status === 'failed' || message.status === 'interrupted') {
@@ -553,7 +554,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
         }
     }
 
-    if (user || message.status === 'running' || message.status === 'idle') bubble.append(createBranchButton(message));
+    if (user && message.content) bubble.append(createBranchButton(message));
 
     return bubble;
 }

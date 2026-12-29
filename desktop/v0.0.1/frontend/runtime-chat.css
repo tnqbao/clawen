@@ -755,7 +755,8 @@
 .message-branch:hover:not(:disabled) { color: var(--text); background: var(--hover); }
 .message-branch:disabled { cursor: default; }
 .runtime-message:hover > .message-branch:disabled { opacity: .45; }
-.user-message .message-branch { top: auto; bottom: -12px; right: 2px; }
+.runtime-message .message-branch[hidden] { display: none; }
+.user-message > .message-branch { top: 50%; bottom: auto; right: calc(100% + 4px); transform: translateY(-50%); border: 0; background: transparent; }
 @media (hover: none) { .message-branch:not([hidden]) { opacity: 1; } }
 .fork-origin { font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); padding: 0 0 10px; margin: 0 0 16px; }
 .chat-fork-dialog { color: var(--text); background: var(--chat); border: 1px solid var(--line); border-radius: 12px; padding: 22px; width: min(430px, calc(100vw - 34px)); max-width: 100%; max-height: calc(100vh - 34px); overflow: auto; box-shadow: 0 12px 40px #0003; font: 13px/1.5 system-ui,sans-serif; }
