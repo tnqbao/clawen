@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 npm ci --offline --no-audit --no-fund
 
-version="$(node -p 'require("./package.json").version')"
+version="$(node scripts/check-release-version.mjs)"
 ./packaging/build-windows.sh
 out="build/windows-$version"
 exe="$out/Clawen-$version-windows-amd64.exe"

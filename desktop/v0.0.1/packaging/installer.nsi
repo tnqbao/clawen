@@ -4,7 +4,7 @@ Unicode true
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !ifndef APP_VERSION
-  !define APP_VERSION "0.0.4"
+  !error "APP_VERSION must be supplied by the release build"
 !endif
 Name "Clawen ${APP_VERSION}"
 OutFile "Clawen-Setup-${APP_VERSION}-windows-amd64.exe"
