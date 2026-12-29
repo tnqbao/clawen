@@ -92,29 +92,40 @@ func discoverWSL(ctx context.Context, goos string, find executableFinder, run co
 	return d
 }
 
-func parseDistributions(output []byte) ([]string, error) {
+func parseDistributionText(output []byte) (string, error) {
 	if len(output) > maxProbeOutput {
-		return nil, errExecutable
+		return "", errExecutable
 	}
-	var text string
-	if len(output) >= 2 && (bytes.Equal(output[:2], []byte{0xff, 0xfe}) || bytes.IndexByte(output, 0) >= 0) {
-		if bytes.Equal(output[:2], []byte{0xff, 0xfe}) {
-			output = output[2:]
-		}
-		if len(output)%2 != 0 {
-			return nil, errExecutable
-		}
-		units := make([]uint16, len(output)/2)
-		for index := range units {
-			units[index] = binary.LittleEndian.Uint16(output[index*2:])
-		}
-		text = string(utf16.Decode(units))
-	} else {
+
+	bom := bytes.HasPrefix(output, []byte{0xff, 0xfe})
+	isUTF16 := bom || bytes.IndexByte(output, 0) >= 0
+	if !isUTF16 {
 		if !utf8.Valid(output) {
-			return nil, errExecutable
+			return "", errExecutable
 		}
-		text = strings.TrimPrefix(string(output), "\ufeff")
+		return strings.TrimPrefix(string(output), "\ufeff"), nil
 	}
+
+	if bom {
+		output = output[2:]
+	}
+	if len(output)%2 != 0 {
+		return "", errExecutable
+	}
+
+	units := make([]uint16, len(output)/2)
+	for index := range units {
+		units[index] = binary.LittleEndian.Uint16(output[index*2:])
+	}
+	return string(utf16.Decode(units)), nil
+}
+
+func parseDistributions(output []byte) ([]string, error) {
+	text, err := parseDistributionText(output)
+	if err != nil {
+		return nil, err
+	}
+
 	found := make(map[string]struct{})
 	for _, line := range strings.Split(text, "\n") {
 		distro := strings.TrimSpace(line)
