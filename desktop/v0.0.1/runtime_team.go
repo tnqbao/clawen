@@ -53,6 +53,11 @@ func redactTeamResult[T any](value T) T {
 	switch result := any(value).(type) {
 	case teamdomain.Snapshot:
 		return any(redactSnapshot(result)).(T)
+	case []teamdomain.Snapshot:
+		for i := range result {
+			result[i] = redactSnapshot(result[i])
+		}
+		return any(result).(T)
 	case teamruntime.ProposalResult:
 		if result.Snapshot != nil {
 			snapshot := redactSnapshot(*result.Snapshot)
@@ -121,11 +126,29 @@ func (r *Runtime) ListTeamRuns(workspaceID string) ([]teamdomain.Run, error) {
 		return s.ListRuns(ctx, workspaceID)
 	})
 }
+func (r *Runtime) ListLeadTeamRuns(requests []chatstore.LeadPageRequest) ([]chatstore.LeadPage, error) {
+	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) ([]chatstore.LeadPage, error) {
+		return s.LeadRuns(ctx, requests)
+	})
+}
+
+func (r *Runtime) GetTeamRuns(ids []string) ([]teamdomain.Snapshot, error) {
+	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) ([]teamdomain.Snapshot, error) {
+		return s.Snapshots(ctx, ids)
+	})
+}
+
 func (r *Runtime) GetTeamRun(id string) (teamdomain.Snapshot, error) {
 	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) (teamdomain.Snapshot, error) {
 		return s.Snapshot(ctx, id)
 	})
 }
+func (r *Runtime) TeamEventsBatch(ids []string, after int64) ([]teamdomain.Event, error) {
+	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) ([]teamdomain.Event, error) {
+		return s.EventsBatch(ctx, ids, after)
+	})
+}
+
 func (r *Runtime) TeamEvents(id string, after int64) ([]teamdomain.Event, error) {
 	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) ([]teamdomain.Event, error) {
 		return s.Events(ctx, id, after)

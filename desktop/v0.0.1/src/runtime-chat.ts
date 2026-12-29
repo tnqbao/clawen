@@ -689,7 +689,7 @@ export class RuntimeChat {
         const tab = this.workspace.active(pane);
         const id = tab.sessionID || '';
         this.cancelVisibleUpdate(id);
-        const planTranscript = this.lead.isPlanTranscript(id);
+        const planTranscript = this.lead.isPlanTranscript(id, this.session(tab)?.teamManaged);
         const messages = planTranscript ? [] : this.messages.get(id) || [];
         renderMessages(view.transcript, messages, this.agent(tab),
             !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id), this.queuedPrompts.get(tab.id)?.prompt, this.draftingTurns.get(id));

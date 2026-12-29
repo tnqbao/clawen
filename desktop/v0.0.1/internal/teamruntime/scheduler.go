@@ -37,9 +37,30 @@ func (s *Service) dispatchNext(ctx context.Context) bool {
 	for _, live := range s.live {
 		occupied[live.attempt.AgentID] = true
 	}
+	occupiedIDs := make([]string, 0, len(occupied))
+	for id := range occupied {
+		occupiedIDs = append(occupiedIDs, id)
+	}
+	pending, err := s.store.PendingTeamRuns(ctx, s.active, occupiedIDs)
+	if err != nil {
+		return false
+	}
+	ready := make(map[string]bool, len(pending))
+	for _, run := range pending {
+		ready[run.ID] = run.Ready
+	}
 	for remaining := len(s.active); remaining > 0; remaining-- {
 		runID := s.active[0]
 		s.active = s.active[1:]
+		runnable, exists := ready[runID]
+		if !exists {
+			continue
+		}
+		if !runnable {
+			s.active = append(s.active, runID)
+			continue
+		}
+
 		snapshot, err := s.store.TeamSnapshot(ctx, runID)
 		if err != nil {
 			s.active = append(s.active, runID)

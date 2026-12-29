@@ -3,6 +3,7 @@ package teamruntime
 import (
 	"context"
 
+	"gauas.local/clawen/internal/chatstore"
 	"gauas.local/clawen/internal/teamdomain"
 )
 
@@ -13,6 +14,33 @@ func (s *Service) ListRuns(ctx context.Context, workspaceID string) ([]teamdomai
 		return nil, ErrClosed
 	}
 	return s.store.ListTeamRuns(ctx, workspaceID)
+}
+
+func (s *Service) LeadRuns(ctx context.Context, requests []chatstore.LeadPageRequest) ([]chatstore.LeadPage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, ErrClosed
+	}
+	return s.store.ListLeadTeamRuns(ctx, requests)
+}
+
+func (s *Service) Snapshots(ctx context.Context, ids []string) ([]teamdomain.Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, ErrClosed
+	}
+	return s.store.TeamSnapshots(ctx, ids)
+}
+
+func (s *Service) EventsBatch(ctx context.Context, ids []string, after int64) ([]teamdomain.Event, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, ErrClosed
+	}
+	return s.store.TeamEventsBatch(ctx, ids, after)
 }
 
 func (s *Service) Snapshot(ctx context.Context, id string) (teamdomain.Snapshot, error) {
