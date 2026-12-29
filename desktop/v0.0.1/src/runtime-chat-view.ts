@@ -348,8 +348,8 @@ export function renderMessages(
     if (!loading && !messages.length && !error && !queuedPrompt) {
         const welcome = create('div', 'runtime-welcome');
         if (agent.id) {
-            welcome.append(avatar(agent, 'welcome-avatar'), create('h2', '', t('Message ', 'Nhắn ') + agent.name),
-                create('p', '', newSession ? t('What would you like to do with ' + agent.name + ' today?', 'Bạn muốn cùng ' + agent.name + ' làm gì hôm nay?') : t('Start a conversation with your request.', 'Bắt đầu hội thoại với yêu cầu của bạn.')));
+            welcome.append(avatar(agent, 'welcome-avatar'), create('h2', '', agent.name),
+                create('p', '', newSession ? t('Start a conversation', 'Bắt đầu hội thoại') : t('Send a message to continue', 'Gửi tin nhắn để tiếp tục')));
         } else {
             welcome.append(create('img', 'welcome-logo'), create('h2', '', t('Get started with Clawen', 'Bắt đầu cùng Clawen')),
                 create('p', '', t('Create an AI agent to start your workspace.', 'Tạo một AI agent để bắt đầu không gian làm việc của bạn.')),
