@@ -23,13 +23,14 @@ export const EMPTY_AGENT: AgentIdentity = {
     id: '', name: t('Choose AI agent', 'Chọn AI agent'), role: '',
 };
 
-export function toIdentity(agent: StoredAgent): AgentIdentity {
+export function toIdentity(agent: StoredAgent): AgentIdentity & { teamRole?: string } {
     return {
         id: agent.id,
         name: agent.name,
         avatar: AGENT_IDS.includes(agent.avatar) ? agent.avatar : 'black',
         role: agent.purpose || 'AI agent',
         provider: agent.provider,
+        teamRole: (agent as StoredAgent & { role?: string }).role,
     };
 }
 

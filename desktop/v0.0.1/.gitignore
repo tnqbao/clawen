@@ -68,3 +68,5 @@ frontend/composer-keyboard.js
 !qa/team_office_projection_test.mjs
 
 /frontend/version.js
+
+frontend/lead-chat.js

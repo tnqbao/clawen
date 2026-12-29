@@ -15,6 +15,7 @@ import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { DeskReadiness, type SummonCommand } from './runtime-summon.js';
 import { PaneWorkspace, type ChatPane, type ChatTab, type SplitDirection } from './runtime-workspace.js';
 import { EMPTY_AGENT, loadRoster, officeRoster, type OfficeAgent, type OfficeWork } from './runtime-roster.js';
+import { LeadChat } from './lead-chat.js';
 import { createPaneView, renderPaneContext, renderTabs, updateComposer, type PaneView } from './runtime-pane-view.js';
 
 interface ChatHooks {
@@ -31,6 +32,7 @@ interface QueuedPrompt {
     prompt: string;
     retry: boolean;
     dispatching: boolean;
+    teamPlan: boolean;
 }
 
 interface PendingSend {
@@ -75,6 +77,7 @@ export class RuntimeChat {
     private checkingProviders = false;
     private chatVisible = true;
     private readonly desk: DeskReadiness;
+    private readonly lead: LeadChat;
 
     constructor(
         private readonly binding: RuntimeBinding,
@@ -82,6 +85,12 @@ export class RuntimeChat {
         private readonly hooks: ChatHooks,
     ) {
         this.desk = new DeskReadiness(command => this.hooks.summon(command), () => this.refreshComposers());
+        this.lead = new LeadChat(binding, () => {
+            for (const pane of this.workspace.panes) {
+                this.renderTranscript(pane);
+                this.renderComposer(pane);
+            }
+        }, id => void this.openPersistedSession(id), message => this.hooks.toast(message));
     }
 
     canChangeLanguage(): boolean {
@@ -166,6 +175,7 @@ export class RuntimeChat {
         }
 
         this.workspace.restore(this.allSessions());
+        this.lead.start();
         this.renderChat();
         this.hooks.focusAgent(this.workspace.active().agentId, false);
 
@@ -498,6 +508,7 @@ export class RuntimeChat {
         const [roster, projects, workspaces] = await Promise.all([
             loadRoster(this.binding), this.binding.ListProjects(), this.binding.ListWorkspaces(''),
         ]);
+        this.lead.invalidateRoster();
         this.projects = projects || [];
         this.workspaces = workspaces || [];
         this.agents.splice(0, this.agents.length, ...roster);
@@ -642,6 +653,13 @@ export class RuntimeChat {
             this.workspace.panes.length, this.sessions, this.agents);
     }
 
+    private leadContext(tab: ChatTab) {
+        const session = this.session(tab);
+        return { tabId: tab.id, sessionId: session?.id || '', agent: this.agent(tab),
+            workspace: this.workspaces.find(item => item.id === (session?.workspaceId || tab.workspaceId)),
+            providers: this.providers, managed: session?.teamManaged };
+    }
+
     private renderTranscript(pane: ChatPane): void {
         const view = this.views.get(pane.id);
         if (!view) return;
@@ -649,8 +667,19 @@ export class RuntimeChat {
         const tab = this.workspace.active(pane);
         const id = tab.sessionID || '';
         this.cancelVisibleUpdate(id);
-        renderMessages(view.transcript, this.messages.get(id) || [], this.agent(tab),
+        const planTranscript = this.lead.isPlanTranscript(id);
+        const messages = planTranscript ? [] : this.messages.get(id) || [];
+        renderMessages(view.transcript, messages, this.agent(tab),
             !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id), this.queuedPrompts.get(tab.id)?.prompt, this.draftingTurns.get(id));
+        if (planTranscript) {
+            view.transcript.querySelector('.runtime-welcome')?.remove();
+            const notice = document.createElement('p');
+            notice.className = 'runtime-empty';
+            notice.textContent = t('Structured plan · Review in the source chat or Tasks.', 'Kế hoạch có cấu trúc · Xem ở hội thoại gốc hoặc Tác vụ.');
+            view.transcript.querySelector('.transcript-inner')?.append(notice);
+        }
+        this.lead.setVisible(this.workspace.panes.map(item => this.workspace.active(item).sessionID || '').filter(Boolean));
+        this.lead.render(view.transcript, id, this.agents);
     }
 
     private renderComposer(pane: ChatPane): void {
@@ -667,7 +696,8 @@ export class RuntimeChat {
         const provider = this.provider(tab);
         const available = providerAvailable(provider);
         const desk = this.desk.state(this.agent(tab).id);
-        const enabled = !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
+        const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
+        const enabled = (mode.mode !== 'team' || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
             && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
 
         let status = t('Ready', 'Sẵn sàng');
@@ -911,7 +941,10 @@ export class RuntimeChat {
 
         this.focusPane(pane);
         this.workspace.markOpen(tab);
-        const queued = { pane, tab, prompt, retry: retryPrompt !== undefined, dispatching: false };
+        const mode = this.lead.mode(this.leadContext(tab));
+        const teamPlan = retryPrompt === undefined && mode.mode === 'team';
+        if (this.lead.planning(session?.id || '') || (teamPlan && !mode.eligible)) return;
+        const queued = { pane, tab, prompt, retry: retryPrompt !== undefined, dispatching: false, teamPlan };
         this.queuedPrompts.set(tab.id, queued);
         this.renderPane(pane);
         this.renderCurrentRoster();
@@ -935,6 +968,16 @@ export class RuntimeChat {
         }
 
         if (session.teamManaged || session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id)) return;
+
+        if (queued.teamPlan) {
+            try {
+                await this.lead.request(this.leadContext(tab), prompt);
+                this.workspace.setDraft(tab, '');
+            } catch (failure) {
+                this.hooks.toast(errorText(failure));
+            }
+            return;
+        }
 
         const pending: PendingSend = { events: [] };
         this.pendingSends.set(session.id, pending);
