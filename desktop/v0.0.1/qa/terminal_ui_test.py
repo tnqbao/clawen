@@ -59,7 +59,7 @@ def run():
         url = f"http://127.0.0.1:{server.server_port}/terminal.html"
 
         with sync_playwright() as runner:
-            browser = runner.chromium.launch(headless=True, args=["--no-sandbox"])
+            browser = runner.chromium.launch(headless=True, args=["--no-sandbox", "--disable-gpu", "--renderer-process-limit=1"])
             page = browser.new_page(viewport={"width": 900, "height": 600})
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -78,7 +78,7 @@ def run():
                 expect(page.locator("html")).to_have_attribute("lang", language)
                 expect(page.locator("#chooseWorkspace")).to_have_attribute("aria-label", "Choose working directory" if language == "en" else "Chọn thư mục làm việc")
                 expect(page.locator("#workspacePath")).to_have_text("Choose directory" if language == "en" else "Chọn thư mục")
-                expect(page.locator("#terminalEmptyTitle")).to_have_text("No terminal session" if language == "en" else "Chưa có phiên terminal")
+                expect(page.locator("#terminalEmptyTitle")).to_have_text("Shell is not running" if language == "en" else "Shell chưa chạy")
                 expect(page.locator("#chooseWorkspace")).to_be_enabled()
                 expect(page.locator("#openTerminal")).to_be_disabled()
                 page.locator("#chooseWorkspace").click()

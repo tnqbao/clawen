@@ -315,6 +315,11 @@
         bridge.PickWorkspace = async () => fixture.workspace;
         const write = bridge.WriteTerminal.bind(bridge);
         bridge.WriteTerminal = async (id,data) => { input.push(data); return write(id,data); };
+        await until(() => frame.body.dataset.terminalRunning === 'true' && !!terminalId, 'terminal launch on explicit dock open');
+        await click('#closeTerminal', frame);
+        await until(() => !qs('#openTerminal', frame).disabled, 'terminal restart available');
+        output.length = 0;
+        terminalId = undefined;
         await click('#chooseWorkspace', frame);
         await click('#openTerminal', frame);
         await until(() => terminalId && output.length, 'native PTY initial output');
@@ -371,6 +376,11 @@
             const document = qs('#terminalFrame')?.contentDocument;
             return document?.querySelector('#chooseWorkspace') && document?.querySelector('.xterm-helper-textarea') && document;
         }, 'terminal frame');
+        await until(() => frame.body.dataset.terminalRunning === 'true' && !!terminalId, 'terminal launch on explicit dock open');
+        await click('#closeTerminal', frame);
+        await until(() => !qs('#openTerminal', frame).disabled, 'terminal restart available');
+        output.length = 0;
+        terminalId = undefined;
         if (fixture.realPicker) report('PICK terminal');
         else {
             const terminalBridge = frame.defaultView.go?.main?.Runtime;

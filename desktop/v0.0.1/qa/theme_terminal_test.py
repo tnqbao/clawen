@@ -122,13 +122,13 @@ def run():
                 expect(page.locator("html")).to_have_attribute("data-theme", "light")
                 assert_colors(page, "light")
 
+                assert page.evaluate("themeTerminal.opened.length") == 0
                 page.locator("#railTerminal").click()
                 terminal = page.frame_locator("#terminalFrame")
                 expect(terminal.locator("#workspacePath")).to_have_text("Home")
-                expect(terminal.locator("#openTerminal")).to_be_enabled()
-                assert page.evaluate("themeTerminal.opened.length") == 0
-                terminal.locator("#openTerminal").click()
                 expect(terminal.locator(".xterm-rows")).to_contain_text("Clawen QA local shell")
+                expect(terminal.locator("#openTerminal")).to_be_hidden()
+                assert page.evaluate("themeTerminal.opened.length") == 1
                 assert page.evaluate("themeTerminal.opened[0].cwd") == r"C:\Users\Fixture"
                 assert page.evaluate("themeTerminal.opened[0].cols") >= 35
 
@@ -155,6 +155,11 @@ def run():
                 if viewport["width"] == 1440:
                     page.locator("button[data-workspace-id=workspace-a]").click()
                     expect(terminal.locator("#workspacePath")).to_have_text("/fixture/project/source")
+                    assert page.evaluate("themeTerminal.opened.length") == 1
+                    terminal.locator("#hideTerminal").click()
+                    page.locator("#railTerminal").click()
+                    expect(terminal.locator("#openTerminal")).to_be_enabled()
+                    assert page.evaluate("themeTerminal.opened.length") == 1
                     terminal.locator("#openTerminal").click()
                     expect(terminal.locator(".xterm-rows")).to_contain_text("/fixture/project/source")
                     assert page.evaluate("themeTerminal.opened[1].cwd") == "/fixture/project/source"
