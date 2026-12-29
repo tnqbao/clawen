@@ -278,27 +278,26 @@
 .pane-composer-controls { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: nowrap; }
 .pane-setup { min-width: 0; display: flex; flex-wrap: nowrap; gap: 2px; align-items: center; flex: 1 1 auto; overflow: visible; }
 .pane-menu { flex: 0 1 auto; min-width: 0; position: relative; }
-.pane-menu > summary, .pane-workspace-button { list-style: none; display: flex; align-items: center; gap: 5px; min-height: 25px; padding: 4px 6px; border: 0; border-radius: 5px; font-size: 12px; line-height: 1; color: var(--muted); white-space: nowrap; cursor: pointer; background: transparent; max-width: 140px; min-width: 0; }
+.pane-menu > summary, .pane-workspace-button {
+    list-style: none; display: flex; align-items: center; gap: 6px;
+    min-height: 32px; min-width: 0; max-width: 152px; padding: 5px 8px;
+    border: 1px solid transparent; border-radius: 6px;
+    color: var(--text); font-size: 12px; line-height: 1.1;
+    background: transparent; white-space: nowrap; cursor: pointer;
+}
 .pane-menu > summary::-webkit-details-marker { display: none; }
 .pane-menu > summary::marker { content: ''; }
-.pane-menu > summary::after {
-    content: '';
-    box-sizing: content-box;
-    flex: 0 0 5px;
-    height: 5px;
-    margin: -3px 2px 0;
-    border-right: 1.5px solid currentColor;
-    border-bottom: 1.5px solid currentColor;
-    transform: rotate(45deg);
+.pane-menu > summary .control-chevron, .pane-workspace-button .control-chevron {
+    width: 14px; height: 14px; margin-left: auto; color: var(--muted); flex: none;
 }
-.pane-menu[open] > summary::after { margin-top: 3px; transform: rotate(225deg); }
+.pane-menu[open] > summary .control-chevron { transform: rotate(180deg); }
 .pane-menu[open] > summary,
 .pane-menu > summary:hover,
 .pane-workspace-button:hover { color: var(--text); background: var(--hover); }
 .pane-menu > summary > span:not(.provider-mark) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pane-menu img { width: 16px; height: 16px; border-radius: 4px; }
+.pane-menu img { width: 18px; height: 18px; border-radius: 5px; flex: none; }
 .pane-workspace-button { flex-shrink: 1; text-align: left; }
-.pane-workspace-button svg { width: 13px; height: 13px; flex: none; }
+.pane-workspace-button svg { width: 17px; height: 17px; flex: none; color: var(--muted); }
 .pane-workspace-button span { overflow: hidden; text-overflow: ellipsis; }
 .pane-options { position: absolute; z-index: 40; bottom: calc(100% + 6px); left: 0; width: min(216px, calc(100cqw - 26px)); max-height: 270px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); box-shadow: 0 8px 24px #0003; }
 .pane-option { display: flex; align-items: center; text-align: left; gap: 7px; width: 100%; padding: 6px 7px; border-radius: 5px; }
@@ -310,12 +309,12 @@
 .pane-options-empty { color: var(--muted); font-size: 12px; margin: 7px; }
 .pane-send-actions { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
 .pane-keyboard-hint { display: none; }
-.pane-send { display: grid; place-items: center; height: 30px; width: 30px; border-radius: 8px; background: var(--accent); color: var(--action-text); transition: opacity .12s; }
+.pane-send { display: grid; place-items: center; height: 34px; width: 34px; border-radius: 8px; background: var(--accent); color: var(--action-text); transition: opacity .12s; }
 .pane-send:hover { background: var(--accent); filter: brightness(.9); }
-.pane-send:disabled { opacity: .35; }
-.pane-send svg { height: 17px; width: 17px; }
+.pane-send:disabled { opacity: 1; background: var(--card); color: var(--muted); }
+.pane-send svg { height: 19px; width: 19px; stroke-width: 1.8; }
 .pane-cancel, .pane-secondary { border-radius: 5px; padding: 5px 7px; font-size: 11px; white-space: nowrap; color: var(--muted); }
-.pane-cancel { color: var(--text); background: var(--card); min-height: 27px; }
+.pane-cancel { color: var(--text); background: var(--card); min-height: 34px; }
 .pane-secondary:hover { color: var(--text); background: var(--hover); }
 .pane-availability { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 7px 8px; border-radius: 7px; background: var(--card); }
 .availability-copy { display: grid; flex: 1 1 140px; gap: 3px; font-size: 11px; }
@@ -348,17 +347,29 @@
     .pane-transcript { padding-inline: 12px; }
     .pane-bottom { padding: 5px 9px 8px; }
     .pane-composer { padding: 8px; }
-    .pane-menu > summary, .pane-workspace-button { font-size: 11px; max-width: 87px; padding: 4px; gap: 3px; }
-    .pane-workspace-button { max-width: 76px; }
+    .pane-menu > summary, .pane-workspace-button { max-width: 116px; padding: 4px 6px; gap: 5px; }
     .pane-draft { height: 39px; }
     .runtime-welcome h2 { font-size: 18px; }
     .welcome-avatar, .welcome-logo { width: 40px; height: 40px; margin-bottom: 8px; }
 }
-@container (max-width: 350px) {
-    .pane-workspace-button span { display: none; }
-    .pane-footer-context .pane-permission { display: none; }
-    .pane-menu > summary { max-width: 72px; }
-    .pane-draft { height: 31px; }
+@container (max-width: 390px) {
+    .pane-composer-controls:has(.pane-setup:not([hidden])) {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto;
+        gap: 4px 6px;
+    }
+    .pane-setup:not([hidden]) { display: contents; }
+    .pane-setup > .pane-menu:first-child { grid-column: 1; }
+    .pane-setup > .pane-menu:nth-child(2) { grid-column: 2 / 4; }
+    .pane-setup > .pane-workspace-button { grid-column: 1 / 3; }
+    .pane-composer-controls:has(.pane-setup:not([hidden])) .pane-send-actions { grid-column: 3; }
+    .pane-menu > summary, .pane-workspace-button {
+        max-width: none; width: 100%; background: var(--card);
+        border-color: var(--line);
+    }
+    .pane-menu:nth-child(2) .pane-options { left: auto; right: 0; }
+    .pane-footer-context .pane-permission { display: inline; }
+    .pane-draft { min-height: 39px; }
 }
 @media (prefers-reduced-motion: reduce) {
     .runtime-welcome { animation: none; }

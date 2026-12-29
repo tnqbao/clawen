@@ -93,12 +93,12 @@ export function createPaneView(pane: ChatPane): PaneView {
                     <div data-part="setup" class="pane-setup">
                         <details class="pane-menu"><summary data-part="agent-choice" aria-label="${t('Select agent', 'Chọn agent')}"></summary><div data-part="agent-options" class="pane-options"></div></details>
                         <details class="pane-menu"><summary data-part="provider-choice" aria-label="${t('Select CLI', 'Chọn CLI')}"></summary><div data-part="provider-options" class="pane-options"></div></details>
-                        <button type="button" data-action="pick-workspace" data-part="workspace-button" class="pane-workspace-button"><svg viewBox="0 0 20 20"><path d="M2.5 5h6l2 2h7v9h-15z"/></svg><span data-part="workspace-label">${t('Select folder', 'Chọn thư mục')}</span></button>
+                        <button type="button" data-action="pick-workspace" data-part="workspace-button" class="pane-workspace-button" aria-label="${t('Choose working directory', 'Chọn thư mục làm việc')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5h5l2 2h8v9H2.5Z"/></svg><span data-part="workspace-label">${t('Select folder', 'Chọn thư mục')}</span><svg class="control-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg></button>
                     </div>
                     <div class="pane-send-actions">
                         <span class="pane-keyboard-hint" title="${t('Enter to send, Shift/Ctrl+Enter for a new line', 'Enter gửi, Shift/Ctrl+Enter xuống dòng')}">Enter ↵</span>
                         <button type="button" data-action="cancel" data-part="cancel" class="pane-cancel" hidden>${t('Stop', 'Dừng')}</button>
-                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="${t('Send request', 'Gửi yêu cầu')}" title="${t('Send request (Enter)', 'Gửi yêu cầu (Enter)')}"><svg viewBox="0 0 20 20"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button>
+                        <button type="button" data-action="send" data-part="send" class="pane-send" aria-label="${t('Send request', 'Gửi yêu cầu')}" title="${t('Send request (Enter)', 'Gửi yêu cầu (Enter)')}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m-4 4 4-4 4 4"/></svg></button>
                     </div>
                 </div>
             </div>
@@ -179,6 +179,23 @@ function option(action: string, value: string, title: string, detail: string, se
     return button;
 }
 
+function dropdownChevron(): SVGSVGElement {
+    const ns = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(ns, 'svg');
+    icon.setAttribute('viewBox', '0 0 20 20');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.classList.add('control-chevron');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'm5 8 5 5 5-5');
+    icon.append(path);
+    return icon;
+}
+
+function labelControl(control: HTMLElement, label: string): void {
+    control.title = label;
+    control.setAttribute('aria-label', label);
+}
+
 export function renderPaneContext(view: PaneView, model: PaneContext): void {
     const { tab, session, agent, agents, providers } = model;
     const provider = providers.find(item => item.id === tab.provider);
@@ -200,7 +217,9 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
 
     if (session) return;
 
-    view.agentChoice.replaceChildren(avatar(agent), create('span', '', agent.name));
+    const agentName = agent.name || t('Agent', 'Agent');
+    view.agentChoice.replaceChildren(avatar(agent), create('span', '', agentName), dropdownChevron());
+    labelControl(view.agentChoice, t('Select agent', 'Chọn agent') + ': ' + agentName);
     view.agentOptions.replaceChildren(...agents.map(item => {
         const button = option('pick-agent', item.id, item.name, item.role, item.id === agent.id);
         button.prepend(avatar(item));
@@ -209,7 +228,9 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
 
     view.providerChoice.replaceChildren();
     if (provider) view.providerChoice.append(providerMark(provider.id));
-    view.providerChoice.append(create('span', '', provider?.name || t('Select CLI', 'Chọn CLI')));
+    const providerName = provider?.name || t('Select CLI', 'Chọn CLI');
+    view.providerChoice.append(create('span', '', providerName), dropdownChevron());
+    labelControl(view.providerChoice, t('Select CLI', 'Chọn CLI') + ': ' + providerName);
     const items = providers.map(item => {
         const detail = item.enabled === false ? t('Disabled in Settings', 'Đã tắt trong Cài đặt') : item.installed ? t('CLI detected', 'Đã phát hiện CLI') : t('CLI not detected', 'Chưa phát hiện CLI');
         const button = option('pick-provider', item.id, item.name, detail, item.id === tab.provider);
@@ -220,14 +241,16 @@ export function renderPaneContext(view: PaneView, model: PaneContext): void {
     view.providerOptions.replaceChildren(...(items.length ? items : [create('p', 'pane-options-empty', t('No CLI available.', 'Chưa có CLI khả dụng.'))]));
 
     view.workspaceLabel.textContent = tab.workingDir ? projectName(tab.workingDir) : t('Personal', 'Cá nhân');
-    view.workspaceButton.title = tab.workingDir || t('Choose a project or folder (optional)', 'Chọn dự án hoặc thư mục (tùy chọn)');
+    labelControl(view.workspaceButton, t('Choose a project or folder', 'Chọn dự án hoặc thư mục') + ': ' + (tab.workingDir || view.workspaceLabel.textContent));
 }
 
 export function updateComposer(view: PaneView, state: ComposerState): void {
     view.draft.disabled = state.pending || state.picking;
     view.send.disabled = !state.enabled;
     view.cancel.hidden = !state.working && !state.queued;
-    view.cancel.textContent = state.queued ? t('Cancel send', 'Hủy gửi') : t('Stop', 'Dừng');
+    const cancelLabel = state.queued ? t('Cancel send', 'Hủy gửi') : t('Stop', 'Dừng');
+    view.cancel.textContent = cancelLabel;
+    labelControl(view.cancel, cancelLabel);
     view.cancel.disabled = state.cancelling;
     view.root.querySelectorAll<HTMLButtonElement>('[data-action=retry-turn]').forEach(button => {
         button.disabled = state.pending || state.working || !providerAvailable(state.provider);

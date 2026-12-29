@@ -17,9 +17,9 @@ body {
 .terminal-toolbar {
     display: flex;
     align-items: center;
-    gap: 9px;
-    min-height: 37px;
-    padding: 3px 9px 3px 12px;
+    gap: 8px;
+    min-height: 42px;
+    padding: 4px 10px;
     flex: none;
     background: var(--rail);
     border-bottom: 1px solid var(--line);
@@ -36,7 +36,9 @@ body {
 }
 
 .terminal-title svg { color: var(--muted); }
-body[data-terminal-active="true"] .terminal-title svg { color: var(--status); }
+body[data-terminal-active="true"] .terminal-title::after {
+    content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--status);
+}
 
 svg {
     width: 16px;
@@ -56,8 +58,8 @@ button {
     gap: 5px;
     border: 1px solid transparent;
     border-radius: 5px;
-    min-height: 27px;
-    padding: 3px 7px;
+    min-height: 30px;
+    padding: 4px 8px;
     background: transparent;
     color: var(--muted);
     font: inherit;
@@ -67,15 +69,15 @@ button {
 button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 button:disabled { opacity: .45; cursor: default; }
 button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-button svg { width: 14px; height: 14px; }
+button svg { width: 16px; height: 16px; }
 
 .workspace-control {
-    flex: 1 1 220px;
-    max-width: 270px;
+    flex: 1 1 160px;
+    max-width: 290px;
     justify-content: flex-start;
     min-width: 0;
     overflow: hidden;
-    padding: 3px 7px;
+    padding: 4px 8px;
     border-color: var(--line);
     background: var(--white);
 }
@@ -88,9 +90,15 @@ button svg { width: 14px; height: 14px; }
     text-align: left;
 }
 
-.workspace-control .chevron { width: 12px; height: 12px; }
+.workspace-control .chevron { width: 14px; height: 14px; }
 .workspace-control:disabled { opacity: .8; }
-.terminal-actions { display: flex; gap: 2px; align-items: center; flex: none; margin-left: auto; }
+.terminal-actions, .terminal-session-actions, .terminal-dock-actions {
+    display: flex; gap: 2px; align-items: center; flex: none;
+}
+.terminal-actions { gap: 7px; margin-left: auto; }
+.terminal-dock-actions { border-left: 1px solid var(--line); padding-left: 7px; }
+.terminal-dock-actions:has(> button:not([hidden])) { display: flex; }
+.terminal-dock-actions:not(:has(> button:not([hidden]))) { display: none; }
 
 .start-button {
     color: var(--action-text);
@@ -98,9 +106,17 @@ button svg { width: 14px; height: 14px; }
     font-weight: 600;
 }
 .start-button:hover:not(:disabled) { color: var(--action-text); background: var(--accent); filter: brightness(.88); }
-.terminal-icon { padding: 3px; width: 26px; height: 26px; }
+.stop-button {
+    color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+.stop-button:hover:not(:disabled) {
+    color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.clear-button { color: var(--text); }
+.terminal-icon { padding: 5px; width: 30px; height: 30px; }
 .terminal-icon[aria-pressed="true"] { background: var(--selected); color: var(--text); }
-#closeTerminal:hover:not(:disabled) { color: var(--danger); }
+#expandTerminal .restore-icon, #expandTerminal[aria-pressed="true"] .expand-icon { display: none; }
+#expandTerminal[aria-pressed="true"] .restore-icon { display: block; }
 
 .terminal-main {
     min-width: 0;
@@ -158,18 +174,13 @@ body[data-terminal-active="true"] #terminalEmpty { display: none; }
     clip-path: inset(50%);
 }
 
-@media (max-width: 420px) {
-    .terminal-toolbar { padding-inline: 7px; gap: 5px; }
-    .terminal-title { font-size: 11px; gap: 4px; }
-    .terminal-title svg { width: 14px; height: 14px; }
-    .workspace-control { padding-inline: 5px; }
-    .terminal-actions { gap: 1px; }
-    .terminal-icon { width: 23px; }
+@media (max-width: 465px) {
+    .terminal-toolbar {
+        display: grid; grid-template-columns: auto minmax(0,1fr);
+        padding: 5px 9px; gap: 4px 8px;
+    }
+    .workspace-control { width: 100%; max-width: none; }
+    .terminal-actions { grid-column: 1 / -1; margin: 0; justify-content: space-between; }
+    .terminal-dock-actions { padding-left: 5px; }
     #terminalContainer { padding-inline: 8px; }
-}
-
-@media (max-width: 295px) {
-    .terminal-title { font-size: 0; }
-    .start-button span { display: none; }
-    .workspace-control .chevron { display: none; }
 }
