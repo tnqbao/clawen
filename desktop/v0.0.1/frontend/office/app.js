@@ -13,6 +13,9 @@ const TOILET_GATE={x:210,y:876},TOILET_ROOT={x:170.8,y:840.6};
 const BED_SETTLE_MS=780,BED_WAKE_MS=500;
 let GATE_X=1068,GATE_Y=900;const gateBusy=a=>!!(a?.exitRequested||['leaving','returning','offstage'].includes(a?.mode));
 const SC=D/192;
+// Active calls take precedence over leisure. Playback and root displacement
+// use the same rate, so the faster run still tracks the authored footsteps.
+const CALL_SPRINT_RATE=4.0,CALL_ACCESS_RATE=2.65,CALL_TRANSITION_RATE=2.35,RUNTIME_TRAVEL_RATE=1.65;
 const KEY_Y_OFFSET=(184-102)*SC;
 const PROP_W=196;
 // Protected side stance clears the widest chair and the largest walking pose.
@@ -1040,7 +1043,7 @@ function startReturning(a=actor(selected)){
  if(paused)paused=false;a.exitRequested=true;a.mode='returning';a.facing='left';a.gateStartX=a.x;a.y=GATE_Y;a.t=0;a.actionStart=simTime;renderUI();
 }
 function stepGate(a,dt){
- const m=manifest.clips[a.mode],duration=clipDuration(a.mode);a.t=Math.min(duration,a.t+dt*speed);
+ const m=manifest.clips[a.mode],duration=clipDuration(a.mode);a.t=Math.min(duration,a.t+dt*speed*transitionRate(a));
  const frame=clamp(a.t*m.fps/1000,0,m.frameCount-1),i=Math.floor(frame),j=Math.min(i+1,m.frameCount-1),f=frame-i;
  const x=(m.rootOffsets[i].x+(m.rootOffsets[j].x-m.rootOffsets[i].x)*f)*SC;
  a.x=a.gateStartX+(a.facing==='right'?-x:x);a.y=GATE_Y;
@@ -1297,6 +1300,20 @@ function complete(a){
 const point=(x,y)=>({x,y});
 const pathLength=(origin,p)=>p.reduce((n,q,i)=>n+dist(i?p[i-1]:origin,q),0);
 const routeLength=(origin,p)=>p.reduce((n,q,i)=>n+(q.local?0:dist(i?p[i-1]:origin,q)),0);
+function urgentDeskReturn(a){
+ return runtimeControlled && [PRESENCE.ready,PRESENCE.work].includes(a.desired) &&
+  (a.targetDesk===a.home || a.pending?.target===a.home || a.chairPending?.target===a.home || gateBusy(a));
+}
+
+function transitionRate(a){
+ return urgentDeskReturn(a)?CALL_TRANSITION_RATE:1;
+}
+
+function travelRate(a,point){
+ if(urgentDeskReturn(a))return point.local?CALL_ACCESS_RATE:CALL_SPRINT_RATE;
+ return runtimeControlled?RUNTIME_TRAVEL_RATE:1;
+}
+
 function pendingDestination(path,target,zone,arrivalMode){
  return {path,target,zone,arrivalMode,dest:target!=null?{kind:'desk',id:target}:zone?{kind:'zone',id:zone}:{kind:'floor',...(path[path.length-1]||{x:aisle,y:LANES[0]})}};
 }
@@ -1337,10 +1354,9 @@ function begin(a,path,target=null,zone=null,arrivalMode='typing'){
  const prev=a.desk;if(prev!=null&&!runtimeControlled)a.home=prev;
  a.petYield=false;a.desk=null;a.zone=null;a.targetDesk=target;a.targetZone=zone;a.arrivalMode=arrivalMode;a.mode='walking';a.t=0;a.running=false;a.travelClip=null;
  a.route=path.filter((p,i)=>dist(i?path[i-1]:a,p)>.15);
- const urgent=runtimeControlled&&focusedSummon?.id===a.id&&a.desired!==PRESENCE.absent;
- const distance=urgent?pathLength(a,a.route):routeLength(a,a.route);
- // The entire trip determines urgency, but protected chair/zone segments
- // retain their authored walking speed. Only open corridors sprint.
+ const distance=routeLength(a,a.route);
+ // Ordinary trips run only over long, unobstructed corridors. A called
+ // actor runs on any free corridor; the chair/zone access still uses a walk.
  a.longTrip=!a.carrying&&distance>=155&&enabledClip('run');
  if(prev!=null&&hasClip('standUp')&&a.route.length){
    const d=desks[prev],p=a.route[0];
@@ -1586,15 +1602,17 @@ function bedMotionPoint(key,t){
  return {x:origin.x+SC*(p.x??p.dx??p[0]??0),y:origin.y+SC*(p.y??p.dy??p[1]??0)};
 }
 function bedWalkStep(a,dt,dest,done){
+ dt*=transitionRate(a);
  const dx=dest.x-a.x,dy=dest.y-a.y,len=Math.hypot(dx,dy),velocity=Math.abs(manifest.clips.walk.movement.texturePxPerSecond)*SC/1000;
  a.t+=dt*speed;
  if(len<=.01||dt*speed*velocity>=len){a.x=dest.x;a.y=dest.y;done();return;}
  a.x+=dx/len*dt*speed*velocity;a.y+=dy/len*dt*speed*velocity;
 }
 function stepBed(a,dt){
+ const elapsed=dt*transitionRate(a);
  const duration=clipDuration(a.mode==='descending'?'descend':'climb');
  if(a.mode==='climbing'||a.mode==='descending'){
-   a.t+=dt*speed;
+   a.t+=elapsed*speed;
    const down=a.mode==='descending',p=bedMotionPoint(down?'descend':'climb',a.t);a.x=p.x;a.y=p.y;
    if(a.t>=duration){
      if(!down){a.mode='bedwalk';a.t=0;a.facing='left';}
@@ -1608,12 +1626,12 @@ function stepBed(a,dt){
  }else if(a.mode==='bedwalk'){
    bedWalkStep(a,dt,SLEEP_ROOT,()=>{a.mode='settling';a.t=0;a.running=false;});
  }else if(a.mode==='settling'){
-   a.t+=dt*speed;
+   a.t+=elapsed*speed;
    if(a.t>=BED_SETTLE_MS){a.t=0;a.mode=a.pending?'waking':'rest';a.actionStart=simTime;renderUI();}
  }else if(a.mode==='rest'){
-   a.t+=dt*speed;
+   a.t+=elapsed*speed;
  }else if(a.mode==='waking'){
-   a.t+=dt*speed;
+   a.t+=elapsed*speed;
    if(a.t>=BED_WAKE_MS){a.mode='bedwalkOut';a.t=0;a.facing='right';}
  }else if(a.mode==='bedwalkOut'){
    bedWalkStep(a,dt,bedMotionPoint('climb',clipDuration('climb')),()=>{a.mode='descending';a.t=0;a.facing='right';});
@@ -1622,7 +1640,7 @@ function stepBed(a,dt){
 function stepChair(a,dt){
  const up=a.mode==='standingUp',key=up?'standUp':'sitDown',c=manifest.clips[key],p=a.chairTransit;
  const duration=clipDuration(key);
- a.t=Math.min(duration,a.t+dt*speed);
+ a.t=Math.min(duration,a.t+dt*speed*transitionRate(a));
  const idx=Math.min(c.frameCount-1,Math.floor(a.t*c.fps/1000));
  const authoredProgress=clamp(c.rootProgress?.[idx]??(a.t/duration),0,1);
  // Shift the world root out of the chair earlier on departure and stay outside
@@ -1641,7 +1659,7 @@ function stepChair(a,dt){
  }
 }
 function travelClipFor(a,p,dx,dy){
- const vertical=Math.abs(dy)>Math.abs(dx)*1.35,canRun=a.longTrip&&!p.local;
+ const vertical=Math.abs(dy)>Math.abs(dx)*1.35,canRun=(a.longTrip||urgentDeskReturn(a))&&!p.local;
  if(a.documentCarry&&hasClip('carryDocument')){const suffix=vertical?(dy<0?'Up':'Down'):'';const brisk=canRun&&routeLength(a,a.route)>70?'runDocument'+suffix:'';if(brisk&&hasClip(brisk))return brisk;const key='carryDocument'+suffix;return hasClip(key)?key:'carryDocument';}
  if(a.carrying&&hasClip('carryCoffee')){
    const dir=dy<0?'Up':'Down';
@@ -1655,7 +1673,7 @@ function travelClipFor(a,p,dx,dy){
  return canRun&&hasClip('run')?'run':'walk';
 }
 function stepToilet(a,dt){
- a.t+=dt*speed;
+ a.t+=dt*speed*transitionRate(a);
  if(a.mode==='toiletSit'||a.mode==='toiletRise'){
    const sitting=a.mode==='toiletSit',key=a.mode,c=manifest.clips[key],duration=clipDuration(key);
    const i=Math.min(c.frameCount-1,Math.floor(a.t*c.fps/1000));
@@ -1680,17 +1698,17 @@ function stepToilet(a,dt){
 }
 function stepEmotion(a,dt){
  if(a.mode==='fallen'){
-   a.t+=dt*speed;
+   a.t+=dt*speed*transitionRate(a);
    if(a.t>=850&&hasClip('recover')){a.mode='recover';a.t=0;renderUI();}
    return true;
  }
  if(a.mode==='fallDown'){
-   a.t+=dt*speed;
+   a.t+=dt*speed*transitionRate(a);
    if(a.t>=clipDuration('fallDown')){a.mode='fallen';a.t=0;renderUI();}
    return true;
  }
  if(a.mode==='recover'){
-   a.t+=dt*speed;
+   a.t+=dt*speed*transitionRate(a);
    if(a.t>=clipDuration('recover')){
      const pending=a.pending;a.pending=null;a.mode='idle';a.t=0;a.actionStart=simTime;
      if(pending)resumePending(a,pending);else renderUI();
@@ -1699,7 +1717,7 @@ function stepEmotion(a,dt){
  }
  if(a.mode==='groupReady')return true;
  if(FLOOR_MODES.includes(a.mode)&&hasClip(a.mode)){
-   a.t+=dt*speed;
+   a.t+=dt*speed*transitionRate(a);
    if(a.groupToken&&groupState?.id===a.groupToken)return true;
    const m=manifest.clips[a.mode];
    if(m.loop===false&&a.t>=clipDuration(a.mode)){
@@ -1727,7 +1745,7 @@ function step(a,dt){
  if(chairPhase(a)){stepChair(a,dt);return;}
  if(a.zone==='toilet'&&toiletPhase(a)){stepToilet(a,dt);return;}
  if(a.mode==='pickCoffee'){
-   a.t+=dt*speed;
+   a.t+=dt*speed*transitionRate(a);
    if(a.t>=clipDuration('pickCoffee')){
      a.t=0;
      if(a.pending){a.mode='putCoffee';renderUI();}
@@ -1737,7 +1755,7 @@ function step(a,dt){
    return;
  }
  if(a.mode==='putCoffee'){
-   a.t+=dt*speed;
+   a.t+=dt*speed*transitionRate(a);
    if(a.t>=clipDuration('putCoffee')){
      cafeMugAvailable=true;const pending=a.pending;a.pending=null;a.t=0;a.mode='idle';
      if(pending)resumePending(a,pending);
@@ -1766,7 +1784,7 @@ function step(a,dt){
    if(a.travelClip!==clip){a.travelClip=clip;a.t=0;}
    a.running=running;a.access=p.access||null;
    const m=manifest.clips[clip].movement;
-   const playback=runtimeControlled?1.65:1;
+   const playback=travelRate(a,p);
    const velocity=Math.abs(m?.texturePxPerSecond||manifest.clips.walk.movement.texturePxPerSecond)*SC/1000*playback;
    if(Math.abs(dx)>Math.abs(dy)*.25)a.facing=dx>0?'right':'left';
    const elapsed=Math.min(remain,len/velocity),move=elapsed*velocity;
@@ -2026,6 +2044,9 @@ function summonAgent(id,token){
  if(typeof id!=='string'||!id||!validToken(token))return false;
  runtimeControlled=true;
  focusedSummon={id,token,ready:false};
+ const called=actor(id);
+ if(called&&transferBusy(called)&&transferState?.cue&&!atAssignedPC(called)){cancelTransfer();}
+ if(called)called.intent=null;
  refreshDesired();
  checkSummonReady();
  return true;
@@ -2200,6 +2221,14 @@ function applyRoster(roster){
  renderPresenceUI();
 }
 
+function continueDeskReturn(a,mode){
+ if(a.targetDesk!==a.home)return false;
+ if(a.pending?.target===a.home){a.pending.arrivalMode=mode;return true;}
+ if(a.chairPending?.target===a.home){a.chairPending.arrivalMode=mode;return true;}
+ if((a.mode==='walking'&&a.route.length)||chairPhase(a)){a.arrivalMode=mode;return true;}
+ return false;
+}
+
 function dispatchIntent(a){
  if(transferBusy(a)||a.intent===a.desired)return;
  if(a.mode==='offstage'){
@@ -2222,7 +2251,9 @@ function dispatchIntent(a){
  }
 
  const mode=a.desired===PRESENCE.work?'typing':'seatedIdle';
- if(goHome(a,mode))a.intent=a.desired;
+ // A second call while already heading to the correct desk accelerates the
+ // existing path without restarting the walk or projecting through furniture.
+ if(continueDeskReturn(a,mode)||goHome(a,mode))a.intent=a.desired;
 }
 
 function chooseLeisure(a){

@@ -4,6 +4,7 @@ import type { StoredAgent, StoredWorkspace } from './roster-client.js';
 import { setupElement as node } from './setup-elements.js';
 import { key, subscribeToTeam, teamBinding, type PlanRequest, type TeamBinding, type TeamRun, type TeamSnapshot, type TeamTask } from './team-client.js';
 import { action, statusBadge } from './team-view.js';
+import { teamProjectWorkspace } from './team-form.js';
 
 type ProjectAgent = StoredAgent & { role?: string; skillIds?: string[] };
 type ProjectRun = TeamRun & { sourceSessionId?: string };
@@ -22,7 +23,7 @@ interface Context {
     providers: Provider[];
     managed?: boolean;
 }
-interface ModeState { visible: boolean; mode: Mode; eligible: boolean; hint: string; count: number }
+interface ModeState { visible: boolean; mode: Mode; eligible: boolean; hint: string; count: number; setup?: 'project' | 'team' | 'provider' }
 
 const PENDING_KEY = 'clawen.lead.pending.v1';
 const POLL_MS = 900;
@@ -103,16 +104,28 @@ export class LeadChat {
         const available = Array.isArray(members) ? members.filter(member =>
             member.id !== agent.id && providerAvailable(providers.find(provider => provider.id === member.provider))) : [];
         const leadMember = Array.isArray(members) && members.some(member => member.id === agent.id);
-        const eligible = !!workspace && !!projectId && !!leadMember && available.length > 0
+        const normalWorkspace = teamProjectWorkspace(workspace);
+        const eligible = normalWorkspace && !!projectId && !!leadMember && available.length > 0
             && providerAvailable(providers.find(provider => provider.id === agent.provider));
-        let hint = t('Lead proposes a plan; workers start only after approval.', 'Trưởng nhóm lập kế hoạch; agent chỉ bắt đầu sau khi duyệt.');
-        if (!workspace || !projectId) hint = t('Choose a registered project workspace (not a credentials folder).', 'Chọn workspace đã đăng ký (không phải thư mục thông tin xác thực).');
-        else if (this.rosterErrors.has(projectId)) hint = this.rosterErrors.get(projectId)!;
-        else if (members === null || members === undefined) hint = t('Loading project teammates…', 'Đang tải agent trong dự án…');
-        else if (!leadMember || !available.length) hint = t('Add this lead and available teammates in project settings.', 'Thêm trưởng nhóm và agent khả dụng trong cài đặt dự án.');
-        else if (!eligible) hint = t('Configure the lead’s provider in agent settings.', 'Cấu hình provider của trưởng nhóm.');
-        const mode = this.modes.get(tabId) || (eligible ? 'team' : 'direct');
-        return { visible: true, mode, eligible, hint, count: available.length };
+        let setup: ModeState['setup'];
+        let hint = t('The lead picks teammates. You approve their plan before work starts.', 'Trưởng nhóm chọn đồng đội. Bạn duyệt kế hoạch trước khi họ làm việc.');
+        if (!normalWorkspace || !projectId) {
+            setup = 'project';
+            hint = t('Choose a project folder where the team can work.', 'Chọn thư mục dự án để nhóm làm việc.');
+        } else if (this.rosterErrors.has(projectId)) {
+            setup = 'team';
+            hint = this.rosterErrors.get(projectId)!;
+        } else if (members === null || members === undefined) {
+            hint = t('Finding your project team…', 'Đang tìm đội ngũ dự án…');
+        } else if (!leadMember || !available.length) {
+            setup = 'team';
+            hint = t('Add this lead and at least one available teammate to the project.', 'Thêm trưởng nhóm và ít nhất một agent khả dụng vào dự án.');
+        } else if (!eligible) {
+            setup = 'provider';
+            hint = t('Connect a provider for the lead.', 'Kết nối provider cho trưởng nhóm.');
+        }
+        const mode = this.modes.get(tabId) || 'team';
+        return { visible: true, mode, eligible, hint, count: available.length, setup };
     }
 
     renderMode(target: HTMLElement, context: Context, locked: boolean): ModeState {
@@ -121,19 +134,27 @@ export class LeadChat {
         if (!state.visible) return state;
 
         const controls = node('div', 'lead-mode-controls');
+        controls.setAttribute('role', 'group');
+        controls.setAttribute('aria-label', t('How should the lead help?', 'Trưởng nhóm nên hỗ trợ thế nào?'));
         for (const mode of ['team', 'direct'] as const) {
             const button = action(mode === 'team' ? t('Team', 'Nhóm') : t('Direct', 'Trực tiếp'), () => {
                 this.modes.set(context.tabId, mode);
                 this.changed();
-            }, false, locked || (mode === 'team' && !state.eligible));
+            }, false, locked);
             button.setAttribute('aria-pressed', String(state.mode === mode));
             controls.append(button);
         }
-        const label = node('span', 'lead-mode-copy', state.mode === 'team' && state.eligible
-            ? t('Plan with ', 'Lập kế hoạch với ') + state.count + t(' teammates', ' agent')
-            : state.eligible ? t('One-to-one chat', 'Chat riêng') : state.hint);
-        label.title = state.hint;
-        if (!state.eligible) controls.append(action(t('Projects', 'Dự án'), () => window.dispatchEvent(new Event('clawen:manage-projects'))));
+        const label = node('span', 'lead-mode-copy', state.mode === 'team'
+            ? state.hint : t('Talk to the lead without assigning anyone.', 'Trao đổi riêng với trưởng nhóm, không giao việc cho ai.'));
+        if (state.mode === 'team' && state.eligible) label.title = state.count + t(' available teammates', ' agent khả dụng');
+        if (state.mode === 'team' && !state.eligible && state.setup) {
+            const setup = state.setup;
+            const caption = setup === 'project' ? t('Choose project', 'Chọn dự án') : setup === 'team' ? t('Set up team', 'Thiết lập đội ngũ') : t('Connect provider', 'Kết nối provider');
+            label.append(action(caption, () => {
+                if (setup === 'provider') window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { section: 'providers' } }));
+                else window.dispatchEvent(new CustomEvent('clawen:manage-projects', { detail: { projectId: context.workspace?.projectId } }));
+            }));
+        }
         target.replaceChildren(controls, label);
         return state;
     }
@@ -322,15 +343,21 @@ export class LeadChat {
         }
         const tasks = snapshot.tasks || [];
         const completed = tasks.filter(task => ['completed', 'report-ready', 'acknowledged'].includes(task.status)).length;
-        card.append(node('small', '', completed + '/' + tasks.length + t(' assignments completed', ' tác vụ hoàn thành')));
+        if (run.status === 'proposed') card.append(node('p', 'lead-plan-review', t('Review these assignments. Nothing starts until you approve.', 'Xem các công việc được giao. Chưa có agent nào bắt đầu cho tới khi bạn duyệt.')));
+        else card.append(node('small', '', completed + '/' + tasks.length + t(' assignments completed', ' tác vụ hoàn thành')));
         const names = new Map(agents.map(agent => [agent.id, agent]));
         const goals = new Map(tasks.map(task => [task.id, task.goal]));
-        for (const task of tasks as ProjectTask[]) {
+        for (const [index, task] of (tasks as ProjectTask[]).entries()) {
             const row = node('section', 'lead-plan-task');
             const worker = names.get(task.workerAgentId);
             const heading = node('div', 'lead-plan-heading');
-            heading.append(node('strong', '', worker?.name || task.workerAgentId), statusBadge(task.status));
-            row.append(heading, node('p', '', task.goal), node('small', '', task.deliverable));
+            const person = node('div', 'lead-plan-person');
+            const image = node('img');
+            image.src = 'avatars/' + (worker?.avatar || 'black') + '.png';
+            image.alt = '';
+            person.append(node('span', 'lead-plan-number', String(index + 1)), image, node('strong', '', worker?.name || t('Unavailable agent', 'Agent không khả dụng')));
+            heading.append(person, statusBadge(task.status));
+            row.append(heading, node('p', '', task.goal), node('small', '', t('Expected result: ', 'Kết quả mong đợi: ') + task.deliverable));
             const badges = [task.workerRole && roleLabel(task.workerRole), ...(task.requiredSkillIds || []).map(skill => skill.replace(/-/g, ' '))].filter(Boolean);
             if (badges.length) row.append(node('div', 'lead-plan-skill', badges.join(' · ')));
             if (task.assignmentReason) row.append(node('small', '', task.assignmentReason));

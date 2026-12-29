@@ -44,7 +44,7 @@ def wait_arrival(page, token, timeout=80):
             assert arrival["mode"] in ("seatedIdle", "typing"), arrival
             assert arrival["atSeat"], arrival
             return arrival, modes, sprint
-        page.wait_for_timeout(100)
+        page.wait_for_timeout(35)
     raise AssertionError((token, snapshot(page), modes))
 
 
@@ -91,10 +91,10 @@ def verify(base):
         page.evaluate("document.querySelector('iframe').style.display='none'")
         frames = page.evaluate(API + ".stats().frames")
         summon(page, "agent-0", "coffee-return")
-        page.wait_for_timeout(250)
+        page.wait_for_timeout(50)
         assert not any(event["token"] == "coffee-return" for event in receipts(page))
         arrival, modes, sprint = wait_arrival(page, "coffee-return")
-        assert "putCoffee" in modes and "walking" in modes and "sittingDown" in modes
+        assert "putCoffee" in modes and "walking" in modes and "sittingDown" in modes, modes
         assert sprint, modes
         assert page.evaluate(API + ".stats().frames") <= frames + 1
         assert all(screen["paused"] for screen in snapshot(page)["screens"])

@@ -53,10 +53,11 @@ def run():
 
             # Confirm deletion through the actual roster dialog.
             page.evaluate("window.dispatchEvent(new CustomEvent('clawen:manage-agents'))")
-            dialog = page.locator("dialog[open]")
+            dialog = page.locator("#providerSettingsPage .roster-inline")
             dialog.locator(".roster-row").filter(has_text="Mướp").get_by_role("button", name="Delete", exact=True).click()
             dialog.get_by_role("button", name="Confirm deletion").click()
             expect(dialog.locator(".roster-row").filter(has_text="Mướp")).to_have_count(0)
+            page.locator("#settingsBack").click()
 
             expect(pane(page, 0).locator("[data-queued-prompt]")).to_have_count(0)
             expect(draft(page, 0)).to_have_value("Keep this draft")

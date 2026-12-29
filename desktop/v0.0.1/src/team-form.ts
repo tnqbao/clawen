@@ -27,6 +27,13 @@ function option(value: string, label: string, disabled = false): HTMLOptionEleme
     return item;
 }
 
+export function teamProjectWorkspace(workspace: StoredWorkspace | undefined): workspace is StoredWorkspace {
+    if (!workspace || workspace.legacy || !workspace.projectId || !workspace.path) return false;
+
+    const sensitiveFolders = new Set(['.aws', '.ssh', '.gnupg', '.kube', '.config']);
+    return !workspace.path.split(/[\\/]/).some(part => sensitiveFolders.has(part.toLowerCase()));
+}
+
 export function agentAvailable(agent: StoredAgent, roster: TeamRoster): boolean {
     return providerAvailable(roster.providers.find(provider => provider.id === agent.provider));
 }
@@ -109,7 +116,7 @@ export class TeamPlanForm {
         this.roster = roster;
         const lastWorkspace = this.workspace.value;
         const lastLeader = this.leader.value;
-        const workspaces = roster.workspaces.filter(item => item.projectId && item.path && roster.projects.some(project => project.id === item.projectId));
+        const workspaces = roster.workspaces.filter(item => teamProjectWorkspace(item) && roster.projects.some(project => project.id === item.projectId));
         this.workspace.replaceChildren(option('', t('Choose a project workspace', 'Chọn workspace dự án')),
             ...workspaces.map(item => option(item.id, workspaceName(item.id, roster))));
         if (workspaces.some(item => item.id === lastWorkspace)) this.workspace.value = lastWorkspace;
