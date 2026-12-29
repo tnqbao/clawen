@@ -59,8 +59,9 @@ type codexParser struct {
 }
 
 type codexEvent struct {
-	Type     string `json:"type"`
-	ThreadID string `json:"thread_id"`
+	Type     string          `json:"type"`
+	ThreadID string          `json:"thread_id"`
+	Usage    json.RawMessage `json:"usage"`
 	Error    struct {
 		Message string `json:"message"`
 	} `json:"error"`
@@ -93,6 +94,7 @@ func (p *codexParser) parse(line []byte, s *streamState) error {
 	case "item.started", "item.updated", "item.completed":
 		return p.item(event, s)
 	case "turn.completed":
+		s.captureUsage(event.Usage, Codex)
 		s.complete = true
 	case "turn.failed":
 		s.rejected = true

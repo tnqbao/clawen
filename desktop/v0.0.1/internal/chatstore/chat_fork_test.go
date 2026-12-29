@@ -182,7 +182,7 @@ func TestForkMigrationPreservesHistory(t *testing.T) {
 	must(t, err)
 	messages, err := s.ListMessages(ctx, source.ID)
 	must(t, err)
-	_, err = s.db.ExecContext(ctx, "DROP INDEX sessions_provider_resume; DROP TABLE session_forks; PRAGMA user_version=11")
+	_, err = s.db.ExecContext(ctx, "ALTER TABLE messages DROP COLUMN token_usage; DROP INDEX sessions_provider_resume; DROP TABLE session_forks; PRAGMA user_version=11")
 	must(t, err)
 	must(t, s.Close())
 	s = openTestStore(t, path)

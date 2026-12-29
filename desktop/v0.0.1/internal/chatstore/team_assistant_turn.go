@@ -10,7 +10,7 @@ import (
 const teamAssistantTurnQuery = `SELECT id, session_id, turn_id, role,
 	CASE WHEN status = ? THEN '' ELSE content END,
 	CASE WHEN status = ? THEN '' ELSE error END,
-	status, sequence, created_at, updated_at, model, effort
+	status, sequence, created_at, updated_at, model, effort, token_usage
 	FROM messages WHERE session_id = ? AND turn_id = ? AND role = ?`
 
 // TeamAssistantTurn returns the exact assistant status and only its terminal

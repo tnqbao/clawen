@@ -8,6 +8,7 @@ import { projectSidebar } from './runtime-projects-view.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { chatToolLabel } from './tool-display.js';
 import { groupToolActivity } from './runtime-tools.js';
+import { usageLabel } from './token-usage.js';
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
     document.getElementById(id) as T;
@@ -493,6 +494,12 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
             status.append(copyButton(t('Copy response', 'Sao chép phản hồi'), message.content, 'runtime-response-copy'));
         }
         bubble.append(status);
+        const usage = usageLabel(message.tokenUsage);
+        if (message.status === 'completed' && usage) {
+            const details = create('details', 'runtime-run-details');
+            details.append(create('summary', '', t('Token usage', 'Token đã dùng')), create('p', 'runtime-run-progress', usage));
+            bubble.append(details);
+        }
         if (message.status === 'failed' || message.status === 'interrupted') {
             const retry = actionButton('retry-turn', t('Retry', 'Thử lại'), 'runtime-retry');
             retry.dataset.turn = message.turnId;
