@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import { errorText, providerAvailable, type AgentIdentity, type Provider, type RuntimeBinding } from './runtime-client.js';
 import type { StoredAgent, StoredWorkspace } from './roster-client.js';
 import { setupElement as node } from './setup-elements.js';
@@ -37,8 +37,8 @@ function unfinishedForkRun(run: TeamRun): boolean {
     return UNFINISHED_FORK_RUN_STATUSES.has(run.status) || (run.status === 'failed' && !run.reportSessionId);
 }
 const roleLabel = (role: string): string => ({
-    lead: t('Planning', 'Lập kế hoạch'), design: t('Design', 'Thiết kế'), code: t('Code', 'Lập trình'),
-    research: t('Research', 'Nghiên cứu'), qa: 'QA', media: t('Media', 'Truyền thông'), general: t('General', 'Đa năng'),
+    lead: translate('lead_chat_planning'), design: translate('lead_chat_design'), code: translate('lead_chat_code'),
+    research: translate('lead_chat_research'), qa: 'QA', media: translate('lead_chat_media'), general: translate('lead_chat_general'),
 })[role] || role;
 
 export class LeadChat {
@@ -130,21 +130,21 @@ export class LeadChat {
         const eligible = normalWorkspace && !!projectId && !!coordinatorMember && available.length > 0
             && providerAvailable(providers.find(provider => provider.id === context.selectedProvider));
         let setup: ModeState['setup'];
-        let hint = t('This agent selects teammates by skill. Review the plan before work begins.', 'Agent chọn người phù hợp theo kỹ năng. Duyệt kế hoạch trước khi bắt đầu.');
+        let hint = translate('lead_chat_this_agent_selects_teammates_by_skill_review');
         if (!normalWorkspace || !projectId) {
             setup = 'project';
-            hint = t('Choose a project folder where the team can work.', 'Chọn thư mục dự án để nhóm làm việc.');
+            hint = translate('lead_chat_choose_a_project_folder_where_the_team');
         } else if (this.rosterErrors.has(projectId)) {
             setup = 'team';
             hint = this.rosterErrors.get(projectId)!;
         } else if (members === null || members === undefined) {
-            hint = t('Finding your project team…', 'Đang tìm đội ngũ dự án…');
+            hint = translate('lead_chat_finding_your_project_team');
         } else if (!coordinatorMember || !available.length) {
             setup = 'team';
-            hint = t('Add this agent and another available agent to the project.', 'Thêm agent này và một agent khả dụng khác vào dự án.');
+            hint = translate('lead_chat_add_this_agent_and_another_available_agent');
         } else if (!eligible) {
             setup = 'provider';
-            hint = t('Connect a provider for this agent.', 'Kết nối provider cho agent này.');
+            hint = translate('lead_chat_connect_a_provider_for_this_agent');
         }
         const mode = this.selectedMode(tabId, agent.id, workspace?.id)
             || (context.teamSource || this.pending.has(context.sessionId) ? 'team' : 'direct');
@@ -184,16 +184,16 @@ export class LeadChat {
         const previous = target.querySelector<HTMLDetailsElement>('.collaboration-menu');
         menu.open = !!previous?.open && !locked;
         const captions: Record<Mode, string> = {
-            direct: t('Direct', 'Trực tiếp'), team: t('Team', 'Nhóm'), auto: t('Auto', 'Tự động'),
+            direct: translate('lead_chat_direct'), team: translate('lead_chat_team'), auto: translate('lead_chat_auto'),
         };
         const hints: Record<Mode, string> = {
-            direct: t('Chat with this agent only.', 'Chỉ trò chuyện với agent này.'),
-            team: t('Review the plan before teammates start.', 'Duyệt kế hoạch trước khi nhóm bắt đầu.'),
-            auto: t('Auto-dispatch eligible read-only tasks. Other plans require review.', 'Tự giao tác vụ chỉ đọc đủ điều kiện. Kế hoạch khác cần duyệt.'),
+            direct: translate('lead_chat_chat_with_this_agent_only'),
+            team: translate('lead_chat_review_the_plan_before_teammates_start'),
+            auto: translate('lead_chat_auto_dispatch_eligible_read_only_tasks_other'),
         };
         const summary = node('summary', 'collaboration-summary');
         summary.dataset.mode = state.mode;
-        summary.setAttribute('aria-label', t('Collaboration mode', 'Chế độ cộng tác'));
+        summary.setAttribute('aria-label', translate('lead_chat_collaboration_mode'));
         summary.title = hints[state.mode];
         summary.append(node('span', '', captions[state.mode]));
         const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -210,7 +210,7 @@ export class LeadChat {
         }
         const options = node('div', 'pane-options collaboration-options');
         for (const mode of ['direct', 'team', 'auto'] as const) {
-            const caption = mode === 'auto' ? t('Auto (read-only)', 'Tự động (chỉ đọc)') : captions[mode];
+            const caption = mode === 'auto' ? translate('lead_chat_auto_read_only') : captions[mode];
             const button = action(caption, () => {
                 menu.open = false;
                 this.setMode(context, mode);
@@ -230,7 +230,7 @@ export class LeadChat {
         label.title = state.hint;
         if (!label.hidden && state.setup) {
             const setup = state.setup;
-            const caption = setup === 'project' ? t('Set up project', 'Thiết lập dự án') : setup === 'team' ? t('Set up team', 'Thiết lập đội ngũ') : t('Connect provider', 'Kết nối provider');
+            const caption = setup === 'project' ? translate('lead_chat_set_up_project') : setup === 'team' ? translate('lead_chat_set_up_team') : translate('lead_chat_connect_provider');
             const button = action(caption, () => {
                 if (setup === 'provider') window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { section: 'providers' } }));
                 else window.dispatchEvent(new CustomEvent('clawen:manage-projects', {
@@ -257,7 +257,7 @@ export class LeadChat {
 
     async request(context: Context, goal: string, autoDispatchReadOnly = false): Promise<void> {
         if (!this.binding || !context.workspace || !context.sessionId || !this.mode(context).eligible) {
-            throw new Error(t('Choose a project agent and available teammates first.', 'Chọn agent dự án và các agent khả dụng trước.'));
+            throw new Error(translate('lead_chat_choose_a_project_agent_and_available_teammates'));
         }
 
         this.offsets.set(context.sessionId, 0);
@@ -456,8 +456,8 @@ export class LeadChat {
         inner.querySelector('.runtime-welcome')?.remove();
         if (page?.hasMore || this.offsets.get(sessionId)) {
             const navigation = node('div', 'lead-history-navigation');
-            if (page?.hasMore) navigation.append(action(t('Earlier team plans', 'Kế hoạch nhóm cũ hơn'), () => this.page(sessionId, 1)));
-            if (this.offsets.get(sessionId)) navigation.append(action(t('Newer team plans', 'Kế hoạch nhóm mới hơn'), () => this.page(sessionId, -1)));
+            if (page?.hasMore) navigation.append(action(translate('lead_chat_earlier_team_plans'), () => this.page(sessionId, 1)));
+            if (this.offsets.get(sessionId)) navigation.append(action(translate('lead_chat_newer_team_plans'), () => this.page(sessionId, -1)));
             inner.append(navigation);
         }
         for (const run of runs) {
@@ -468,15 +468,15 @@ export class LeadChat {
             const status = pending.noDelegation ? 'completed' : pending.request?.status || 'running';
             const card = node('article', 'lead-plan-card');
             const header = node('header', 'lead-plan-heading');
-            header.append(node('strong', '', t('Team plan', 'Kế hoạch nhóm')), statusBadge(pending.error ? 'failed' : status));
+            header.append(node('strong', '', translate('lead_chat_team_plan')), statusBadge(pending.error ? 'failed' : status));
             const noDelegation = !!pending.noDelegation;
             card.append(header, node('p', '', pending.error || pending.request?.error || (noDelegation
-                ? t('No teammate was needed. You can continue in direct chat.', 'Không cần giao việc cho agent khác. Bạn có thể tiếp tục chat trực tiếp.')
+                ? translate('lead_chat_no_teammate_was_needed_you_can_continue')
                 : pending.autoDispatchReadOnly
-                ? t('Planning read-only assignments for automatic dispatch.', 'Đang lập kế hoạch chỉ đọc để tự giao việc.')
-                : t('Preparing assignments. Workers have not started.', 'Đang lập kế hoạch. Các agent chưa bắt đầu.'))));
-            if (this.planning(sessionId)) card.append(action(t('Stop planning', 'Dừng lập kế hoạch'), () => void this.stop(pending)));
-            if (noDelegation) card.append(action(t('Continue directly', 'Tiếp tục trực tiếp'), () => {
+                ? translate('lead_chat_planning_read_only_assignments_for_automatic_dispatch')
+                : translate('lead_chat_preparing_assignments_workers_have_not_started'))));
+            if (this.planning(sessionId)) card.append(action(translate('lead_chat_stop_planning'), () => void this.stop(pending)));
+            if (noDelegation) card.append(action(translate('lead_chat_continue_directly'), () => {
                 if (!this.stageDirect(sessionId, pending.goal)) return;
                 this.pending.delete(sessionId);
                 this.persist();
@@ -497,7 +497,7 @@ export class LeadChat {
         const run = snapshot.run;
         const card = node('article', 'lead-plan-card');
         const header = node('header', 'lead-plan-heading');
-        header.append(node('strong', '', t('Team plan', 'Kế hoạch nhóm')), statusBadge(run.status));
+        header.append(node('strong', '', translate('lead_chat_team_plan')), statusBadge(run.status));
         card.append(header);
         const attempts = new Map<string, NonNullable<TeamSnapshot['attempts']>[number]>();
         for (const attempt of snapshot.attempts || []) {
@@ -505,20 +505,20 @@ export class LeadChat {
         }
         const tasks = snapshot.tasks || [];
         const completed = tasks.filter(task => ['completed', 'report-ready', 'acknowledged'].includes(task.status)).length;
-        if (run.status === 'proposed') card.append(node('p', 'lead-plan-review', t('Review these assignments. Nothing starts until you approve.', 'Xem các công việc được giao. Chưa có agent nào bắt đầu cho tới khi bạn duyệt.')));
+        if (run.status === 'proposed') card.append(node('p', 'lead-plan-review', translate('lead_chat_review_these_assignments_nothing_starts_until_you')));
         else {
             const progress = node('div', 'lead-plan-progress');
             const meter = node('progress');
             meter.max = Math.max(tasks.length, 1);
             meter.value = completed;
-            meter.setAttribute('aria-label', t('Assignments completed', 'Tác vụ hoàn thành'));
-            progress.append(meter, node('small', '', completed + '/' + tasks.length + t(' completed', ' hoàn thành')));
+            meter.setAttribute('aria-label', translate('lead_chat_assignments_completed'));
+            progress.append(meter, node('small', '', completed + '/' + tasks.length + translate('lead_chat_completed')));
             card.append(progress);
         }
         const names = new Map(agents.map(agent => [agent.id, agent]));
         const goals = new Map(tasks.map(task => [task.id, task.goal]));
-        const name = (id: string) => names.get(id)?.name || t('Unavailable agent', 'Agent không khả dụng');
-        card.insertBefore(node('small', 'lead-plan-coordinator', t('Coordinator: ', 'Điều phối: ') + name(run.leadAgentId)), header.nextSibling);
+        const name = (id: string) => names.get(id)?.name || translate('lead_chat_unavailable_agent');
+        card.insertBefore(node('small', 'lead-plan-coordinator', translate('lead_chat_coordinator') + name(run.leadAgentId)), header.nextSibling);
         const revisionPanel = this.revision.panel(snapshot);
         const busy = this.busy.has(run.id) || this.revision.editing(run.id);
         for (const [index, task] of (tasks as ProjectTask[]).entries()) {
@@ -529,7 +529,7 @@ export class LeadChat {
             const image = node('img');
             image.src = 'avatars/' + (worker?.avatar || 'black') + '.png';
             image.alt = '';
-            person.append(node('span', 'lead-plan-number', String(index + 1)), image, node('strong', '', worker?.name || t('Unavailable agent', 'Agent không khả dụng')));
+            person.append(node('span', 'lead-plan-number', String(index + 1)), image, node('strong', '', worker?.name || translate('lead_chat_unavailable_agent')));
             heading.append(person, statusBadge(task.status));
             row.append(heading, node('p', 'lead-plan-goal', task.goal));
             const detail = node('details', 'lead-plan-detail');
@@ -538,17 +538,17 @@ export class LeadChat {
                 if (detail.open) this.expandedTasks.add(task.id);
                 else this.expandedTasks.delete(task.id);
             });
-            detail.append(node('summary', '', t('Assignment details', 'Chi tiết công việc')));
-            const deliverable = node('small', '', t('Expected result: ', 'Kết quả mong đợi: ') + task.deliverable);
+            detail.append(node('summary', '', translate('lead_chat_assignment_details')));
+            const deliverable = node('small', '', translate('lead_chat_expected_result') + task.deliverable);
             (run.status === 'proposed' ? row : detail).append(deliverable);
             const badges = [task.workerRole && roleLabel(task.workerRole), ...(task.requiredSkillIds || []).map(skill => skill.replace(/-/g, ' '))].filter(Boolean);
             if (badges.length) detail.append(node('div', 'lead-plan-skill', badges.join(' · ')));
             if (task.assignmentReason) detail.append(node('small', '', task.assignmentReason));
-            if (task.dependencies?.length) detail.append(node('small', '', t('After: ', 'Sau: ') + task.dependencies.map(id => goals.get(id) || id).join(' · ')));
+            if (task.dependencies?.length) detail.append(node('small', '', translate('lead_chat_after') + task.dependencies.map(id => goals.get(id) || id).join(' · ')));
             row.append(detail);
             const attempt = attempts.get(task.id);
-            if (attempt?.sessionId) row.append(action(t('Conversation', 'Hội thoại'), () => this.open(attempt.sessionId)));
-            if (task.skipped) row.append(node('small', '', t('Skipped: ', 'Đã bỏ qua: ') + (task.skipReason || '')));
+            if (attempt?.sessionId) row.append(action(translate('lead_chat_conversation'), () => this.open(attempt.sessionId)));
+            if (task.skipped) row.append(node('small', '', translate('lead_chat_skipped') + (task.skipReason || '')));
             const skip = this.revision.skip(snapshot, task, busy);
             if (skip) row.append(skip);
             if (task.error) row.append(node('p', 'team-task-error', task.error));
@@ -561,21 +561,21 @@ export class LeadChat {
         const decide = (approve: boolean) => void this.command(run.id, () =>
             this.binding!.DecideTeamRun({ runId: run.id, revision: run.revision, approve, key: key() }));
         if (['queued', 'running', 'waiting-approval', 'blocked'].includes(run.status)) {
-            controls.append(action(t('Stop team run', 'Dừng tác vụ nhóm'), () => void this.command(run.id, () =>
+            controls.append(action(translate('lead_chat_stop_team_run'), () => void this.command(run.id, () =>
                 this.binding!.CancelTeamRun({ runId: run.id, key: key() })), false, busy));
         }
         if (run.status === 'proposed') {
             const revise = this.revision.control(snapshot, name, busy);
             if (revise) controls.append(revise);
-            controls.append(action(t('Approve plan', 'Duyệt kế hoạch'), () => decide(true), true, busy),
-                action(t('Reject', 'Từ chối'), () => decide(false), false, busy));
+            controls.append(action(translate('lead_chat_approve_plan'), () => decide(true), true, busy),
+                action(translate('lead_chat_reject'), () => decide(false), false, busy));
         }
         if (['completed', 'failed', 'interrupted', 'report-ready'].includes(run.status) && this.binding?.RequestTeamReport && !run.reportSessionId) {
-            controls.append(action(t('Request report', 'Yêu cầu báo cáo'), () => void this.command(run.id, () =>
+            controls.append(action(translate('lead_chat_request_report'), () => void this.command(run.id, () =>
                 this.binding!.RequestTeamReport!({ runId: run.id, key: key() })), true, busy));
         }
-        if (run.reportSessionId) controls.append(action(t('Report conversation', 'Hội thoại báo cáo'), () => this.open(run.reportSessionId!)));
-        controls.append(action(t('Task details', 'Chi tiết tác vụ'), () => window.dispatchEvent(new CustomEvent('clawen:open-team-tasks', { detail: { runId: run.id } }))));
+        if (run.reportSessionId) controls.append(action(translate('lead_chat_report_conversation'), () => this.open(run.reportSessionId!)));
+        controls.append(action(translate('lead_chat_task_details'), () => window.dispatchEvent(new CustomEvent('clawen:open-team-tasks', { detail: { runId: run.id } }))));
         if (this.notice.has(run.id)) card.append(node('p', 'team-task-error', this.notice.get(run.id)!));
 
         card.append(controls);

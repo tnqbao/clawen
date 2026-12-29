@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 
 interface Brief {
     title: string;
@@ -30,7 +30,7 @@ function brief(prompt: string): Brief {
     const planner = prompt.startsWith('You are the ') ? planMarkers.find(marker => prompt.includes(marker)) : undefined;
     const marker = worker ? workerMarker : report ? reportMarker : planner;
 
-    const fallback = {title: t('Team context', 'Ngữ cảnh nhóm')};
+    const fallback = {title: translate('team_transcript_team_context')};
     if (!marker || prompt.length > 256_000) return fallback;
 
     try {
@@ -39,11 +39,11 @@ function brief(prompt: string): Brief {
         const count = Array.isArray(data.dependencyResults) ? data.dependencyResults.length : 0;
         const taskCount = Array.isArray(data.tasks) ? data.tasks.length : 0;
         return {
-            title: worker ? t('Assigned task', 'Nhiệm vụ được giao') : report ? t('Report request', 'Yêu cầu tổng hợp') : t('Team planning', 'Lập kế hoạch nhóm'),
+            title: worker ? translate('team_transcript_assigned_task') : report ? translate('team_transcript_report_request') : translate('team_transcript_team_planning'),
             goal: text(data.goal),
             deliverable: worker ? text(data.deliverable) : undefined,
-            context: count ? t(count + (count === 1 ? ' prior task result provided' : ' prior task results provided'), count + ' kết quả nhiệm vụ trước đó')
-                : taskCount ? t(taskCount + ' task outcomes provided', taskCount + ' kết quả nhiệm vụ cần tổng hợp') : undefined,
+            context: count ? (count === 1 ? translate('team_transcript_count_prior_task_result_provided', { count }) : translate('team_transcript_count_prior_task_results_provided', { count }))
+                : taskCount ? translate('team_transcript_taskcount_task_outcomes_provided', { taskCount }) : undefined,
         };
     } catch {
         return fallback;
@@ -67,8 +67,8 @@ export function renderTeamInput(target: HTMLElement, prompt: string, messageId: 
         row.append(name, document.createTextNode(content));
         target.append(row);
     };
-    field(t('Goal', 'Mục tiêu'), summary.goal);
-    field(t('Deliverable', 'Kết quả cần có'), summary.deliverable);
+    field(translate('team_transcript_goal'), summary.goal);
+    field(translate('team_transcript_deliverable'), summary.deliverable);
     if (summary.context) {
         const context = document.createElement('small');
         context.className = 'team-input-context';
@@ -80,7 +80,7 @@ export function renderTeamInput(target: HTMLElement, prompt: string, messageId: 
     details.dataset.teamInput = messageId;
     details.open = opened;
     const caption = document.createElement('summary');
-    caption.textContent = t('Internal context', 'Ngữ cảnh nội bộ');
+    caption.textContent = translate('team_transcript_internal_context');
     const raw = document.createElement('pre');
     raw.className = 'team-input-raw';
     raw.textContent = prompt;

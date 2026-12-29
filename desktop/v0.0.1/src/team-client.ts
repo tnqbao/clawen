@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 /** Team runtime contract. No production fallback or synthetic task state. */
 import { runtimeBinding, type RuntimeBinding } from './runtime-client.js';
 
@@ -225,7 +225,7 @@ export function getTeamSnapshots(binding: TeamBinding, ids: string[]): Promise<T
         for (const id of chunk) {
             const request = batch.then(found => {
                 const snapshot = found.get(id);
-                if (!snapshot) throw new Error(t('Team plan not found.', 'Không tìm thấy kế hoạch nhóm.'));
+                if (!snapshot) throw new Error(translate('team_client_team_plan_not_found'));
                 return snapshot;
             }).finally(() => requests.delete(id));
             requests.set(id, request);

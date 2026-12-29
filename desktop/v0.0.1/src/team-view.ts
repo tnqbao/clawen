@@ -1,4 +1,5 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
+import { errorText } from './runtime-client.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import { providerMark } from './provider-mark.js';
 import { agentName, workspaceName, type TeamRoster } from './team-form.js';
@@ -8,15 +9,15 @@ import type { TeamEdit } from './team-edit.js';
 
 export function statusLabel(status: TeamStatus): string {
     const labels: Record<TeamStatus, string> = {
-        proposed: t('Needs approval', 'Chờ duyệt'), queued: t('Queued', 'Trong hàng đợi'),
-        running: t('Running', 'Đang thực hiện'), completed: t('Completed', 'Hoàn thành'),
-        failed: t('Failed', 'Thất bại'), cancelled: t('Cancelled', 'Đã hủy'),
-        interrupted: t('Interrupted', 'Gián đoạn'), rejected: t('Rejected', 'Đã từ chối'),
-        'waiting-approval': t('Waiting for approval', 'Chờ phê duyệt'),
-        blocked: t('Blocked', 'Bị chặn'), 'report-ready': t('Ready for report', 'Sẵn sàng báo cáo'),
-        acknowledged: t('Reported', 'Đã báo cáo'),
+        proposed: translate('team_view_needs_approval'), queued: translate('team_view_queued'),
+        running: translate('team_view_running'), completed: translate('team_view_completed'),
+        failed: translate('team_view_failed'), cancelled: translate('team_view_cancelled'),
+        interrupted: translate('team_view_interrupted'), rejected: translate('team_view_rejected'),
+        'waiting-approval': translate('team_view_waiting_for_approval'),
+        blocked: translate('team_view_blocked'), 'report-ready': translate('team_view_ready_for_report'),
+        acknowledged: translate('team_view_reported'),
     };
-    return labels[status] || t('Unknown status', 'Trạng thái không rõ');
+    return labels[status] || translate('team_view_unknown_status');
 }
 
 export function statusBadge(status: TeamStatus): HTMLElement {
@@ -39,7 +40,7 @@ function title(label: string, text: string): HTMLElement {
     return container;
 }
 
-function transcript(sessionId: string, open: (id: string) => void, label = t('Open conversation', 'Mở hội thoại')): HTMLElement {
+function transcript(sessionId: string, open: (id: string) => void, label = translate('team_view_open_conversation')): HTMLElement {
     const link = action(label, () => open(sessionId));
     link.disabled = !sessionId;
     return link;
@@ -80,11 +81,11 @@ function taskRow(task: TeamTask, snapshot: TeamSnapshot, roster: TeamRoster, act
     const copy = node('div', 'team-task-title');
     copy.append(node('strong', '', task.goal), node('span', 'team-muted', agentName(task.workerAgentId, roster)));
     heading.append(image, copy, statusBadge(task.status));
-    row.append(heading, title(t('Deliverable', 'Kết quả cần có'), task.deliverable));
+    row.append(heading, title(translate('team_view_deliverable'), task.deliverable));
 
     if (task.dependencies?.length) {
-        const dependencies = task.dependencies.map(id => (snapshot.tasks || []).find(item => item.id === id)?.goal || t('Unavailable task', 'Tác vụ không khả dụng'));
-        row.append(title(t('Depends on', 'Phụ thuộc'), dependencies.join(' · ')));
+        const dependencies = task.dependencies.map(id => (snapshot.tasks || []).find(item => item.id === id)?.goal || translate('team_view_unavailable_task'));
+        row.append(title(translate('team_view_depends_on'), dependencies.join(' · ')));
     }
 
     if (attempt) {
@@ -92,20 +93,20 @@ function taskRow(task: TeamTask, snapshot: TeamSnapshot, roster: TeamRoster, act
         const provider = roster.providers.find(item => item.id === attempt.provider);
         info.append(providerMark(attempt.provider), node('span', '', provider?.name || attempt.provider),
             node('span', 'team-meta-divider', '·'),
-            node('span', '', t('Attempt ', 'Lượt ') + String(attempt.number)),
+            node('span', '', translate('team_view_attempt') + String(attempt.number)),
             node('span', 'team-meta-divider', '·'),
             node('span', '', attempt.permission === 'reviewed-edit'
-                ? t('Reviewed edit', 'Sửa có duyệt') : t('Read-only', 'Chỉ đọc')));
+                ? translate('team_view_reviewed_edit') : translate('team_view_read_only')));
         row.append(info);
     }
 
     const failure = task.error || attempt?.error;
-    if (failure) row.append(node('p', 'team-task-error', failure));
+    if (failure) row.append(node('p', 'team-task-error', errorText(failure)));
 
     const result = task.result || attempt?.result;
     if (result) {
         const details = node('details', 'team-result');
-        details.append(node('summary', '', t('Result', 'Kết quả')), node('pre', '', result));
+        details.append(node('summary', '', translate('team_view_result')), node('pre', '', result));
         row.append(details);
     }
 
@@ -116,16 +117,16 @@ function taskRow(task: TeamTask, snapshot: TeamSnapshot, roster: TeamRoster, act
     const controls = node('footer', 'team-task-actions');
     if (attempt?.sessionId) controls.append(transcript(attempt.sessionId, actions.openSession));
 
-    if (task.skipped) row.append(node('p', 'team-muted', t('Skipped: ', 'Đã bỏ qua: ') + (task.skipReason || '')));
+    if (task.skipped) row.append(node('p', 'team-muted', translate('team_view_skipped') + (task.skipReason || '')));
     const skip = actions.revision.skip(snapshot, task, actions.busy);
     if (skip) row.append(skip);
 
     if (['queued', 'running', 'waiting-approval'].includes(task.status) || (task.status === 'blocked' && !skip)) {
-        controls.append(action(t('Stop task', 'Dừng tác vụ'), () => actions.cancelTask(task), false, actions.busy));
+        controls.append(action(translate('team_view_stop_task'), () => actions.cancelTask(task), false, actions.busy));
     }
     if (!task.skipped && ['failed', 'cancelled', 'interrupted'].includes(task.status)
         && !['cancelled', 'rejected', 'acknowledged'].includes(snapshot.run.status)) {
-        controls.append(action(t('Retry task', 'Thử lại tác vụ'), () => actions.retryTask(task), false, actions.busy));
+        controls.append(action(translate('team_view_retry_task'), () => actions.retryTask(task), false, actions.busy));
     }
     if (controls.childElementCount) row.append(controls);
 
@@ -139,39 +140,38 @@ export function renderRun(snapshot: TeamSnapshot, roster: TeamRoster, actions: T
     const eyebrow = node('div', 'team-run-eyebrow');
     eyebrow.append(node('span', '', workspaceName(run.workspaceId, roster)), statusBadge(run.status));
     const goal = node('h2', '', run.goal);
-    const lead = node('p', 'team-muted', t('Coordinator: ', 'Điều phối: ') + agentName(run.leadAgentId, roster));
+    const lead = node('p', 'team-muted', translate('team_view_coordinator') + agentName(run.leadAgentId, roster));
     const controls = node('div', 'team-actions');
     const sourceId = (run as TeamRun & { sourceSessionId?: string }).sourceSessionId;
     const leadChatId = sourceId || run.leadSessionId;
-    if (leadChatId) controls.append(transcript(leadChatId, actions.openSession, t('Open coordinator chat', 'Mở chat điều phối')));
-    if (run.reportSessionId) controls.append(transcript(run.reportSessionId, actions.openSession, t('Report conversation', 'Hội thoại báo cáo')));
+    if (leadChatId) controls.append(transcript(leadChatId, actions.openSession, translate('team_view_open_coordinator_chat')));
+    if (run.reportSessionId) controls.append(transcript(run.reportSessionId, actions.openSession, translate('team_view_report_conversation')));
 
     if (run.status === 'proposed') {
-        const notice = node('p', 'team-review-notice', t('Review the tasks and dependencies. Approving starts workers using their own providers; rejecting starts none.',
-            'Xem các tác vụ và phụ thuộc. Duyệt để các agent bắt đầu với provider riêng; từ chối thì không chạy.'));
+        const notice = node('p', 'team-review-notice', translate('team_view_review_the_tasks_and_dependencies_approving_starts'));
         const name = (id: string) => agentName(id, roster);
         const panel = actions.revision.panel(snapshot);
         if (panel) header.append(eyebrow, goal, lead, notice, panel);
         const revise = actions.revision.control(snapshot, name, actions.busy);
         if (revise) controls.append(revise);
         const locked = actions.busy || actions.revision.editing(run.id);
-        controls.append(action(t('Reject plan', 'Từ chối kế hoạch'), () => actions.decide(run, false), false, locked),
-            action(t('Approve & run', 'Duyệt & chạy'), () => actions.decide(run, true), true, locked));
+        controls.append(action(translate('team_view_reject_plan'), () => actions.decide(run, false), false, locked),
+            action(translate('team_view_approve_run'), () => actions.decide(run, true), true, locked));
         if (!panel) header.append(eyebrow, goal, lead, notice);
         header.append(controls);
     } else {
         if (['queued', 'running', 'waiting-approval', 'blocked'].includes(run.status)) {
-            controls.append(action(t('Stop run', 'Dừng nhóm'), () => actions.cancelRun(run), false, actions.busy));
+            controls.append(action(translate('team_view_stop_run'), () => actions.cancelRun(run), false, actions.busy));
         }
         if (run.status === 'interrupted' && actions.canResume) {
-            controls.append(action(t('Resume queue', 'Tiếp tục hàng đợi'), () => actions.resume(run), false, actions.busy));
+            controls.append(action(translate('team_view_resume_queue'), () => actions.resume(run), false, actions.busy));
         }
         if (['completed', 'failed', 'interrupted', 'report-ready'].includes(run.status) && actions.canReport && !run.reportSessionId) {
-            controls.append(action(t('Generate report', 'Tạo báo cáo'), () => actions.report(run), true, actions.busy));
+            controls.append(action(translate('team_view_generate_report'), () => actions.report(run), true, actions.busy));
         }
 
         if (run.reportSessionId && actions.canStopReport && actions.reportRunning(run)) {
-            controls.append(action(t('Stop report', 'Dừng báo cáo'), () => actions.stopReport(run), false, actions.busy));
+            controls.append(action(translate('team_view_stop_report'), () => actions.stopReport(run), false, actions.busy));
         }
         header.append(eyebrow, goal, lead, controls);
     }
@@ -179,7 +179,7 @@ export function renderRun(snapshot: TeamSnapshot, roster: TeamRoster, actions: T
     const tasks = [...(snapshot.tasks || [])].sort((left, right) => left.position - right.position);
     const completed = tasks.filter(task => ['completed', 'report-ready', 'acknowledged'].includes(task.status)).length;
     const heading = node('div', 'team-section-heading');
-    heading.append(node('h3', '', t('Tasks', 'Tác vụ')), node('span', 'team-muted', completed + '/' + tasks.length + ' ' + t('complete', 'hoàn thành')));
+    heading.append(node('h3', '', translate('team_view_tasks')), node('span', 'team-muted', completed + '/' + tasks.length + ' ' + translate('team_view_complete')));
     const list = node('div', 'team-task-list');
     list.append(...tasks.map(task => taskRow(task, snapshot, roster, actions)));
     const history = actions.revision.history(snapshot, id => agentName(id, roster));

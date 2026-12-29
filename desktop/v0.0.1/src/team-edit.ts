@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { translate } from './i18n.js';
 import { setupElement as node } from './setup-elements.js';
 import { key, type EditReview, type TeamBinding, type TeamTask, type TeamAttempt, type TeamApproval } from './team-client.js';
 import { action } from './team-view.js';
@@ -23,11 +23,11 @@ interface DraftFile {
 }
 
 const approvalLabels = (): Record<TeamApproval['status'], string> => ({
-    proposed: t('Review required', 'Cần xem xét'), approved: t('Approved', 'Đã duyệt'),
-    rejected: t('Rejected', 'Đã từ chối'), revoked: t('Revoked', 'Đã thu hồi'),
-    consumed: t('Applying', 'Đang áp dụng'), applied: t('Applied', 'Đã áp dụng'),
-    'apply-failed': t('Apply failed', 'Áp dụng thất bại'),
-    'recovery-required': t('Manual recovery required', 'Cần phục hồi thủ công'),
+    proposed: translate('team_edit_review_required'), approved: translate('team_edit_approved'),
+    rejected: translate('team_edit_rejected'), revoked: translate('team_edit_revoked'),
+    consumed: translate('team_edit_applying'), applied: translate('team_edit_applied'),
+    'apply-failed': translate('team_edit_apply_failed'),
+    'recovery-required': translate('team_edit_manual_recovery_required'),
 });
 
 function label(text: string, control: HTMLElement): HTMLLabelElement {
@@ -62,7 +62,7 @@ function validReview(review: EditReview, approval: TeamApproval): boolean {
 function diffStats(additions: number, deletions: number): HTMLElement {
     const stats = node('span', 'team-diff-stats');
     stats.append(node('span', 'team-diff-added', '+' + additions), node('span', 'team-diff-removed', '−' + deletions));
-    stats.setAttribute('aria-label', t(`${additions} lines added, ${deletions} lines removed`, `Thêm ${additions} dòng, xóa ${deletions} dòng`));
+    stats.setAttribute('aria-label', translate('team_edit_additions_lines_added_deletions_lines_removed', { additions, deletions }));
     return stats;
 }
 
@@ -86,10 +86,10 @@ function reviewPanel(review: EditReview, approval: TeamApproval): HTMLElement {
         deletions: counts.deletions + item.diff.deletions,
     }), { additions: 0, deletions: 0 });
     const summary = node('div', 'team-diff-summary');
-    summary.append(node('strong', '', files.length === 1 ? t('1 changed file', '1 tệp thay đổi') : t(`${files.length} changed files`, `${files.length} tệp thay đổi`)),
+    summary.append(node('strong', '', files.length === 1 ? translate('team_edit_1_changed_file') : translate('team_edit_filescount_changed_files', { filesCount: files.length })),
         diffStats(total.additions, total.deletions));
     const scope = node('p', 'team-diff-scope');
-    scope.append(node('span', '', t('Scope: ', 'Phạm vi: ')), node('code', '', approval.canonicalRoot || t('Registered project workspace', 'Workspace dự án đã đăng ký')));
+    scope.append(node('span', '', translate('team_edit_scope')), node('code', '', approval.canonicalRoot || translate('team_edit_registered_project_workspace')));
     preview.append(summary, scope);
 
     for (const { file, diff } of files) {
@@ -98,7 +98,7 @@ function reviewPanel(review: EditReview, approval: TeamApproval): HTMLElement {
         heading.append(node('strong', '', file.path), diffStats(diff.additions, diff.deletions));
         const text = node('pre', 'team-unified-diff');
         text.tabIndex = 0;
-        text.setAttribute('aria-label', t('Full diff for ', 'Toàn bộ thay đổi của ') + file.path);
+        text.setAttribute('aria-label', translate('team_edit_full_diff_for') + file.path);
         const beforeStart = diff.beforeLines ? 1 : 0;
         const afterStart = diff.afterLines ? 1 : 0;
         text.append(node('span', 'team-diff-hunk', `@@ -${beforeStart},${diff.beforeLines} +${afterStart},${diff.afterLines} @@`));
@@ -107,13 +107,12 @@ function reviewPanel(review: EditReview, approval: TeamApproval): HTMLElement {
         preview.append(section);
     }
 
-    const hash = node('p', 'team-muted team-diff-hash', t('Approval binds the exact snapshot: ', 'Phê duyệt ràng buộc đúng bản thay đổi: ') + approval.changeHash);
+    const hash = node('p', 'team-muted team-diff-hash', translate('team_edit_approval_binds_the_exact_snapshot') + approval.changeHash);
     if (files.some(({ file }) => file.before.includes('\r') || file.after.includes('\r'))) {
-        preview.append(node('p', 'team-field-hint', t('␍ denotes a carriage return.', '␍ biểu thị ký tự CR.')));
+        preview.append(node('p', 'team-field-hint', translate('team_edit_denotes_a_carriage_return')));
     }
     preview.append(hash, node('p', 'team-field-hint',
-        t('Only the listed existing files can change. Providers remain read-only; approval and Apply are separate actions. A conflict can require manual recovery.',
-            'Chỉ các tệp hiện có trong danh sách được thay đổi. Provider vẫn chỉ đọc; duyệt và áp dụng là hai thao tác riêng. Xung đột có thể cần phục hồi thủ công.')));
+        translate('team_edit_only_the_listed_existing_files_can_change')));
     return preview;
 }
 
@@ -148,7 +147,7 @@ export class TeamEdit {
     proposal(task: TeamTask, attempt: TeamAttempt | undefined): HTMLElement | undefined {
         if (!attempt || task.status !== 'completed' || attempt.status !== 'completed' || !this.available) return;
         if (!this.supported) return node('p', 'team-edit-unavailable',
-            t('Reviewed workspace edits are unavailable on this platform.', 'Sửa workspace có duyệt không được hỗ trợ trên nền tảng này.'));
+            translate('team_edit_reviewed_workspace_edits_are_unavailable_on_this'));
 
         const draft = this.forms.get(attempt.id);
         if (draft) return draft;
@@ -157,16 +156,15 @@ export class TeamEdit {
         const files: DraftFile[] = [];
         const list = node('div', 'team-edit-draft-files');
         const form = node('form', 'team-edit-form-body');
-        const request = action(t('Create review', 'Tạo bản xem xét'), () => {});
+        const request = action(translate('team_edit_create_review'), () => {});
         request.type = 'submit';
-        const add = action(t('Add file', 'Thêm tệp'), addFile);
+        const add = action(translate('team_edit_add_file'), addFile);
         const summary = node('span', 'team-muted');
         const controls = node('div', 'team-edit-draft-controls');
         controls.append(add, summary, request);
-        const hint = node('p', 'team-field-hint', t('Up to 8 existing text files in this project. Enter relative paths and complete replacement content. No writing before approval.',
-            'Tối đa 8 tệp văn bản hiện có trong dự án. Nhập đường dẫn tương đối và toàn bộ nội dung thay thế. Chưa ghi tệp trước khi duyệt.'));
+        const hint = node('p', 'team-field-hint', translate('team_edit_up_to8_existing_text_files_in'));
         form.append(list, hint, controls);
-        element.append(node('summary', '', t('Propose reviewed edits', 'Đề xuất sửa có duyệt')), form);
+        element.append(node('summary', '', translate('team_edit_propose_reviewed_edits')), form);
 
         const validate = () => {
             const bytes = files.map(file => encoder.encode(file.replacement.value).length);
@@ -176,7 +174,7 @@ export class TeamEdit {
             request.disabled = busy || paths.some(path => !path) || new Set(paths).size !== paths.length
                 || bytes.some(count => count > MAX_TEXT_BYTES) || total > MAX_TOTAL_BYTES;
             add.disabled = busy || files.length === MAX_FILES;
-            summary.textContent = t(`${files.length}/${MAX_FILES} files`, `${files.length}/${MAX_FILES} tệp`);
+            summary.textContent = translate('team_edit_filescount_maxfiles_files', { filesCount: files.length, MAX_FILES });
             for (const file of files) {
                 file.path.disabled = busy;
                 file.replacement.disabled = busy;
@@ -196,18 +194,18 @@ export class TeamEdit {
             path.maxLength = 1024;
             const replacement = node('textarea', 'team-goal');
             replacement.rows = 4;
-            replacement.placeholder = t('Exact replacement content', 'Toàn bộ nội dung thay thế chính xác');
+            replacement.placeholder = translate('team_edit_exact_replacement_content');
             const file = { element: row, path, replacement };
-            const remove = action(t('Remove file', 'Bỏ tệp'), () => {
+            const remove = action(translate('team_edit_remove_file'), () => {
                 if (files.length === 1) return;
                 files.splice(files.indexOf(file), 1);
                 row.remove();
                 validate();
             });
             const header = node('div', 'team-edit-draft-header');
-            header.append(node('strong', '', t('File change', 'Thay đổi tệp')), remove);
-            row.append(header, label(t('Relative file path', 'Đường dẫn tệp tương đối'), path),
-                label(t('Replacement', 'Nội dung thay thế'), replacement));
+            header.append(node('strong', '', translate('team_edit_file_change')), remove);
+            row.append(header, label(translate('team_edit_relative_file_path'), path),
+                label(translate('team_edit_replacement'), replacement));
             path.addEventListener('input', validate);
             replacement.addEventListener('input', validate);
             files.push(file);
@@ -238,37 +236,33 @@ export class TeamEdit {
     approval(approval: TeamApproval): HTMLElement {
         const row = node('div', 'team-approval-row');
         row.dataset.approvalId = approval.id;
-        row.append(node('strong', '', t('Workspace edit', 'Sửa workspace')),
-            node('span', 'team-muted', approvalLabels()[approval.status] || t('Unknown status', 'Trạng thái không rõ')));
+        row.append(node('strong', '', translate('team_edit_workspace_edit')),
+            node('span', 'team-muted', approvalLabels()[approval.status] || translate('team_edit_unknown_status')));
         if (!['proposed', 'approved'].includes(approval.status)) {
             this.reviews.delete(approval.id);
             this.reviewed.delete(approval.id);
             this.uncertain.delete(approval.id);
             this.invalidated.delete(approval.id);
             if (approval.status === 'recovery-required') row.append(node('p', 'team-task-error',
-                t('Stop and inspect the affected files and recovery data. Do not apply again.', 'Dừng lại và kiểm tra các tệp bị ảnh hưởng cùng dữ liệu phục hồi. Không áp dụng lại.')));
+                translate('team_edit_stop_and_inspect_the_affected_files_and')));
             if (approval.status === 'apply-failed') row.append(node('p', 'team-task-error',
-                t('The approved changes were not confirmed applied. Review the current workspace before proposing a new edit.',
-                    'Chưa xác nhận áp dụng thay đổi đã duyệt. Kiểm tra workspace hiện tại trước khi đề xuất thay đổi mới.')));
+                translate('team_edit_the_approved_changes_were_not_confirmed_applied')));
             return row;
         }
         if (!this.supported) {
-            row.append(node('p', 'team-muted', t('Exact edit review or safe workspace writes are unavailable here.',
-                'Chưa có bản xem xét chính xác hoặc không hỗ trợ ghi tệp an toàn.')));
+            row.append(node('p', 'team-muted', translate('team_edit_exact_edit_review_or_safe_workspace_writes')));
             return row;
         }
 
         const busy = this.busy.has(approval.id);
-        const revoke = () => action(t('Cancel approval', 'Hủy phê duyệt'), () => void this.revoke(approval), false, busy);
+        const revoke = () => action(translate('team_edit_cancel_approval'), () => void this.revoke(approval), false, busy);
         if (this.uncertain.has(approval.id)) {
-            row.append(node('p', 'team-task-error', t('The current approval status could not be verified. Refresh before taking another action.',
-                'Chưa xác minh được trạng thái phê duyệt. Hãy tải lại trước khi thao tác.')),
-                action(t('Refresh status', 'Tải lại trạng thái'), () => void this.refreshStatus(approval), false, busy));
+            row.append(node('p', 'team-task-error', translate('team_edit_the_current_approval_status_could_not_be')),
+                action(translate('team_edit_refresh_status'), () => void this.refreshStatus(approval), false, busy));
             return row;
         }
         if (this.invalidated.has(approval.id)) {
-            row.append(node('p', 'team-task-error', t('Apply was not confirmed. Do not reuse this approval; review the current files and create a new proposal.',
-                'Chưa xác nhận áp dụng. Không dùng lại phê duyệt này; kiểm tra tệp hiện tại và tạo đề xuất mới.')));
+            row.append(node('p', 'team-task-error', translate('team_edit_apply_was_not_confirmed_do_not_reuse')));
             if (approval.status === 'approved' && this.binding.RevokeTeamEdit) row.append(revoke());
             return row;
         }
@@ -277,14 +271,13 @@ export class TeamEdit {
         if (expired) {
             this.reviews.delete(approval.id);
             this.reviewed.delete(approval.id);
-            row.append(node('p', 'team-task-error', t('This review has expired. Create a fresh review before applying changes.',
-                'Bản xem xét đã hết hạn. Tạo bản mới trước khi áp dụng thay đổi.')));
+            row.append(node('p', 'team-task-error', translate('team_edit_this_review_has_expired_create_a_fresh')));
             return row;
         }
         const review = this.reviews.get(approval.id);
         if (!review || !validReview(review, approval)) {
             this.reviewed.delete(approval.id);
-            row.append(action(t('Review changes', 'Xem thay đổi'), () => void this.loadReview(approval), false, busy));
+            row.append(action(translate('team_edit_review_changes'), () => void this.loadReview(approval), false, busy));
             return row;
         }
 
@@ -294,12 +287,12 @@ export class TeamEdit {
         checkbox.type = 'checkbox';
         checkbox.checked = this.reviewed.get(approval.id) === approval.changeHash;
         checkbox.disabled = busy;
-        const ackLabel = t('I reviewed all changed files and the project scope.', 'Tôi đã xem tất cả tệp thay đổi và phạm vi dự án.');
+        const ackLabel = translate('team_edit_i_reviewed_all_changed_files_and_the');
         acknowledgment.append(checkbox, node('span', '', ackLabel));
 
         const controls = node('div', 'team-edit-review-actions');
         const approved = approval.status === 'approved';
-        const confirm = action(approved ? t('Apply approved edits', 'Áp dụng thay đổi đã duyệt') : t('Approve changes', 'Duyệt thay đổi'),
+        const confirm = action(approved ? translate('team_edit_apply_approved_edits') : translate('team_edit_approve_changes'),
             () => {
                 if (this.reviewed.get(approval.id) !== approval.changeHash || Date.parse(approval.expiresAt) <= Date.now()) return;
                 if (approved) void this.apply(approval);
@@ -310,7 +303,7 @@ export class TeamEdit {
             else this.reviewed.delete(approval.id);
             confirm.disabled = busy || !checkbox.checked;
         });
-        if (!approved) controls.append(action(t('Reject changes', 'Từ chối thay đổi'), () => void this.decide(approval, false), false, busy));
+        if (!approved) controls.append(action(translate('team_edit_reject_changes'), () => void this.decide(approval, false), false, busy));
         else if (this.binding.RevokeTeamEdit) controls.append(revoke());
         controls.append(confirm);
         row.append(acknowledgment, controls);
@@ -324,7 +317,7 @@ export class TeamEdit {
         this.hooks.changed();
         try {
             const review = await this.binding.GetTeamEdit!({ runId: approval.runId, approvalId: approval.id });
-            if (!validReview(review, approval) || review.status !== approval.status) throw new Error(t('The edit review does not match the pending approval.', 'Bản xem xét không khớp phê duyệt đang chờ.'));
+            if (!validReview(review, approval) || review.status !== approval.status) throw new Error(translate('team_edit_the_edit_review_does_not_match_the'));
             this.reviewed.delete(approval.id);
             this.reviews.set(approval.id, review);
         } catch (error) {
