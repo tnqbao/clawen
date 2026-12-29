@@ -1,4 +1,4 @@
-# Clawen 0.0.2 — local agent workspace
+# Clawen 0.0.3 — local agent workspace
 
 Clawen connects installed agent CLIs to a Wails desktop chat and 2.5D office.
 The same Go/TypeScript project directory is retained from 0.0.1; the version
@@ -25,7 +25,7 @@ lives in package metadata rather than a duplicate source tree.
 
 The chat runtime uses conservative read-only/plan provider modes. It does not
 grant arbitrary agent writes, bypass approvals, install or authenticate CLI
-tools, orchestrate a team, or provision remote worktrees. See
+tools, or provision remote worktrees. V0.0.3 adds explicit project team proposals, approval, isolated read-only provider attempts, durable status and reports. Reviewed single-file edits are available only on supported Linux filesystems after explicit approval; Windows remains read-only. See
 [provider notes](internal/agentcli/README.md) and [terminal notes](docs/local-terminal.md).
 
 ## Build and run
@@ -41,7 +41,7 @@ npm ci
 For iterative Linux review, use `./build.sh --desktop /path/to/review-profile`.
 This replaces the same user-local executable and Desktop/application-menu
 shortcut on every successful build (no sudo). Reuse the same profile path to
-retain chats and settings; close the review app before replacing it, then launch
+retain chats and settings. For an isolated trial on either OS, launch the binary with `--review-profile /absolute/path` (Windows uses an absolute native path); the app keeps its separate database there. Close the review app before replacing it, then launch
 Clawen from the Desktop. The source-only build remains available for CI and
 packaging.
 
@@ -49,7 +49,7 @@ Debian package (optional; resource conversion also requires Pillow):
 `./packaging/build-deb.sh`.
 
 Windows amd64 portable cross-build from Linux: `./packaging/build-windows.sh`.
-This emits the executable and SHA256SUMS in `build/windows-0.0.2/`; Windows must
+This emits the executable and SHA256SUMS in `build/windows-0.0.3/`; Windows must
 have the Edge WebView2 runtime. The optional `--installer` flag additionally
 builds the NSIS setup executable if NSIS is available.
 

@@ -1,3 +1,4 @@
+import { APP_VERSION } from './version.js';
 import { locale, t, type Locale } from './i18n.js';
 import { activeTheme, setTheme, themeLabel, THEMES } from './theme.js';
 import { mountLayoutSettings, type LayoutSettingsController } from './layout-settings.js';
@@ -148,7 +149,7 @@ export class ProviderSettings {
         const logo = node('img');
         logo.src = 'logo-mark.png';
         logo.alt = '';
-        footer.append(logo, node('span', '', 'Clawen · v0.0.2'));
+        footer.append(logo, node('span', '', `Clawen · v${APP_VERSION}`));
         rail.append(back, searchBox, navigation, footer);
 
         const main = node('section', 'provider-settings-main');
@@ -358,7 +359,7 @@ export class ProviderSettings {
         ));
 
         this.settingGroup(t('Application', 'Ứng dụng'),
-            this.row('Clawen', 'Local AI agent workspace', node('span', 'setup-muted', 'v0.0.2')),
+            this.row('Clawen', 'Local AI agent workspace', node('span', 'setup-muted', `v${APP_VERSION}`)),
             this.row(t('Language', 'Ngôn ngữ'), t('Choose the app interface language.', 'Chọn ngôn ngữ giao diện ứng dụng.'), language));
         this.settingGroup(t("Workspace", 'Không gian làm việc'),
             this.row('AI Providers', t("Connect to agent CLIs installed on this computer.", 'Kết nối với CLI agent đã cài trên máy.'), providers),
