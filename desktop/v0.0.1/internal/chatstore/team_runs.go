@@ -205,7 +205,7 @@ func (s *Store) DecideTeamRun(ctx context.Context, input teamdomain.RunDecision)
 	}
 
 	if input.Approve && run.ProjectRouted {
-		tasks, err := teamList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
+		tasks, err := queryList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
 		if err != nil {
 			return empty, err
 		}
@@ -229,7 +229,7 @@ func (s *Store) DecideTeamRun(ctx context.Context, input teamdomain.RunDecision)
 	}
 
 	if input.Approve {
-		tasks, err := teamList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
+		tasks, err := queryList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
 		if err != nil {
 			return empty, err
 		}

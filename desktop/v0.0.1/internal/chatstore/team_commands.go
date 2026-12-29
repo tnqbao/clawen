@@ -169,7 +169,7 @@ func (s *Store) CancelTeamRun(ctx context.Context, input teamdomain.RunCommand) 
 
 	// Descendant events are in the same transaction; no late completion can
 	// overwrite a cancelled attempt or move a cancelled batch back to running.
-	tasks, err := teamList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
+	tasks, err := queryList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
 	if err != nil {
 		return empty, err
 	}
@@ -194,7 +194,7 @@ func (s *Store) RecoverTeamInterrupted(ctx context.Context) (int64, error) {
 	}
 	defer tx.Rollback()
 
-	attempts, err := teamList(ctx, tx, "SELECT "+teamAttemptColumns+" FROM task_attempts WHERE status IN ('running','waiting-approval') ORDER BY run_id,task_id,number", scanTeamAttempt)
+	attempts, err := queryList(ctx, tx, "SELECT "+teamAttemptColumns+" FROM task_attempts WHERE status IN ('running','waiting-approval') ORDER BY run_id,task_id,number", scanTeamAttempt)
 	if err != nil {
 		return 0, err
 	}
@@ -202,7 +202,7 @@ func (s *Store) RecoverTeamInterrupted(ctx context.Context) (int64, error) {
 	if err := revokeApprovals(ctx, tx, "UPDATE workspace_approvals SET status='revoked',updated_at=? WHERE status IN ('proposed','approved') RETURNING "+teamApprovalColumns, []any{now}, now); err != nil {
 		return 0, err
 	}
-	consumed, err := teamList(ctx, tx, "SELECT "+teamApprovalColumns+" FROM workspace_approvals WHERE status='consumed'", scanTeamApproval)
+	consumed, err := queryList(ctx, tx, "SELECT "+teamApprovalColumns+" FROM workspace_approvals WHERE status='consumed'", scanTeamApproval)
 	if err != nil {
 		return 0, err
 	}

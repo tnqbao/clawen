@@ -88,7 +88,7 @@ func (s *Store) ListLeadTeamRuns(ctx context.Context, requests []LeadPageRequest
 		ids = append(ids, req.SessionID)
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	transcripts, err := teamList(ctx, s.db, "SELECT DISTINCT lead_session_id FROM team_runs WHERE lead_session_id IN ("+marks+")", func(row scanner) (string, error) {
+	transcripts, err := queryList(ctx, s.db, "SELECT DISTINCT lead_session_id FROM team_runs WHERE lead_session_id IN ("+marks+")", func(row scanner) (string, error) {
 		var id string
 		err := row.Scan(&id)
 		return id, err
@@ -125,17 +125,29 @@ func (s *Store) TeamSnapshots(ctx context.Context, ids []string) ([]teamdomain.S
 	if len(ids) == 0 {
 		return []teamdomain.Snapshot{}, nil
 	}
-	args, marks, err := queryIDs(ids, MaxTeamSnapshotBatch)
-	if err != nil {
-		return nil, err
-	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
 
-	runs, err := teamList(ctx, tx, "SELECT "+teamRunColumns+" FROM team_runs WHERE id IN ("+marks+")", scanTeamRun, args...)
+	defer tx.Rollback()
+	snapshots, err := loadTeamSnapshots(ctx, tx, ids, approvalSummary)
+	if err != nil {
+		return nil, err
+	}
+
+	return snapshots, tx.Commit()
+}
+
+// loadTeamSnapshots assembles both single and batched views in one consistent
+// transaction owned by the caller. Review payloads are private by default.
+func loadTeamSnapshots(ctx context.Context, db teamReader, ids []string, projection reviewProjection) ([]teamdomain.Snapshot, error) {
+	args, marks, err := queryIDs(ids, MaxTeamSnapshotBatch)
+	if err != nil {
+		return nil, err
+	}
+
+	runs, err := queryList(ctx, db, "SELECT "+teamRunColumns+" FROM team_runs WHERE id IN ("+marks+")", scanTeamRun, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +158,7 @@ func (s *Store) TeamSnapshots(ctx context.Context, ids []string) ([]teamdomain.S
 	for _, run := range runs {
 		byID[run.ID] = &teamdomain.Snapshot{Run: run, Tasks: []teamdomain.Task{}, Attempts: []teamdomain.Attempt{}, Approvals: []teamdomain.Approval{}, Revisions: []teamdomain.PlanRevision{}}
 	}
-	tasks, err := teamList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id IN ("+marks+") ORDER BY run_id,position", scanTeamTask, args...)
+	tasks, err := queryList(ctx, db, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id IN ("+marks+") ORDER BY run_id,position", scanTeamTask, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +173,7 @@ func (s *Store) TeamSnapshots(ctx context.Context, ids []string) ([]teamdomain.S
 		snap.Tasks = append(snap.Tasks, task)
 	}
 	type dependencyRow struct{ id, target string }
-	deps, err := teamList(ctx, tx, "SELECT task_id,depends_on_id FROM team_task_dependencies WHERE run_id IN ("+marks+") ORDER BY task_id,depends_on_id", func(row scanner) (dependencyRow, error) {
+	deps, err := queryList(ctx, db, "SELECT task_id,depends_on_id FROM team_task_dependencies WHERE run_id IN ("+marks+") ORDER BY task_id,depends_on_id", func(row scanner) (dependencyRow, error) {
 		var d dependencyRow
 		err := row.Scan(&d.id, &d.target)
 		return d, err
@@ -177,7 +189,7 @@ func (s *Store) TeamSnapshots(ctx context.Context, ids []string) ([]teamdomain.S
 		task := &byID[pos.runID].Tasks[pos.index]
 		task.Dependencies = append(task.Dependencies, dep.target)
 	}
-	attempts, err := teamList(ctx, tx, "SELECT "+teamAttemptColumns+" FROM task_attempts WHERE run_id IN ("+marks+") ORDER BY run_id,task_id,number", scanTeamAttempt, args...)
+	attempts, err := queryList(ctx, db, "SELECT "+teamAttemptColumns+" FROM task_attempts WHERE run_id IN ("+marks+") ORDER BY run_id,task_id,number", scanTeamAttempt, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -185,9 +197,9 @@ func (s *Store) TeamSnapshots(ctx context.Context, ids []string) ([]teamdomain.S
 		byID[item.RunID].Attempts = append(byID[item.RunID].Attempts, item)
 	}
 
-	// Keep the scan shape, substituting empty private columns at SQL boundary.
-	columns := strings.Replace(teamApprovalColumns, "review_json,canonical_root", "'', ''", 1)
-	approvals, err := teamList(ctx, tx, "SELECT "+columns+" FROM workspace_approvals WHERE run_id IN ("+marks+") ORDER BY run_id,created_at,id", scanTeamApproval, args...)
+	// The projection explicitly selects or omits private review fields.
+	columns := projection.columns()
+	approvals, err := queryList(ctx, db, "SELECT "+columns+" FROM workspace_approvals WHERE run_id IN ("+marks+") ORDER BY run_id,created_at,id", scanTeamApproval, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +211,7 @@ func (s *Store) TeamSnapshots(ctx context.Context, ids []string) ([]teamdomain.S
 		id       string
 		revision teamdomain.PlanRevision
 	}
-	revisions, err := teamList(ctx, tx, "SELECT run_id,revision,goal,tasks_json,created_at FROM team_plan_revisions WHERE run_id IN ("+marks+") ORDER BY run_id,revision", func(row scanner) (revisionRow, error) {
+	revisions, err := queryList(ctx, db, "SELECT run_id,revision,goal,tasks_json,created_at FROM team_plan_revisions WHERE run_id IN ("+marks+") ORDER BY run_id,revision", func(row scanner) (revisionRow, error) {
 		var value revisionRow
 		revision, err := scanPlanRevisionPrefixed(row, &value.id)
 		value.revision = revision
@@ -216,7 +228,7 @@ func (s *Store) TeamSnapshots(ctx context.Context, ids []string) ([]teamdomain.S
 		id       string
 		sequence int64
 	}
-	sequences, err := teamList(ctx, tx, "SELECT run_id,MAX(sequence) FROM task_events WHERE run_id IN ("+marks+") GROUP BY run_id", func(row scanner) (sequenceRow, error) {
+	sequences, err := queryList(ctx, db, "SELECT run_id,MAX(sequence) FROM task_events WHERE run_id IN ("+marks+") GROUP BY run_id", func(row scanner) (sequenceRow, error) {
 		var value sequenceRow
 		err := row.Scan(&value.id, &value.sequence)
 		return value, err
@@ -231,7 +243,7 @@ func (s *Store) TeamSnapshots(ctx context.Context, ids []string) ([]teamdomain.S
 	for _, id := range ids {
 		result = append(result, *byID[id])
 	}
-	return result, tx.Commit()
+	return result, nil
 }
 
 // PendingTeamRuns reads one lightweight projection for all active runs.
@@ -264,7 +276,7 @@ func (s *Store) PendingTeamRuns(ctx context.Context, ids, occupied []string) ([]
 		 WHERE d.task_id=q.id AND dep.status<>'completed'))
 		FROM team_runs r WHERE r.id IN (` + marks + `) AND r.status IN ('queued','running')
 		AND EXISTS(SELECT 1 FROM team_tasks q WHERE q.run_id=r.id AND q.status='queued')`
-	return teamList(ctx, s.db, query, func(row scanner) (PendingTeamRun, error) {
+	return queryList(ctx, s.db, query, func(row scanner) (PendingTeamRun, error) {
 		var value PendingTeamRun
 		err := row.Scan(&value.ID, &value.Ready)
 		return value, err
@@ -287,5 +299,5 @@ func (s *Store) TeamEventsBatch(ctx context.Context, ids []string, after int64) 
 	query := `WITH ranked AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY run_id ORDER BY sequence) AS rn
 	  FROM task_events WHERE run_id IN (` + marks + `) AND sequence>?)
 	  SELECT ` + teamEventColumns + ` FROM ranked WHERE rn<=1000 ORDER BY sequence`
-	return teamList(ctx, s.db, query, scanTeamEvent, args...)
+	return queryList(ctx, s.db, query, scanTeamEvent, args...)
 }

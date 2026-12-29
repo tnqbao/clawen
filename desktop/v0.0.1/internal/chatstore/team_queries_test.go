@@ -70,14 +70,21 @@ func TestBatchSnapshotsMatchSingleAndOmitPrivateReview(t *testing.T) {
 	for i, id := range ids {
 		want, err := f.store.TeamSnapshot(ctx, id)
 		must(t, err)
-		for j := range want.Approvals {
-			want.Approvals[j].ReviewJSON = ""
-			want.Approvals[j].CanonicalRoot = ""
+		for _, approval := range want.Approvals {
+			if approval.ReviewJSON != "" || approval.CanonicalRoot != "" {
+				t.Fatal("private review exposed in normal snapshot")
+			}
 		}
 		if !reflect.DeepEqual(batch[i], want) {
 			t.Fatalf("batch snapshot differs at %s: %+v != %+v", id, batch[i], want)
 		}
 	}
+	private, err := f.store.TeamSnapshotForEdit(ctx, first.Run.ID)
+	must(t, err)
+	if len(private.Approvals) != 1 || private.Approvals[0].ReviewJSON != request.ReviewJSON || private.Approvals[0].CanonicalRoot != request.CanonicalRoot {
+		t.Fatal("edit projection did not preserve exact private review")
+	}
+
 	events, err := f.store.TeamEventsBatch(ctx, ids, 0)
 	must(t, err)
 	for _, id := range ids {

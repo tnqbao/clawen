@@ -228,7 +228,7 @@ func updateApproval(ctx context.Context, tx *sql.Tx, id string, status teamdomai
 }
 
 func revokeApprovals(ctx context.Context, tx *sql.Tx, statement string, args []any, now int64) error {
-	approvals, err := teamList(ctx, tx, statement, scanTeamApproval, args...)
+	approvals, err := queryList(ctx, tx, statement, scanTeamApproval, args...)
 	if err != nil {
 		return err
 	}

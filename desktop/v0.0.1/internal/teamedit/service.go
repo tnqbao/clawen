@@ -27,7 +27,7 @@ var (
 )
 
 type Store interface {
-	TeamSnapshot(context.Context, string) (teamdomain.Snapshot, error)
+	TeamSnapshotForEdit(context.Context, string) (teamdomain.Snapshot, error)
 	GetWorkspace(context.Context, string) (chatstore.Workspace, error)
 	CreateTeamApproval(context.Context, teamdomain.ApprovalRequest) (teamdomain.Approval, error)
 	DecideTeamApproval(context.Context, teamdomain.ApprovalDecision) (teamdomain.Approval, error)
@@ -48,7 +48,7 @@ func (s *Service) Request(ctx context.Context, input Request) (Detail, error) {
 	if !s.Supported() {
 		return Detail{}, workspaceedit.ErrUnsupported
 	}
-	snapshot, err := s.store.TeamSnapshot(ctx, input.RunID)
+	snapshot, err := s.store.TeamSnapshotForEdit(ctx, input.RunID)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -187,7 +187,7 @@ func (s *Service) load(ctx context.Context, input Lookup) (teamdomain.Approval, 
 	if !s.Supported() {
 		return teamdomain.Approval{}, workspaceedit.BatchReview{}, workspaceedit.Scope{}, workspaceedit.ErrUnsupported
 	}
-	snapshot, err := s.store.TeamSnapshot(ctx, input.RunID)
+	snapshot, err := s.store.TeamSnapshotForEdit(ctx, input.RunID)
 	if err != nil {
 		return teamdomain.Approval{}, workspaceedit.BatchReview{}, workspaceedit.Scope{}, err
 	}
