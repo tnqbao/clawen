@@ -4,6 +4,7 @@ import type { StoredAgent, StoredWorkspace } from './roster-client.js';
 import { setupElement as node } from './setup-elements.js';
 import { key, subscribeToTeam, teamBinding, type PlanRequest, type TeamBinding, type TeamRun, type TeamSnapshot, type TeamTask } from './team-client.js';
 import { action, statusBadge } from './team-view.js';
+import { TeamRevision } from './team-revision.js';
 import { teamProjectWorkspace } from './team-form.js';
 
 type ProjectAgent = StoredAgent & { role?: string; skillIds?: string[] };
@@ -35,6 +36,7 @@ const teamRole = (agent: AgentIdentity): string => (agent as AgentIdentity & { t
 
 export class LeadChat {
     private readonly binding?: LeadBinding;
+    private readonly revision: TeamRevision;
     private roster = new Map<string, ProjectAgent[] | null>();
     private rosterErrors = new Map<string, string>();
     private modes = new Map<string, Mode>();
@@ -55,6 +57,7 @@ export class LeadChat {
         private readonly notify: (message: string) => void,
     ) {
         const binding = runtime as LeadBinding;
+        this.revision = new TeamRevision(binding, { accept: snapshot => { this.accept(snapshot); this.schedule(); }, changed: this.changed });
         if (teamBinding() && typeof binding.ListProjectAgents === 'function' && typeof binding.RequestProjectPlan === 'function') this.binding = binding;
     }
 
@@ -347,6 +350,9 @@ export class LeadChat {
         else card.append(node('small', '', completed + '/' + tasks.length + t(' assignments completed', ' tác vụ hoàn thành')));
         const names = new Map(agents.map(agent => [agent.id, agent]));
         const goals = new Map(tasks.map(task => [task.id, task.goal]));
+        const name = (id: string) => names.get(id)?.name || t('Unavailable agent', 'Agent không khả dụng');
+        const revisionPanel = this.revision.panel(snapshot);
+        const busy = this.busy.has(run.id) || this.revision.editing(run.id);
         for (const [index, task] of (tasks as ProjectTask[]).entries()) {
             const row = node('section', 'lead-plan-task');
             const worker = names.get(task.workerAgentId);
@@ -364,11 +370,16 @@ export class LeadChat {
             if (task.dependencies?.length) row.append(node('small', '', t('After: ', 'Sau: ') + task.dependencies.map(id => goals.get(id) || id).join(' · ')));
             const attempt = attempts.get(task.id);
             if (attempt?.sessionId) row.append(action(t('Conversation', 'Hội thoại'), () => this.open(attempt.sessionId)));
+            if (task.skipped) row.append(node('small', '', t('Skipped: ', 'Đã bỏ qua: ') + (task.skipReason || '')));
+            const skip = this.revision.skip(snapshot, task, busy);
+            if (skip) row.append(skip);
             if (task.error) row.append(node('p', 'team-task-error', task.error));
             card.append(row);
         }
         const controls = node('div', 'team-actions');
-        const busy = this.busy.has(run.id);
+        if (revisionPanel) card.append(revisionPanel);
+        const history = this.revision.history(snapshot, name);
+        if (history) card.append(history);
         const decide = (approve: boolean) => void this.command(run.id, () =>
             this.binding!.DecideTeamRun({ runId: run.id, revision: run.revision, approve, key: key() }));
         if (['queued', 'running', 'waiting-approval', 'blocked'].includes(run.status)) {
@@ -376,6 +387,8 @@ export class LeadChat {
                 this.binding!.CancelTeamRun({ runId: run.id, key: key() })), false, busy));
         }
         if (run.status === 'proposed') {
+            const revise = this.revision.control(snapshot, name, busy);
+            if (revise) controls.append(revise);
             controls.append(action(t('Approve plan', 'Duyệt kế hoạch'), () => decide(true), true, busy),
                 action(t('Reject', 'Từ chối'), () => decide(false), false, busy));
         }

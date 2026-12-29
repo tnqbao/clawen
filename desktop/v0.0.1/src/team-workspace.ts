@@ -5,6 +5,7 @@ import {
     type ProposalResult, type TeamRun, type TeamSnapshot,
 } from './team-client.js';
 import { TeamState } from './team-state.js';
+import { TeamRevision } from './team-revision.js';
 import { TeamEdit } from './team-edit.js';
 import { TeamPlanForm, workspaceName, type TeamRoster } from './team-form.js';
 import { TeamLauncher } from './team-launcher.js';
@@ -43,6 +44,7 @@ export class TeamWorkspace {
     private readonly newRun = button(t('New run', 'Tác vụ mới'), 'team-action');
     private readonly state: TeamState;
     private readonly edit: TeamEdit;
+    private readonly revision: TeamRevision;
     private readonly form: TeamPlanForm;
     private readonly launcher?: TeamLauncher;
     private roster: TeamRoster = { agents: [], projects: [], workspaces: [], providers: [] };
@@ -69,6 +71,7 @@ export class TeamWorkspace {
         }
 
         this.state = new TeamState(binding, () => this.render(), error => this.fail(error));
+        this.revision = new TeamRevision(binding, { accept: snapshot => { this.state.accept(snapshot); void this.state.afterCommand(snapshot.run.id, snapshot); }, changed: () => this.renderDetail() });
         this.edit = new TeamEdit(binding, { refresh: id => this.state.afterCommand(id), changed: () => this.renderDetail(), fail: error => this.fail(error) });
         this.form = new TeamPlanForm(input => void this.requestPlan(input), () => this.select(this.state.runs[0]?.id || ''));
 
@@ -309,7 +312,7 @@ export class TeamWorkspace {
                 canStopReport: typeof this.binding.CancelTeamReport === 'function',
                 reportRunning: run => !!run.reportSessionId && this.sessionStatuses.get(run.reportSessionId) === 'running',
                 stopReport: run => void this.command(run.id, () => this.binding.CancelTeamReport!(run.id)),
-                busy: this.busy, edit: this.edit,
+                busy: this.busy, edit: this.edit, revision: this.revision,
             }));
         }
 
