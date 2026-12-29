@@ -47,6 +47,25 @@ export function setTheme(mode: Theme): void {
     window.dispatchEvent(new CustomEvent<Theme>(THEME_CHANGE, { detail: mode }));
 }
 
+interface NativeThemeWindow extends Window {
+    go?: { main?: { Preview?: { SetWindowTheme(mode: Theme): Promise<void> } } };
+}
+
+let requestedNativeTheme: Theme | undefined;
+let nativeThemeQueue = Promise.resolve();
+
+// Only the workspace owns the native frame. Serialize binding requests so
+// a rapid sequence of toggles cannot leave the decoration on an older theme.
+export function syncNativeWindowTheme(mode: Theme): void {
+    const preview = (window as NativeThemeWindow).go?.main?.Preview;
+    if (typeof preview?.SetWindowTheme !== 'function' || requestedNativeTheme === mode) return;
+
+    requestedNativeTheme = mode;
+    nativeThemeQueue = nativeThemeQueue.then(() => preview.SetWindowTheme(mode)).catch(() => {
+        if (requestedNativeTheme === mode) requestedNativeTheme = undefined;
+    });
+}
+
 export function nextTheme(mode: Theme): Theme {
     return THEMES[(THEMES.indexOf(mode) + 1) % THEMES.length];
 }

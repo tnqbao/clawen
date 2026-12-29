@@ -10,7 +10,7 @@ import { installRosterControls } from './roster-dialog.js';
 import { mountPanelDrag, placePanel } from './panel-drag.js';
 import { OfficeWindowController } from './office-window-client.js';
 import { installTeamWorkspace } from './team-workspace.js';
-import { activeTheme, applyTheme, nextTheme, readTheme, setTheme, themeLabel, THEME_CHANGE } from './theme.js';
+import { activeTheme, applyTheme, nextTheme, readTheme, setTheme, syncNativeWindowTheme, themeLabel, THEME_CHANGE } from './theme.js';
 
 type Panel='conversations'|'office'|'chat';
 type Skin=AgentID;
@@ -466,6 +466,7 @@ $('chatOptions').addEventListener('click',()=>{
 $('closeDialog').addEventListener('click',()=>$<HTMLDialogElement>('settingsDialog').close());
 function syncTheme(): void {
     const mode = activeTheme();
+    syncNativeWindowTheme(mode);
     const next = themeLabel(nextTheme(mode));
     const label = translate('shell_switch_to_next_theme', { next });
     const button = $('themeButton');

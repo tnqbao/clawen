@@ -316,9 +316,14 @@ func (v *OfficeView) startup(ctx context.Context) {
 	go func() {
 		scanOfficeMessages[officeState](os.Stdin, func(state officeState) {
 			v.mu.Lock()
+			themeChanged := v.state.Theme != state.Theme
 			v.state = state
 			v.initOnce.Do(func() { close(v.loaded) })
 			v.mu.Unlock()
+
+			if themeChanged {
+				setNativeWindowTheme(state.Theme)
+			}
 
 			wailsruntime.EventsEmit(ctx, officeStateTopic, state)
 		})

@@ -23,3 +23,22 @@ func TestWindowFramePolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeThemePreference(t *testing.T) {
+	for _, test := range []struct {
+		mode        string
+		dark, valid bool
+	}{
+		{"light", false, true},
+		{"dark", true, true},
+		{"dracula", true, true},
+		{"", false, false},
+		{"system", false, false},
+	} {
+		dark, valid := nativeThemePreference(test.mode)
+		if dark != test.dark || valid != test.valid {
+			t.Errorf("nativeThemePreference(%q) = (%t, %t), want (%t, %t)",
+				test.mode, dark, valid, test.dark, test.valid)
+		}
+	}
+}
