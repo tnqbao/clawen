@@ -44,6 +44,7 @@ type Store interface {
 	TeamSnapshots(context.Context, []string) ([]teamdomain.Snapshot, error)
 	PendingTeamRuns(context.Context, []string, []string) ([]chatstore.PendingTeamRun, error)
 	TeamSnapshot(context.Context, string) (teamdomain.Snapshot, error)
+	TeamLastSequence(context.Context, string) (int64, error)
 	TeamEvents(context.Context, string, int64) ([]teamdomain.Event, error)
 	TeamEventsBatch(context.Context, []string, int64) ([]teamdomain.Event, error)
 	TeamOccupiedWorkers(context.Context) ([]string, error)

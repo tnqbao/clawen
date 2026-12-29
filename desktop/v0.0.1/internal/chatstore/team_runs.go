@@ -204,19 +204,18 @@ func (s *Store) DecideTeamRun(ctx context.Context, input teamdomain.RunDecision)
 		return empty, ErrConflict
 	}
 
-	if input.Approve && run.ProjectRouted {
-		tasks, err := queryList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
+	var tasks []teamdomain.Task
+	if input.Approve {
+		tasks, err = queryList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
 		if err != nil {
 			return empty, err
 		}
-		specs := make([]teamdomain.TaskSpec, 0, len(tasks))
-		for _, task := range tasks {
-			specs = append(specs, assignmentSpec(task))
-		}
-		if err = validateProjectAssignments(ctx, tx, run, specs); err != nil {
+
+		if err := validateApprovedAssignments(ctx, tx, run, tasks); err != nil {
 			return empty, err
 		}
 	}
+
 	now := teamNow()
 	if _, err = tx.ExecContext(ctx, "UPDATE team_runs SET status=?,updated_at=? WHERE id=?", status, now, run.ID); err != nil {
 		return empty, err
@@ -228,18 +227,26 @@ func (s *Store) DecideTeamRun(ctx context.Context, input teamdomain.RunDecision)
 		return empty, err
 	}
 
-	if input.Approve {
-		tasks, err := queryList(ctx, tx, "SELECT "+teamTaskColumns+" FROM team_tasks WHERE run_id=? ORDER BY position", scanTeamTask, run.ID)
-		if err != nil {
+	for _, task := range tasks {
+		if err := recordTeamEvent(ctx, tx, run.ID, task.ID, "", "task-queued", "", status, now); err != nil {
 			return empty, err
 		}
-		for _, task := range tasks {
-			if err := recordTeamEvent(ctx, tx, run.ID, task.ID, "", "task-queued", "", status, now); err != nil {
-				return empty, err
-			}
-		}
 	}
+
 	return commitTeamSnapshot(ctx, tx, run.ID)
+}
+
+func validateApprovedAssignments(ctx context.Context, tx *sql.Tx, run teamdomain.Run, tasks []teamdomain.Task) error {
+	if !run.ProjectRouted {
+		return nil
+	}
+
+	specs := make([]teamdomain.TaskSpec, 0, len(tasks))
+	for _, task := range tasks {
+		specs = append(specs, assignmentSpec(task))
+	}
+
+	return validateProjectAssignments(ctx, tx, run, specs)
 }
 
 func validateTeamSession(ctx context.Context, tx *sql.Tx, workspaceID, agentID, provider, sessionID, turnID string) error {
