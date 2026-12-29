@@ -83,8 +83,8 @@ func (s *Service) StartTeamTurn(ctx context.Context, input chatstore.SessionInpu
 	return session, turn, err
 }
 
-// TeamTurn returns only the exact durable assistant message. No synthetic
-// completion is inferred from an animation or from a temporary absence of IO.
+// TeamTurn retrieves the durable assistant status for the exact turn.
+// A running turn has no result yet; partial streaming output stays in chat.
 func (s *Service) TeamTurn(ctx context.Context, sessionID, turnID string) (chatstore.Message, error) {
 	s.lifecycle.RLock()
 	defer s.lifecycle.RUnlock()
@@ -92,16 +92,17 @@ func (s *Service) TeamTurn(ctx context.Context, sessionID, turnID string) (chats
 	if s.closed {
 		return chatstore.Message{}, ErrClosed
 	}
-	messages, err := s.store.ListMessages(ctx, sessionID)
+
+	message, err := s.store.TeamAssistantTurn(ctx, sessionID, turnID)
+	if errors.Is(err, chatstore.ErrNotFound) {
+		return chatstore.Message{}, ErrSession
+	}
+
 	if err != nil {
 		return chatstore.Message{}, ErrStorage
 	}
-	for _, message := range messages {
-		if message.Role == chatstore.RoleAssistant && message.TurnID == turnID {
-			return message, nil
-		}
-	}
-	return chatstore.Message{}, ErrSession
+
+	return message, nil
 }
 
 // CancelChat is the ordinary chat Stop entry point. Team attempts, plans and
