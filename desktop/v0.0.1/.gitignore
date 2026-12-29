@@ -52,3 +52,5 @@ frontend/composer-keyboard.js
 /frontend/i18n.js
 
 /frontend/panel-drag.js
+/frontend/office-window-client.js
+/frontend/office-window.js

@@ -1,0 +1,9 @@
+:root { color-scheme: light; --surface: #f7f7f7; --chrome: #fff; --text: #212722; --line: #ddd; --hover: #efefef; }
+:root[data-theme=dark] { color-scheme: dark; --surface: #25272b; --chrome: #24262c; --text: #eee; --line: #45464b; --hover: #33353b; }
+:root[data-theme=dracula] { color-scheme: dark; --surface: #282a36; --chrome: #282a36; --text: #f8f8f2; --line: #44475a; --hover: #44475a; }
+body { margin: 0; width: 100%; height: 100dvh; display: grid; grid-template-rows: 45px minmax(0, 1fr); font: 13px/1.5 system-ui, sans-serif; color: var(--text); background: var(--surface); overflow: hidden; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; background: var(--chrome); border-bottom: 1px solid var(--line); }
+button { font: inherit; color: inherit; background: var(--chrome); border: 1px solid var(--line); border-radius: 5px; padding: 3px 10px; cursor: pointer; }
+button:hover { background: var(--hover); }
+main { min-height: 0; display: grid; place-items: center; }
+iframe { border: 0; display: block; width: 100%; height: 100%; }
