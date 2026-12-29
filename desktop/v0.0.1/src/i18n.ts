@@ -18,10 +18,6 @@ export function locale(): Locale {
     return activeLocale;
 }
 
-export function t(english: string, vietnamese: string): string {
-    return locale() === 'vi' ? vietnamese : english;
-}
-
 export function translateFor(language: Locale, key: TranslationKey, params: Readonly<Record<string, string | number | undefined>> = {}): string {
     const template = translations[key][language];
     return template.replace(/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g, (match, name: string) =>
@@ -61,22 +57,6 @@ export function localizeStatic(root: Document | HTMLElement = document, language
         for (const attribute of attributes) {
             const key = node.getAttribute('data-i18n-' + attribute);
             if (key && Object.hasOwn(translations, key)) node.setAttribute(attribute, translateFor(language, key as TranslationKey));
-        }
-    }
-
-    if (language !== 'vi') return;
-
-    const selectors = ['[data-vi]', ...attributes.map(attribute => '[data-vi-' + attribute + ']')];
-    const nodes = [...root.querySelectorAll<HTMLElement>(selectors.join(','))];
-    if (root instanceof HTMLElement && root.matches(selectors.join(','))) nodes.unshift(root);
-
-    for (const node of nodes) {
-        const text = node.getAttribute('data-vi');
-        if (text !== null) node.textContent = text;
-
-        for (const attribute of attributes) {
-            const value = node.getAttribute('data-vi-' + attribute);
-            if (value !== null) node.setAttribute(attribute, value);
         }
     }
 }
