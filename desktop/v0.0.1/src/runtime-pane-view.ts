@@ -143,6 +143,18 @@ export function createPaneView(pane: ChatPane): PaneView {
     };
 }
 
+function updateTabClipping(strip: HTMLElement): void {
+    const lane = strip.getBoundingClientRect();
+    for (const tab of strip.querySelectorAll<HTMLElement>('.pane-tab')) {
+        const rect = tab.getBoundingClientRect();
+        const visibleWidth = Math.max(0, Math.min(lane.right, rect.right) - Math.max(lane.left, rect.left));
+        // A narrow sliver of the preceding tab may contain only its X.
+        // Keep its reserved slot but never expose an orphan close button.
+        tab.classList.toggle('tab-clipped', !tab.classList.contains('tab-active')
+            && visibleWidth < Math.min(80, rect.width / 2));
+    }
+}
+
 export function renderTabs(
     view: PaneView, pane: ChatPane, focused: boolean, paneCount: number,
     sessions: Map<string, ChatSession>, agents: AgentIdentity[],
@@ -164,6 +176,7 @@ export function renderTabs(
     // translates a conventional wheel into horizontal tab scrolling.
     if (!view.tabs.dataset.scrollBound) {
         view.tabs.dataset.scrollBound = 'true';
+        view.tabs.addEventListener('scroll', () => updateTabClipping(view.tabs), { passive: true });
         view.tabs.addEventListener('wheel', event => {
             if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)
                 || view.tabs.scrollWidth <= view.tabs.clientWidth) return;
@@ -232,6 +245,7 @@ export function renderTabs(
             else if (item.right > strip.right) view.tabs.scrollLeft += item.right - strip.right;
         }
     }
+    updateTabClipping(view.tabs);
 }
 
 function option(action: string, value: string, title: string, detail: string, selected: boolean): HTMLButtonElement {

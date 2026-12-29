@@ -239,6 +239,7 @@
 .pane-tab-close svg { width: 13px; height: 13px; stroke-width: 1.45; }
 .pane-tab.tab-active .pane-tab-close, .pane-tab:hover .pane-tab-close, .pane-tab:focus-within .pane-tab-close { opacity: 1; }
 .pane-tab .pane-tab-close:hover { color: var(--text); background: var(--hover); }
+.pane-tab.tab-clipped .pane-tab-close { visibility: hidden; pointer-events: none; }
 .pane-tab :is(.pane-tab-label,.pane-tab-close):focus-visible { outline-offset: -2px; }
 
 .pane-actions { display: flex; flex: none; align-items: center; padding: 0 2px; gap: 2px; }
