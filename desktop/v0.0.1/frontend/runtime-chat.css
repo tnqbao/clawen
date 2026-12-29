@@ -339,20 +339,19 @@
 .runtime-tool-row[data-tool-status=running] { color: var(--text); }
 .runtime-retry { min-height: 27px; padding: 4px 8px; margin-top: 7px; border: 1px solid var(--line); border-radius: 5px; font-size: 12px; }
 
-.runtime-welcome { max-width: 420px; width: 100%; text-align: center; padding: 12px 15px 20px; animation: welcome-in .2s ease-out; }
-.welcome-avatar, .welcome-logo { display: block; margin: 0 auto 11px; width: 48px; height: 48px; border-radius: 12px; object-fit: contain; }
-.runtime-welcome h2 { margin: 0 0 5px; font-size: 21px; font-weight: 600; letter-spacing: -.4px; }
+.runtime-welcome { max-width: 360px; width: 100%; margin: auto; text-align: center; padding: 12px; flex-shrink: 0; overflow-wrap: anywhere; animation: welcome-in .2s ease-out; }
+.welcome-avatar, .welcome-logo { display: block; margin: 0 auto 8px; width: 36px; height: 36px; border-radius: 9px; object-fit: contain; }
+.runtime-welcome h2 { margin: 0 0 3px; font-size: 16px; font-weight: 600; }
 .runtime-welcome p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .welcome-action { display: inline-flex; margin-top: 14px; min-height: 32px; align-items: center; padding: 7px 13px; border-radius: 7px; background: var(--accent); color: var(--action-text); }
 .welcome-action:hover { filter: brightness(.88); background: var(--accent); }
 @keyframes welcome-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-.chat-pane:has(.runtime-welcome) .pane-transcript { flex: 0 1 auto; margin-top: auto; padding-bottom: 0; }
-.chat-pane:has(.runtime-welcome) .transcript-inner { display: grid; place-items: center; }
-.chat-pane:has(.runtime-welcome) .pane-bottom { margin-bottom: auto; }
+.transcript-inner:has(.runtime-welcome) { display: flex; flex-direction: column; min-height: 100%; }
 
 /* Composer: one surface, no duplicated context or hidden primary action. */
 .pane-bottom { width: 100%; max-width: calc(var(--runtime-content-width) + 48px); margin-inline: auto; padding: 6px 24px 12px; flex: none; }
 .pane-status { display: flex; gap: 7px; align-items: center; min-height: 16px; font-size: 11px; margin: 0 2px 5px; color: var(--muted); }
+.pane-status > span:not(.session-dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-composer {
     border: 1px solid color-mix(in srgb, var(--muted) 25%, var(--line));
     border-radius: 14px;
@@ -454,30 +453,30 @@
 @container (max-width: 460px) {
     .pane-transcript { padding-inline: 12px; }
     .pane-bottom { padding: 5px 9px 8px; }
-    .pane-composer { padding: 8px; }
-    .pane-menu > summary, .pane-workspace-button { max-width: 116px; padding: 4px 6px; gap: 5px; }
-    .pane-draft { height: 39px; }
-    .runtime-welcome h2 { font-size: 18px; }
-    .welcome-avatar, .welcome-logo { width: 40px; height: 40px; margin-bottom: 8px; }
+    .pane-composer { padding: 8px; border-radius: 11px; }
+    .pane-composer-controls { position: relative; }
+    .pane-setup > .pane-menu, .pane-setup > .pane-workspace-button { flex: 1 1 0; min-width: 0; }
+    .pane-setup > .pane-menu > summary, .pane-setup > .pane-workspace-button {
+        max-width: none; width: 100%; padding: 4px 5px; gap: 4px;
+    }
+    .pane-setup > .pane-menu { position: static; }
+    .pane-setup .pane-options { left: 0; right: auto; width: min(216px, 100%); }
+    .pane-draft { height: 42px; }
+    .welcome-avatar, .welcome-logo { width: 32px; height: 32px; }
+    .runtime-welcome h2 { font-size: 15px; }
+    .pane-footer-context { gap: 4px; }
+    .pane-footer-provider { min-width: 0; flex-shrink: 1; }
+    .pane-footer-provider > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 @container (max-width: 390px) {
-    .pane-composer-controls:has(.pane-setup:not([hidden])) {
-        display: grid;
-        grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto;
-        gap: 4px 6px;
+    .pane-setup > .pane-menu > summary .control-chevron, .pane-setup > .pane-workspace-button .control-chevron {
+        display: none;
     }
-    .pane-setup:not([hidden]) { display: contents; }
-    .pane-setup > .pane-menu:first-child { grid-column: 1; }
-    .pane-setup > .pane-menu:nth-child(2) { grid-column: 2 / 4; }
-    .pane-setup > .pane-workspace-button { grid-column: 1 / 3; }
-    .pane-composer-controls:has(.pane-setup:not([hidden])) .pane-send-actions { grid-column: 3; }
-    .pane-menu > summary, .pane-workspace-button {
-        max-width: none; width: 100%; background: var(--card);
-        border-color: var(--line);
+    .pane-setup > .pane-menu > summary, .pane-setup > .pane-workspace-button {
+        font-size: 11px; min-height: 30px;
     }
-    .pane-menu:nth-child(2) .pane-options { left: auto; right: 0; }
-    .pane-footer-context .pane-permission-menu > summary { width: auto; background: transparent; border-color: transparent; }
-    .pane-draft { min-height: 39px; }
+    .pane-composer-controls:has(.pane-setup:not([hidden])):has(.pane-cancel:not([hidden])) { flex-wrap: wrap; }
+    .pane-composer-controls:has(.pane-cancel:not([hidden])) .pane-setup:not([hidden]) { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
     .runtime-welcome { animation: none; }
