@@ -5,7 +5,7 @@ import { renderForkControls, renderForkOrigin, showForkDialog } from './chat-for
 import { forkLabels } from './chat-fork-labels.js';
 import { copyText } from './runtime-code.js';
 import { handleComposerKey } from './composer-keyboard.js';
-import { handleShortcut, shortcutLabel, workspaceShortcutBlocked } from './shortcuts.js';
+import { dispatchShortcuts, shortcutLabel, workspaceShortcutBlocked } from './shortcuts.js';
 import {
     errorText, isTerminal, providerAvailable, subscribeToRuns,
     type AgentID, type AgentIdentity, type ChatMessage, type ChatSession,
@@ -431,6 +431,12 @@ export class RuntimeChat {
                     this.activatePane(pane);
                     return;
                 }
+
+                const pane = this.workspace.focused();
+                if (this.workspace.reopenDraft(targetButton.dataset.draftTab, pane)) {
+                    this.renderChat();
+                    this.activatePane(pane);
+                }
                 return;
             }
 
@@ -451,7 +457,12 @@ export class RuntimeChat {
         document.addEventListener('keydown', event => {
             if (!this.initialized || !this.chatVisible || workspaceShortcutBlocked(event)) return;
 
-            handleShortcut(event, 'closeChat', () => this.closeFocusedChat());
+            dispatchShortcuts(event, 'chat', {
+                closeChat: () => this.closeFocusedChat(),
+                newChat: () => this.openNewSession(),
+                nextChat: () => this.cycleChat(1),
+                previousChat: () => this.cycleChat(-1),
+            });
         });
         document.addEventListener('pointerdown', event => this.closeMenus(event.target as Node));
         window.addEventListener('pagehide', () => this.workspace.flushDrafts());
@@ -560,6 +571,16 @@ export class RuntimeChat {
         this.closeChatTab(pane, this.workspace.active(pane).id);
     }
 
+    private cycleChat(direction: 1 | -1): void {
+        const pane = this.workspace.focused();
+        if (pane.tabs.length < 2) return;
+
+        const active = pane.tabs.findIndex(tab => tab.id === pane.activeTabID);
+        const index = (active + direction + pane.tabs.length) % pane.tabs.length;
+        this.workspace.activate(pane, pane.tabs[index].id);
+        this.activatePane(pane);
+    }
+
     private focusPane(pane: ChatPane): void {
         if (this.workspace.focusedPaneID === pane.id) return;
 
@@ -665,7 +686,8 @@ export class RuntimeChat {
         const tabs = this.workspace.panes.flatMap(pane => pane.tabs);
         const open = new Set(tabs.flatMap(tab => tab.sessionID ? [tab.sessionID] : []));
         const active = this.workspace.active();
-        const drafts = tabs.filter(tab => !tab.sessionID && !tab.placeholder && tab.agentId).map(tab => ({
+        const drafts = [...tabs, ...this.workspace.closedDrafts()]
+            .filter(tab => !tab.sessionID && !tab.placeholder && tab.agentId).map(tab => ({
             id: tab.id, agentId: tab.agentId, title: draftSidebarTitle(this.workspace.draft(tab)), selected: tab.id === active.id,
         }));
         renderSidebar(this.agents, active.sessionID || '', active.agentId, open,

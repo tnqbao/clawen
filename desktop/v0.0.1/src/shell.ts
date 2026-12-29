@@ -1,5 +1,6 @@
 import { locale, saveLocale, t, type Locale } from './i18n.js';
 import { handleComposerKey } from './composer-keyboard.js';
+import { dispatchShortcuts, shortcutLabel, workspaceShortcutBlocked } from './shortcuts.js';
 import { runtimeBinding, type AgentID, type AgentIdentity } from './runtime-client.js';
 import { RuntimeChat } from './runtime-chat.js';
 import { installProviderSettings } from './provider-settings.js';
@@ -428,6 +429,8 @@ $('modelSelect').addEventListener('click',openProviders);
 
 $('settingsButton').addEventListener('click',openSettings);
 $('settingsBottom').addEventListener('click',openSettings);
+$('settingsBottom').title += ' (' + shortcutLabel('settings') + ')';
+$('railTerminal').title += ' (' + shortcutLabel('terminal') + ')';
 $('railChat').addEventListener('click', () => {
     teamTasks?.close();
     window.dispatchEvent(new Event('clawen:close-settings'));
@@ -484,6 +487,13 @@ $('maximizeOffice').addEventListener('click',()=>{
  restorable=JSON.parse(JSON.stringify(layout));layout.visible={conversations:false,office:true,chat:false};applyLayout(false)
 });
 document.addEventListener('keydown', event => {
+    if (!workspaceShortcutBlocked(event)) {
+        dispatchShortcuts(event, 'workspace', {
+            settings: openSettings,
+            terminal: () => $('railTerminal').click(),
+        });
+    }
+
     if (event.key === 'Escape' && !document.body.classList.contains('settings-active') && isNarrow() && narrowSidebar) {
         narrowSidebar = false;
         applyLayout(false);

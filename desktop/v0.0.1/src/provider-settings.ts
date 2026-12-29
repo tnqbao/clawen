@@ -4,6 +4,7 @@ import { activeTheme, setTheme, themeLabel, THEMES } from './theme.js';
 import { mountLayoutSettings, type LayoutSettingsController } from './layout-settings.js';
 import { mountRosterSettings } from './roster-dialog.js';
 import { mountHostSettings } from './host-settings.js';
+import { SHORTCUTS, shortcutLabel, shortcutsFor, type ShortcutScope } from './shortcuts.js';
 import { providerMark } from './provider-mark.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import { runtimeBinding, errorText, type ProviderConfiguration, type ProviderSetting, type RuntimeBinding } from './runtime-client.js';
@@ -11,11 +12,17 @@ import { runtimeBinding, errorText, type ProviderConfiguration, type ProviderSet
 type ProviderSettingsBinding = Required<Pick<RuntimeBinding,
     'ListProviderSettings' | 'ConfigureProvider' | 'PickProviderExecutable'>>;
 
-type SettingsSection = 'general' | 'appearance' | 'agents' | 'providers' | 'projects' | 'hosts' | 'about';
+type SettingsSection = 'general' | 'appearance' | 'shortcuts' | 'agents' | 'providers' | 'projects' | 'hosts' | 'about';
 
 const SECTIONS: Record<SettingsSection, { title: string; description: string; icon: string; group: string }> = {
     general: { title: t("General", 'Tổng quan'), description: t("General workspace preferences.", 'Thiết lập chung cho không gian làm việc.'), icon: 'M3 9l7-6 7 6v8H3zM8 17v-5h4v5', group: t("Application", 'Ứng dụng') },
     appearance: { title: t("Appearance", 'Giao diện'), description: t("Workspace theme and layout.", 'Màu sắc và bố cục workspace.'), icon: 'M10 3a7 7 0 1 0 7 7h-7zM13 3v4h4', group: t("Application", 'Ứng dụng') },
+    shortcuts: {
+        title: t('Keyboard shortcuts', 'Phím tắt'),
+        description: t('Built-in shortcuts for chat and the workspace.', 'Phím tắt có sẵn cho hội thoại và workspace.'),
+        icon: 'M2.5 5.5h15v9h-15zM5 8h1m2 0h1m2 0h1m2 0h1M5 11h1m2 0h4m2 0h1',
+        group: t('Application', 'Ứng dụng'),
+    },
     agents: { title: 'AI agents', description: t("Create agents and configure their roles, skills, AI providers and permissions.", 'Tạo agent và cấu hình vai trò, kỹ năng, provider AI và quyền hạn.'), icon: 'M4 6h12v11H4zM8 10h.1m4 0h.1M7 14h6M10 3v3', group: 'Agents' },
     providers: { title: 'Providers', description: t("Manage agent CLIs and local authentication.", 'Quản lý CLI agent và xác thực trên máy.'), icon: 'M7 3v5m6-5v5M5 8h10v3a5 5 0 0 1-10 0zm5 8v3', group: 'Agents' },
     projects: { title: t("Projects & workspaces", 'Dự án & workspace'), description: t("Manage project teams and local working directories.", 'Quản lý đội ngũ dự án và thư mục làm việc cục bộ.'), icon: 'M3 6h5l2 2h7v9H3z', group: 'Workspace' },
@@ -312,6 +319,7 @@ export class ProviderSettings {
         switch (this.section) {
             case 'general': this.renderGeneral(); return;
             case 'appearance': this.renderAppearance(); return;
+            case 'shortcuts': this.renderShortcuts(); return;
             case 'agents':
                 mountRosterSettings(this.body, 'agents', () => this.close(), this.selectedAgent);
                 this.selectedAgent = undefined;
@@ -376,8 +384,29 @@ export class ProviderSettings {
             this.row('AI Providers', t("Connect to agent CLIs installed on this computer.", 'Kết nối với CLI agent đã cài trên máy.'), providers),
             this.row(t("Projects and workspaces", 'Dự án và workspace'), t("Register and manage working directories.", 'Đăng ký và quản lý thư mục làm việc.'), workspace));
         this.settingGroup(t("Chat", 'Hội thoại'),
-            this.row(t("Send message", 'Gửi tin nhắn'), t("Shift or Ctrl + Enter inserts a new line.", 'Shift hoặc Ctrl + Enter để xuống dòng.'), node('kbd', '', 'Enter')),
+            this.row(SHORTCUTS.sendMessage.label, SHORTCUTS.sendMessage.description, node('kbd', '', shortcutLabel('sendMessage'))),
             this.row(t("Sessions", 'Phiên làm việc'), t("Chats and preferences are stored locally.", 'Hội thoại và thiết lập lưu trên máy.'), node('span', 'setup-muted', 'Local-first')));
+    }
+
+    private renderShortcuts(): void {
+        const groups: Record<ShortcutScope, string> = {
+            chat: t('Chat tabs', 'Tab hội thoại'),
+            composer: t('Composer', 'Soạn tin'),
+            workspace: t('Workspace', 'Không gian làm việc'),
+        };
+
+        for (const scope of Object.keys(groups) as ShortcutScope[]) {
+            const rows = shortcutsFor(scope).map(id => {
+                const binding = SHORTCUTS[id];
+                return this.row(binding.label, binding.description, node('kbd', 'shortcut-key', shortcutLabel(id)));
+            });
+            this.settingGroup(groups[scope], ...rows);
+        }
+
+        this.body.append(node('p', 'setup-muted', t(
+            'Workspace shortcuts do not run inside dialogs, settings fields, or the terminal.',
+            'Phím tắt workspace không hoạt động trong hộp thoại, ô cài đặt hoặc terminal.',
+        )));
     }
 
     private renderAppearance(): void {
