@@ -57,6 +57,7 @@ export class RuntimeChat {
     private pendingSends = new Map<string, PendingSend>();
     private queuedPrompts = new Map<string, QueuedPrompt>();
     private localTurns = new Map<string, string>();
+    private readonly draftingTurns = new Map<string, string>();
     private creating = new Set<string>();
     private picking = new Set<string>();
     private cancelPending = new Set<string>();
@@ -649,7 +650,7 @@ export class RuntimeChat {
         const id = tab.sessionID || '';
         this.cancelVisibleUpdate(id);
         renderMessages(view.transcript, this.messages.get(id) || [], this.agent(tab),
-            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id), this.queuedPrompts.get(tab.id)?.prompt);
+            !this.initialized || this.loading.has(id), this.errors.get(id) || this.initializationError, !id, this.toolActivity.byTurn(id), this.queuedPrompts.get(tab.id)?.prompt, this.draftingTurns.get(id));
     }
 
     private renderComposer(pane: ChatPane): void {
@@ -937,6 +938,7 @@ export class RuntimeChat {
 
         const pending: PendingSend = { events: [] };
         this.pendingSends.set(session.id, pending);
+        this.draftingTurns.delete(session.id);
         this.errors.delete(session.id);
         this.renderIfVisible(session.id);
 
@@ -963,6 +965,7 @@ export class RuntimeChat {
 
             if (turn.assistant.status === 'running') this.setStatus(session.id, 'running');
         } catch (failure) {
+            this.draftingTurns.delete(session.id);
             this.errors.set(session.id, errorText(failure));
             this.hooks.toast(errorText(failure));
             void this.refreshSessionsSafely();
@@ -1177,7 +1180,7 @@ export class RuntimeChat {
 
             if (!queued || !pane || !view || this.localTurns.get(sessionID) !== queued.message.turnId) return;
 
-            if (!updateVisibleMessage(view.transcript, queued.message)) this.renderTranscript(pane);
+            if (!updateVisibleMessage(view.transcript, queued.message, this.draftingTurns.get(sessionID) === queued.message.turnId)) this.renderTranscript(pane);
         }, 64);
 
         this.visibleUpdates.set(sessionID, { timer, message });
@@ -1201,6 +1204,7 @@ export class RuntimeChat {
 
         if (event.kind === 'tool') {
             if (this.toolActivity.accept(event)) {
+                if (this.draftingTurns.get(event.sessionId) === event.turnId) this.draftingTurns.delete(event.sessionId);
                 this.renderIfVisible(event.sessionId);
                 this.syncOffice();
             }
@@ -1209,6 +1213,7 @@ export class RuntimeChat {
         }
 
         if (event.kind === 'delta') {
+            if (event.delta) this.draftingTurns.set(event.sessionId, event.turnId);
             if (pending) return;
 
             const visible = this.workspace.visibleSession(event.sessionId);
@@ -1223,6 +1228,7 @@ export class RuntimeChat {
         }
 
         if (isTerminal(event.status)) {
+            if (this.draftingTurns.get(event.sessionId) === event.turnId) this.draftingTurns.delete(event.sessionId);
             this.toolActivity.finish(event.sessionId, event.turnId, event.status!);
             this.cancelVisibleUpdate(event.sessionId);
             this.localTurns.delete(event.sessionId);
