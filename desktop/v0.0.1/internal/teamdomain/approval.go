@@ -21,6 +21,7 @@ type Approval struct {
 	AgentID       string         `json:"agentId"`
 	Mode          string         `json:"mode"`
 	ChangeHash    string         `json:"changeHash"`
+	ReviewJSON    string         `json:"reviewJson,omitempty"`
 	CanonicalRoot string         `json:"canonicalRoot"`
 	Status        ApprovalStatus `json:"status"`
 	ExpiresAt     time.Time      `json:"expiresAt"`
@@ -29,6 +30,7 @@ type Approval struct {
 }
 
 type ApprovalRequest struct {
+	ReviewJSON    string
 	AttemptID     string
 	CanonicalRoot string
 	ChangeHash    string

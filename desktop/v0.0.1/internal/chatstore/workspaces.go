@@ -164,7 +164,7 @@ func validateWorkspaceChange(ctx context.Context, tx *sql.Tx, old Workspace, inp
 	input.Path = path
 
 	var referenced bool
-	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE workspace_id = ?)", old.ID).Scan(&referenced); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE workspace_id = ? UNION ALL SELECT 1 FROM team_runs WHERE workspace_id = ?)", old.ID, old.ID).Scan(&referenced); err != nil {
 		return err
 	}
 
@@ -189,7 +189,8 @@ func validateWorkspaceChange(ctx context.Context, tx *sql.Tx, old Workspace, inp
 
 func (s *Store) DeleteWorkspace(ctx context.Context, id string) error {
 	return deleteGuarded(ctx, s.db, id, `DELETE FROM workspaces WHERE id = ? AND NOT EXISTS
-		(SELECT 1 FROM sessions WHERE workspace_id = workspaces.id) RETURNING id`,
+		(SELECT 1 FROM sessions WHERE workspace_id = workspaces.id)
+ AND NOT EXISTS (SELECT 1 FROM team_runs WHERE workspace_id=workspaces.id) RETURNING id`,
 		"SELECT 1 FROM workspaces WHERE id = ?")
 }
 
