@@ -58,7 +58,7 @@ def run():
             expect(page.locator(".pane-focused [data-part=workspace-label]")).to_have_text("Cá nhân")
             page.locator(".pane-focused [data-action=send]").click()
             expect(page.locator(".pane-focused .pane-transcript")).to_contain_text("Bản nháp của Mướp")
-            assert page.evaluate("__testCounters.sends")==1
+            page.wait_for_function("__testCounters.sends === 1", timeout=20000)
             assert page.evaluate("__testCounters.picks")==0
             expect(page.locator('[data-agent-group="cat4"] [data-session]').filter(has_text="Bản nháp của Mướp")).to_be_visible()
             assert not errors,errors
