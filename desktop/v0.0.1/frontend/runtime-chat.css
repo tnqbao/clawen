@@ -649,12 +649,40 @@
 .model-choice-check { flex: none; color: var(--status); }
 .model-choice-source { flex: none; font-size: 10px; color: var(--muted); }
 .model-choice:disabled { opacity: .62; }
-.model-effort { margin-top: 5px; padding: 7px 0 0; border-top: 1px solid var(--line); }
-.model-section-label { display: block; padding: 1px 6px 5px; font-weight: 550; }
-.model-effort-choices { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 4px; }
-.model-effort-choices .model-choice {
-    flex: 0 1 auto; width: auto; min-height: 28px; font-size: 11px; border: 1px solid var(--line);
+.model-effort {
+    margin-top: 5px; padding: 10px 7px 6px; border-top: 1px solid var(--line);
 }
+.model-effort-header, .model-effort-ends {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.model-section-label { font-size: 12px; font-weight: 550; }
+.model-effort-value { color: var(--focus); font-size: 11px; font-weight: 600; text-align: right; }
+.model-effort-ends { color: var(--muted); font-size: 10px; }
+.model-effort-slider {
+    --effort-progress: 0%;
+    appearance: none; -webkit-appearance: none;
+    width: 100%; height: 28px; padding: 0; margin: 3px 0 0;
+    background: transparent; cursor: pointer; accent-color: var(--focus);
+}
+.model-effort-slider::-webkit-slider-runnable-track {
+    height: 4px; border-radius: 3px;
+    background: linear-gradient(to right, var(--focus) 0 var(--effort-progress),
+        var(--line) var(--effort-progress) 100%);
+}
+.model-effort-slider::-webkit-slider-thumb {
+    appearance: none; -webkit-appearance: none;
+    width: 14px; height: 14px; margin-top: -5px;
+    border: 1px solid var(--focus); border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px #0003;
+}
+.model-effort-slider::-moz-range-track { height: 4px; border-radius: 3px; background: var(--line); }
+.model-effort-slider::-moz-range-progress { height: 4px; border-radius: 3px; background: var(--focus); }
+.model-effort-slider::-moz-range-thumb {
+    width: 14px; height: 14px; box-sizing: border-box;
+    border: 1px solid var(--focus); border-radius: 50%; background: #fff;
+}
+.model-effort-slider:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 3px; }
+.model-effort-slider:disabled { opacity: .55; cursor: default; }
 .model-note { margin: 7px 5px 3px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .model-new-chat {
     display: block; width: fit-content; padding: 4px 0; text-align: left; text-decoration: underline;

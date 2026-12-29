@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { allowsSelection, modelAction, selectedModelOptions, type ModelCapabilities, type PickerState } from './runtime-model-picker.js';
+import { allowsSelection, MODEL_EFFORT_CHANGE, modelAction, selectedModelOptions, type ModelCapabilities, type PickerState } from './runtime-model-picker.js';
 import { handleComposerKey } from './composer-keyboard.js';
 import {
     errorText, isTerminal, providerAvailable, subscribeToRuns,
@@ -242,6 +242,16 @@ export class RuntimeChat {
             });
         });
 
+        host.addEventListener(MODEL_EFFORT_CHANGE, event => {
+            const pane = this.paneFromEvent(event);
+            if (!pane) return;
+
+            const tab = this.workspace.active(pane);
+            const { model } = selectedModelOptions(tab, this.session(tab));
+            const effort = (event as CustomEvent<string>).detail;
+            void this.selectModelOptions(pane, model, effort);
+        });
+
         host.addEventListener('click', event => {
             const pane = this.paneFromEvent(event);
             const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-action]');
@@ -323,9 +333,6 @@ export class RuntimeChat {
                     void this.selectModelOptions(pane, model, effort);
                     break;
                 }
-                case modelAction.effort:
-                    void this.selectModelOptions(pane, selectedModelOptions(tab, this.session(tab)).model, button.dataset.value || '');
-                    break;
                 case 'pick-workspace':
                     if (this.queuedPrompts.has(tab.id)) break;
                     void this.chooseWorkspace(pane);

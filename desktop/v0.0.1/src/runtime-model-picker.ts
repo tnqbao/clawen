@@ -38,11 +38,12 @@ export interface PickerState extends ModelOptions {
 
 export const modelAction = {
     model: 'select-model',
-    effort: 'select-effort',
     newChat: 'new-model-chat',
 } as const;
 
 type ModelAction = typeof modelAction[keyof typeof modelAction];
+
+export const MODEL_EFFORT_CHANGE = 'clawen:model-effort-change';
 
 export function modelSelectionDisabled(state: PickerState): boolean {
     return !state.supported || state.teamManaged || !providerAvailable(state.provider)
@@ -115,6 +116,12 @@ export class ModelPicker {
     private readonly input = create('input', 'model-search') as HTMLInputElement;
     private readonly choices = create('div', 'model-choices');
     private readonly effort = create('div', 'model-effort');
+    private readonly effortSlider = create('input', 'model-effort-slider') as HTMLInputElement;
+    private readonly effortCurrent = create('span', 'model-effort-value');
+    private readonly effortLast = create('span', 'model-effort-end');
+    private effortSteps: string[] = [];
+    private effortDefault = '';
+    private restoreEffortFocus = false;
     private readonly note = create('p', 'model-note');
     private readonly heading = create('div', 'model-menu-heading');
     private state?: PickerState;
@@ -126,7 +133,19 @@ export class ModelPicker {
         this.choices.setAttribute('role', 'group');
         this.choices.setAttribute('aria-label', t('Models', 'Model'));
         this.effort.setAttribute('role', 'group');
-        this.effort.setAttribute('aria-label', t('Reasoning effort', 'Mức suy luận'));
+        const effortTitle = t('Reasoning effort', 'Mức suy luận');
+        this.effort.setAttribute('aria-label', effortTitle);
+        const effortHeader = create('div', 'model-effort-header');
+        effortHeader.append(create('strong', 'model-section-label', effortTitle), this.effortCurrent);
+        this.effortSlider.type = 'range';
+        this.effortSlider.min = '0';
+        this.effortSlider.step = '1';
+        this.effortSlider.setAttribute('aria-label', effortTitle);
+        const effortEnds = create('div', 'model-effort-ends');
+        effortEnds.append(create('span', '', t('Default', 'Mặc định')), this.effortLast);
+        this.effort.append(effortHeader, this.effortSlider, effortEnds);
+        this.effortSlider.addEventListener('input', () => this.updateEffortValue());
+        this.effortSlider.addEventListener('change', () => this.commitEffort());
         this.note.setAttribute('role', 'status');
         this.menu.append(this.heading, this.input, this.choices, this.effort, this.note);
         this.root.append(this.summary, this.menu);
@@ -138,6 +157,7 @@ export class ModelPicker {
     }
 
     private keyboard(event: KeyboardEvent): void {
+        if (event.target === this.effortSlider) return;
         if (!this.root.open || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
         const options = [...this.choices.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
         if (!options.length) return;
@@ -163,6 +183,7 @@ export class ModelPicker {
         if (previous && previous.tabId !== state.tabId) {
             this.input.value = '';
             this.root.open = false;
+            this.restoreEffortFocus = false;
         }
 
         if (previous?.provider?.id !== state.provider?.id) this.input.value = '';
@@ -228,19 +249,58 @@ export class ModelPicker {
         }
     }
 
+    private updateEffortValue(): void {
+        const index = this.effortSlider.valueAsNumber;
+        const selected = this.effortSteps[index] ?? '';
+        const label = selected ? effortLabel(selected) : this.effortDefault;
+        this.effortCurrent.textContent = label;
+        this.effortSlider.setAttribute('aria-valuetext', label);
+        this.effortSlider.title = label;
+        const last = Math.max(1, this.effortSteps.length - 1);
+        this.effortSlider.style.setProperty('--effort-progress', (index / last * 100) + '%');
+    }
+
+    private commitEffort(): void {
+        const state = this.state;
+        if (!state || modelSelectionDisabled(state)) return;
+
+        const effort = this.effortSteps[this.effortSlider.valueAsNumber];
+        if (effort === undefined || effort === (state.effort ?? '')) return;
+
+        this.restoreEffortFocus = document.activeElement === this.effortSlider;
+        this.root.dispatchEvent(new CustomEvent<string>(MODEL_EFFORT_CHANGE, { bubbles: true, detail: effort }));
+    }
+
     private renderEffort(): void {
         const state = this.state;
         if (!state) return;
 
         const model = state.capabilities?.models.find(item => item.id === state.model);
-        const disabled = modelSelectionDisabled(state);
         this.effort.hidden = !model?.efforts.length;
-        if (!model?.efforts.length) return;
-        const label = create('strong', 'model-section-label', t('Reasoning effort', 'Mức suy luận'));
-        const controls = create('div', 'model-effort-choices');
-        const defaultLabel = model.defaultEffort ? effortLabel(model.defaultEffort) + ' · ' + t('Default', 'Mặc định') : t('Default', 'Mặc định');
-        controls.append(choice(modelAction.effort, '', defaultLabel, !state.effort, disabled));
-        for (const effort of model.efforts) controls.append(choice(modelAction.effort, effort, effortLabel(effort), state.effort === effort, disabled));
-        this.effort.replaceChildren(label, controls);
+        if (!model?.efforts.length) {
+            this.effortSteps = [];
+            this.restoreEffortFocus = false;
+            return;
+        }
+
+        // Default is a separate request option, not a fabricated effort level.
+        this.effortSteps = ['', ...model.efforts];
+        this.effortDefault = model.defaultEffort
+            ? t('Default', 'Mặc định') + ' · ' + effortLabel(model.defaultEffort)
+            : t('Default', 'Mặc định');
+        const disabled = modelSelectionDisabled(state);
+        const selected = this.effortSteps.indexOf(state.effort ?? '');
+        this.effortSlider.max = String(this.effortSteps.length - 1);
+        this.effortSlider.value = String(Math.max(0, selected));
+        this.effortSlider.disabled = disabled;
+        this.effortLast.textContent = effortLabel(model.efforts[model.efforts.length - 1]);
+        this.updateEffortValue();
+
+        if (!disabled && this.restoreEffortFocus) {
+            if (this.root.open && (document.activeElement === document.body || document.activeElement === this.effortSlider)) {
+                this.effortSlider.focus({ preventScroll: true });
+            }
+            this.restoreEffortFocus = false;
+        }
     }
 }
