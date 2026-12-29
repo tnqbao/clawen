@@ -136,6 +136,18 @@ func (r *Runtime) DecideTeamRun(input teamdomain.RunDecision) (teamdomain.Snapsh
 		return s.Decide(ctx, input)
 	})
 }
+func (r *Runtime) ReviseTeamPlan(input teamdomain.RevisePlan) (teamdomain.Snapshot, error) {
+	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) (teamdomain.Snapshot, error) {
+		return s.RevisePlan(ctx, input)
+	})
+}
+
+func (r *Runtime) SkipBlockedTeamTask(input teamdomain.SkipBlockedTask) (teamdomain.Snapshot, error) {
+	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) (teamdomain.Snapshot, error) {
+		return s.SkipBlockedTask(ctx, input)
+	})
+}
+
 func (r *Runtime) CancelTeamRun(input teamdomain.RunCommand) (teamdomain.Snapshot, error) {
 	return teamCall(r, func(ctx context.Context, s *teamruntime.Service) (teamdomain.Snapshot, error) {
 		return s.CancelRun(ctx, input)
