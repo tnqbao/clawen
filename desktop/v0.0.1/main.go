@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"os"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -40,18 +41,30 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if len(os.Args) == 2 && os.Args[1] == officeChildArg {
+		logOfficeWindowError(runOfficeWindow(assets))
+		return
+	}
+
 	preview := &Preview{}
 	runtime := &Runtime{}
+	office := &OfficeWindow{}
 	app := &options.App{
 		Title:     "Clawen",
 		Frameless: true,
 		Width:     1440, Height: 850, MinWidth: 940, MinHeight: 640,
 		BackgroundColour: options.NewRGB(248, 249, 250),
 		AssetServer:      &assetserver.Options{Assets: assets},
-		OnStartup:        runtime.startup,
-		OnShutdown:       runtime.shutdown,
-		OnDomReady:       func(_ context.Context) { log.Print("Clawen 0.0.2 desktop UI loaded") },
-		Bind:             []interface{}{preview, runtime},
+		OnStartup: func(ctx context.Context) {
+			runtime.startup(ctx)
+			office.startup(ctx)
+		},
+		OnShutdown: func(ctx context.Context) {
+			office.shutdown()
+			runtime.shutdown(ctx)
+		},
+		OnDomReady: func(_ context.Context) { log.Print("Clawen 0.0.2 desktop UI loaded") },
+		Bind:       []interface{}{preview, runtime, office},
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId:               "com.gauas.clawen",
 			OnSecondInstanceLaunch: func(_ options.SecondInstanceData) { runtime.restoreWindow() },

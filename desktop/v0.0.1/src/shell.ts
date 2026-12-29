@@ -6,6 +6,7 @@ import { installProviderSettings } from './provider-settings.js';
 import type { LayoutSettingsController } from './layout-settings.js';
 import { installOnboarding } from './onboarding.js';
 import { installRosterControls } from './roster-dialog.js';
+import { OfficeWindowController } from './office-window-client.js';
 
 type Panel='conversations'|'office'|'chat';
 type Skin=AgentID;
@@ -88,6 +89,21 @@ let layout=loadLayout(),selected:Skin='black',drafts:Partial<Record<Skin,string>
 const panels:Record<Panel,HTMLElement>={conversations:$('panel-conversations'),office:$('panel-office'),chat:$('panel-chat')};
 const splitters=[0,1].map(i=>{const d=document.createElement('div');d.className='splitter';d.setAttribute('role','separator');d.setAttribute('aria-orientation','vertical');d.setAttribute('aria-label',t("Resize panel", 'Đổi kích thước panel'));d.tabIndex=0;d.id='splitter-'+i;$('workspace').append(d);return d});
 const frame=$<HTMLIFrameElement>('officeFrame');
+const officeWindow = new OfficeWindowController(frame, {
+    change(detached) {
+        if (!detached) {
+            if (isNarrow()) narrowPrimary = 'office';
+            else layout.visible.office = true;
+        }
+
+        applyLayout(false);
+        liveChat?.syncOffice();
+        liveChat?.officeAvailable();
+    },
+    select: id => selectAgent(id, true),
+    arrived: (id, token) => liveChat?.officeAgentReady(id, token),
+    notice: toast,
+});
 
 const narrowWindow = window.matchMedia('(max-width: 949px)');
 let narrowSidebar = false;
@@ -98,9 +114,11 @@ function isNarrow(): boolean {
 }
 
 function displayedPanels(): Record<Panel, boolean> {
-    if (!isNarrow()) return layout.visible;
+    const visible = isNarrow()
+        ? { conversations: narrowSidebar, chat: narrowPrimary === 'chat', office: narrowPrimary === 'office' }
+        : layout.visible;
 
-    return { conversations: narrowSidebar, chat: narrowPrimary === 'chat', office: narrowPrimary === 'office' };
+    return officeWindow.detached ? { ...visible, office: false, chat: visible.chat || visible.office } : visible;
 }
 
 
@@ -110,12 +128,10 @@ const liveChat = binding ? new RuntimeChat(binding, liveAgents, {
     openDialog,
     focusAgent: focusLiveAgent,
     summon(command) {
-        if (officeReady) frame.contentWindow?.postMessage(command, '*');
+        officeWindow.summon(command);
     },
     syncOffice(roster) {
-        if (!officeReady) return;
-
-        frame.contentWindow?.postMessage({type:'clawen-runtime-presence', agents:roster}, '*');
+        officeWindow.roster(roster);
     },
 }) : null;
 
@@ -177,7 +193,7 @@ narrowWindow.addEventListener('change', () => {
 function updatePanelControls(): void {
     const visible = displayedPanels();
     $('railChat').setAttribute('aria-pressed', String(visible.chat));
-    $('railOffice').setAttribute('aria-pressed', String(visible.office));
+    $('railOffice').setAttribute('aria-pressed', String(visible.office || officeWindow.detached));
     $('sidebarToggle').setAttribute('aria-pressed', String(visible.conversations));
 }
 
@@ -288,16 +304,17 @@ function focusLiveAgent(id: Skin, revealChat = true): void {
         applyLayout();
     }
 
-    if (changed && officeReady) {
-        frame.contentWindow?.postMessage({type: 'clawen-shell-select', id}, '*');
-    }
+    if (changed) officeWindow.select(id);
 }
 
 function selectAgent(id:Skin,fromOffice=false){
     if(!(liveChat ? liveAgents : agents).some(a=>a.id===id))return;
 
     if (liveChat) {
-        if (fromOffice) selected = id;
+        if (fromOffice) {
+            selected = id;
+            officeWindow.select(id, false);
+        }
         focusLiveAgent(id);
         liveChat.selectAgent(id);
         return;
@@ -309,7 +326,7 @@ function selectAgent(id:Skin,fromOffice=false){
     renderChat();
 
     if(!layout.visible.chat){layout.visible.chat=true;applyLayout()}
-    if(!fromOffice&&officeReady){frame.contentWindow?.postMessage({type:'clawen-shell-select',id},'*')}
+    officeWindow.select(id, !fromOffice);
 }
 function updateDraft(){
     if (liveChat) return;
@@ -382,6 +399,11 @@ $('railChat').addEventListener('click', () => {
     applyLayout();
 });
 $('railOffice').addEventListener('click', () => {
+    if (officeWindow.detached) {
+        void officeWindow.dock();
+        return;
+    }
+
     const wasSettings = document.body.classList.contains('settings-active');
     window.dispatchEvent(new Event('clawen:close-settings'));
     setVisible('office', wasSettings || !displayedPanels().office);
@@ -455,10 +477,10 @@ window.addEventListener('message',e=>{
 
     if(selected!=='black')frame.contentWindow?.postMessage({type:'clawen-shell-select',id:selected},'*');
  }
- if(e.data.type==='clawen-agent-ready' && typeof e.data.id === 'string' && Number.isSafeInteger(e.data.token)) {
+ if(officeWindow.docked && e.data.type==='clawen-agent-ready' && typeof e.data.id === 'string' && Number.isSafeInteger(e.data.token)) {
     liveChat?.officeAgentReady(e.data.id, e.data.token);
  }
- if(e.data.type==='clawen-office-select'&&(liveChat ? liveAgents : agents).some(a=>a.id===e.data.id)){selectAgent(e.data.id,true)}
+ if(officeWindow.docked && e.data.type==='clawen-office-select' && (liveChat ? liveAgents : agents).some(a=>a.id===e.data.id)){selectAgent(e.data.id,true)}
 });
 if (binding) installRosterControls(binding);
 const providerSettings = installProviderSettings(layoutSettings);
