@@ -32,7 +32,7 @@ export interface ProviderConfiguration {
 export interface ProviderSetting extends ProviderConfiguration {
     name: string;
     installed: boolean;
-    source: 'path' | 'custom';
+    source: 'path' | 'custom' | 'desktop-app';
     authStatus?: ProviderAuthStatus;
 }
 
