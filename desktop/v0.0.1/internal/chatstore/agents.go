@@ -2,12 +2,13 @@ package chatstore
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
 )
 
-const agentColumns = `id, name, avatar, purpose, persona, provider, permission_mode, legacy, created_at, updated_at`
+const agentColumns = `id, name, avatar, purpose, persona, provider, permission_mode, legacy, created_at, updated_at, role, skills_json`
 
 func normalizeAgent(input AgentInput) (AgentInput, error) {
 	input.Name = strings.TrimSpace(input.Name)
@@ -60,6 +61,14 @@ func (s *Store) CreateAgent(ctx context.Context, input AgentInput) (Agent, error
 		return Agent{}, err
 	}
 
+	input, err = normalizeRoleSkills(input, nil)
+	if err != nil {
+		return Agent{}, err
+	}
+	skills, err := json.Marshal(input.SkillIDs)
+	if err != nil {
+		return Agent{}, err
+	}
 	id, err := newID()
 	if err != nil {
 		return Agent{}, err
@@ -67,10 +76,10 @@ func (s *Store) CreateAgent(ctx context.Context, input AgentInput) (Agent, error
 
 	now := time.Now().UTC().UnixNano()
 	row := s.db.QueryRowContext(ctx, `INSERT INTO agents
-		(id, name, avatar, purpose, persona, provider, permission_mode, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+agentColumns,
+		(id, name, avatar, purpose, persona, provider, permission_mode, created_at, updated_at, role, skills_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+agentColumns,
 		id, input.Name, input.Avatar, input.Purpose, input.Persona, input.Provider,
-		input.PermissionMode, now, now)
+		input.PermissionMode, now, now, input.Role, string(skills))
 
 	return scanAgent(row)
 }
@@ -81,13 +90,38 @@ func (s *Store) UpdateAgent(ctx context.Context, id string, input AgentInput) (A
 		return Agent{}, err
 	}
 
-	row := s.db.QueryRowContext(ctx, `UPDATE agents SET name = ?, avatar = ?, purpose = ?,
-		persona = ?, provider = ?, permission_mode = ?, updated_at = ?
-		WHERE id = ? RETURNING `+agentColumns, input.Name, input.Avatar, input.Purpose,
-		input.Persona, input.Provider, input.PermissionMode, time.Now().UTC().UnixNano(), id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Agent{}, err
+	}
+	defer tx.Rollback()
+
+	previous, err := getAgent(ctx, tx, id)
+	if err != nil {
+		return Agent{}, err
+	}
+
+	input, err = normalizeRoleSkills(input, &previous)
+	if err != nil {
+		return Agent{}, err
+	}
+
+	skills, err := json.Marshal(input.SkillIDs)
+	if err != nil {
+		return Agent{}, err
+	}
+
+	row := tx.QueryRowContext(ctx, `UPDATE agents SET name = ?, avatar = ?, purpose = ?,
+        persona = ?, provider = ?, permission_mode = ?, updated_at = ?, role = ?, skills_json = ?
+        WHERE id = ? RETURNING `+agentColumns, input.Name, input.Avatar, input.Purpose,
+		input.Persona, input.Provider, input.PermissionMode, time.Now().UTC().UnixNano(), input.Role, string(skills), id)
 
 	agent, err := scanAgent(row)
-	return agent, scanError(err)
+	if err != nil {
+		return Agent{}, scanError(err)
+	}
+
+	return agent, tx.Commit()
 }
 
 func (s *Store) DeleteAgent(ctx context.Context, id string) error {
@@ -101,8 +135,21 @@ func (s *Store) DeleteAgent(ctx context.Context, id string) error {
 func scanAgent(row scanner) (Agent, error) {
 	var agent Agent
 	var created, updated int64
+	var skills string
 	err := row.Scan(&agent.ID, &agent.Name, &agent.Avatar, &agent.Purpose, &agent.Persona,
-		&agent.Provider, &agent.PermissionMode, &agent.Legacy, &created, &updated)
+		&agent.Provider, &agent.PermissionMode, &agent.Legacy, &created, &updated, &agent.Role, &skills)
+	if err != nil {
+		return Agent{}, err
+	}
+	if err := json.Unmarshal([]byte(skills), &agent.SkillIDs); err != nil {
+		return Agent{}, err
+	}
+	if _, ok := roleByID(agent.Role); !ok || agent.SkillIDs == nil {
+		return Agent{}, fmt.Errorf("%w: invalid stored role or skills", ErrInvalid)
+	}
+	if err := validateSkillIDs(agent.SkillIDs); err != nil {
+		return Agent{}, err
+	}
 	agent.CreatedAt = timestamp(created)
 	agent.UpdatedAt = timestamp(updated)
 
