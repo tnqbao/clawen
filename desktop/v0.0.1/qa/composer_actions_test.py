@@ -58,16 +58,15 @@ def main():
             page.evaluate("composerFixture.update({enabled:true})")
             draft.fill("hello")
             draft.press("End")
-            draft.press("Enter")
             draft.press("Shift+Enter")
-            assert draft.input_value()=="hello\n\n", repr(draft.input_value())
+            assert draft.input_value()=="hello\n", repr(draft.input_value())
             assert page.evaluate("composerFixture.sends")==0
-            draft.press("Control+Enter")
-            draft.press("Meta+Enter")
-            draft.evaluate("el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,isComposing:true,bubbles:true,cancelable:true}))")
-            draft.evaluate("el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,repeat:true,bubbles:true,cancelable:true}))")
-            assert draft.input_value()=="hello\n\n", repr(draft.input_value())
-            assert page.evaluate("composerFixture.sends")==2
+            for modifiers in ("ctrlKey:true", "metaKey:true", "altKey:true", "isComposing:true", "repeat:true", "keyCode:229"):
+                draft.evaluate("el=>el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,"+modifiers+"}))")
+            assert page.evaluate("composerFixture.sends")==0
+            draft.press("Enter")
+            assert draft.input_value()=="hello\n", repr(draft.input_value())
+            assert page.evaluate("composerFixture.sends")==1
             height=draft.bounding_box()["height"]
             draft.fill("\n".join(["text"]*13))
             assert draft.bounding_box()["height"] > height
@@ -98,9 +97,9 @@ def main():
                         assert composer.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
                         if status in ("ready","running"):composer.screenshot(path=f"/tmp/clawen-composer-{width}-{theme}-{status}.png")
             page.evaluate("composerFixture.update({working:true})")
-            draft.press("Control+Enter")
+            draft.press("Enter")
             assert draft.input_value()=="unsent draft"
-            assert page.evaluate("composerFixture.sends")==2
+            assert page.evaluate("composerFixture.sends")==1
             stop.click()
             assert page.evaluate("composerFixture.stops")==1
             print("PASS composer single control, accessible stopping/queued/error, keyboard IME, autosize, 736/390 all themes")

@@ -5,6 +5,7 @@ export type ShortcutScope = 'chat' | 'composer' | 'workspace';
 export interface KeyBinding {
     key: string;
     shift?: boolean;
+    modifier?: 'primary' | 'none';
     scope: ShortcutScope;
     label: string;
     description: string;
@@ -32,9 +33,9 @@ export const SHORTCUTS = {
         description: t('Move to the previous tab in the focused pane.', 'Chuyển về tab trước trong khung đang chọn.'),
     },
     sendMessage: {
-        key: 'Enter', scope: 'composer',
+        key: 'Enter', modifier: 'none', scope: 'composer',
         label: t('Send message', 'Gửi tin nhắn'),
-        description: t('Enter or Shift+Enter inserts a new line.', 'Enter hoặc Shift+Enter để xuống dòng.'),
+        description: t('Shift+Enter inserts a new line.', 'Shift+Enter để xuống dòng.'),
     },
     settings: {
         key: ',', scope: 'workspace',
@@ -52,7 +53,8 @@ export type ShortcutID = keyof typeof SHORTCUTS;
 
 export function shortcutMatches(event: KeyboardEvent, binding: KeyBinding): boolean {
     if (event.isComposing || event.keyCode === 229 || event.altKey || event.getModifierState('AltGraph')) return false;
-    if (!(event.ctrlKey || event.metaKey) || event.shiftKey !== (binding.shift ?? false)) return false;
+    const primaryPressed = event.ctrlKey || event.metaKey;
+    if (primaryPressed !== (binding.modifier !== 'none') || event.shiftKey !== (binding.shift ?? false)) return false;
 
     return event.key.toLowerCase() === binding.key.toLowerCase();
 }
@@ -68,7 +70,7 @@ export function handleShortcut(event: KeyboardEvent, id: ShortcutID, action: () 
 export function shortcutLabel(id: ShortcutID): string {
     const binding: KeyBinding = SHORTCUTS[id];
     const key = binding.key.length === 1 ? binding.key.toUpperCase() : binding.key;
-    return ['Ctrl/⌘', ...(binding.shift ? ['Shift'] : []), key].join('+');
+    return [...(binding.modifier === 'none' ? [] : ['Ctrl/⌘']), ...(binding.shift ? ['Shift'] : []), key].join('+');
 }
 
 export function workspaceShortcutBlocked(event: KeyboardEvent): boolean {
