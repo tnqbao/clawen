@@ -65,7 +65,7 @@ export class TeamWorkspace {
             this.launcher = new TeamLauncher(projectId => binding.ListProjectAgents!(projectId), (workspace, agentId) => {
                 this.close();
                 window.dispatchEvent(new CustomEvent('clawen:lead-chat-open', { detail: { agentId, workspaceId: workspace.id } }));
-            }, () => this.select(NEW));
+            }, () => this.select(NEW), () => binding.PickWorkspace());
         }
 
         this.state = new TeamState(binding, () => this.render(), error => this.fail(error));
