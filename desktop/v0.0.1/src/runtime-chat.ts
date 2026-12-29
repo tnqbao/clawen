@@ -497,10 +497,28 @@ export class RuntimeChat {
         this.projects = projects || [];
         this.workspaces = workspaces || [];
         this.agents.splice(0, this.agents.length, ...roster);
-        this.workspace.setRoster(roster.map(agent => agent.id));
+        const ids = roster.map(agent => agent.id);
+        const available = new Set(ids);
+        let removedQueuedPrompt = false;
+
+        // Check before setRoster clears the identity of a deleted agent's draft.
+        // The draft itself stays intact; only its outstanding summons is removed.
+        for (const queued of this.queuedPrompts.values()) {
+            if (queued.dispatching || available.has(queued.tab.agentId)) continue;
+
+            this.queuedPrompts.delete(queued.tab.id);
+            removedQueuedPrompt = true;
+        }
+
+        this.workspace.setRoster(ids);
         if (render) {
             this.renderChat();
             this.syncOffice();
+        }
+
+        if (removedQueuedPrompt) {
+            this.hooks.toast(t('An agent was removed. Its queued message remains a draft.', 'Agent đã bị xóa. Tin nhắn đang chờ vẫn ở bản nháp.'));
+            this.advanceQueue();
         }
     }
 
