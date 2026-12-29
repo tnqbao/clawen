@@ -95,7 +95,7 @@ func setup(t *testing.T) fixture {
 	} else {
 		workspace = workspaces[0]
 	}
-	plan, _ := json.Marshal(planDocument{Version: 1, Tasks: []teamdomain.TaskSpec{
+	plan, _ := json.Marshal(planDocument{Version: 1, Tasks: []planTaskV1{
 		{ID: "a", WorkerAgentID: a.ID, Goal: "inspect", Deliverable: "findings"},
 		{ID: "b", WorkerAgentID: b.ID, Goal: "review", Deliverable: "summary"},
 		{ID: "c", WorkerAgentID: a.ID, Goal: "followup", Deliverable: "result", Dependencies: []string{"b"}},

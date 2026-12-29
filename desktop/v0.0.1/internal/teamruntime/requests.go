@@ -75,7 +75,14 @@ func (s *Service) startPlan(ctx context.Context, request PlanRequest, prompt str
 		return PlanRequest{}, ErrTeamCapacity
 	}
 	request.ID, request.Status = freshKey(), teamdomain.Running
-	session, turn, err := s.runner.StartTeamTurn(ctx, chatstore.SessionInput{AgentID: request.LeadAgentID, WorkspaceID: request.WorkspaceID, Title: "Team plan"}, prompt, nil)
+	var beforeLaunch func(chatstore.Session, chatstore.Turn) error
+	if request.ProjectRouted {
+		beforeLaunch = func(chatstore.Session, chatstore.Turn) error {
+			_, err := s.store.ProjectPlanRoster(ctx, request.WorkspaceID, request.LeadAgentID, request.SourceSessionID)
+			return err
+		}
+	}
+	session, turn, err := s.runner.StartTeamTurn(ctx, chatstore.SessionInput{AgentID: request.LeadAgentID, WorkspaceID: request.WorkspaceID, Title: "Team plan"}, prompt, beforeLaunch)
 	if err != nil {
 		return PlanRequest{}, err
 	}
