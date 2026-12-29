@@ -151,7 +151,14 @@ def run():
                         WindowIsMaximised: async () => false, Quit() {},
                         Environment: async () => ({platform: 'linux'}),
                     });
-                    window.go.main.Preview = {SystemWindowChrome: async () => true};
+                    window.nativeThemeCalls = [];
+                    window.go.main.Preview = {
+                        SystemWindowChrome: async () => true,
+                        SetWindowTheme: async mode => {
+                            await new Promise(resolve => setTimeout(resolve, mode === 'dark' ? 50 : 0));
+                            window.nativeThemeCalls.push(mode);
+                        },
+                    };
                 }
             """)
             wayland.goto(f"http://127.0.0.1:{server.server_port}/")
@@ -161,6 +168,19 @@ def run():
             assert wayland.locator(".pane-tabs:visible").first.evaluate(
                 "node=>getComputedStyle(node).getPropertyValue('--wails-draggable').trim()"
             ) != "drag"
+            # Theme startup and rapid changes reach the native binding in
+            # order, without mounting a replacement HTML titlebar.
+            wayland.wait_for_function("nativeThemeCalls.join(',') === 'light'")
+            wayland.evaluate("""async () => {
+                const { setTheme } = await import('/theme.js');
+                setTheme('dark');
+                setTheme('dracula');
+                setTheme('light');
+                setTheme('light');
+            }""")
+            wayland.wait_for_function("nativeThemeCalls.join(',') === 'light,dark,dracula,light'")
+            expect(wayland.locator("html")).to_have_attribute("data-theme", "light")
+            expect(wayland.locator("#nativeWindowChrome")).to_have_count(0)
             browser.close()
         server.shutdown()
 

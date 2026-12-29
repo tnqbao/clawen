@@ -33,6 +33,14 @@ func (p *Preview) SystemWindowChrome() bool {
 	return p.systemWindowChrome
 }
 
+// SetWindowTheme updates process-local native decorations without changing
+// desktop-wide settings or replacing the compositor-owned drag surface.
+func (p *Preview) SetWindowTheme(mode string) {
+	if p.systemWindowChrome {
+		setNativeWindowTheme(mode)
+	}
+}
+
 func (p *Preview) Ready(part string) {
 	switch part {
 	case "workspace", "office":
