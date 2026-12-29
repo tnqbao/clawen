@@ -2,6 +2,7 @@
   "name": "clawen-desktop",
   "version": "0.0.5",
   "private": true,
+  "type": "module",
   "scripts": {
     "build": "node scripts/generate-locales.mjs && tsc -p tsconfig.json --moduleResolution bundler && node scripts/bundle-terminal.mjs && node scripts/bundle-highlight.mjs"
   },
