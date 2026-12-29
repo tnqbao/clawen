@@ -90,7 +90,8 @@ func TestProjectPlanAutomaticMixedProviders(t *testing.T) {
 	if first.Provider == second.Provider {
 		t.Fatal("mixed providers lost")
 	}
-	if !strings.Contains(first.Prompt, "requiredSkillIds") || !strings.Contains(second.Prompt, "assignmentReason") {
+	if !strings.Contains(first.Prompt, "requiredSkillIds") || !strings.Contains(second.Prompt, "assignmentReason") ||
+		!strings.Contains(second.Prompt, "one coherent assignment per teammate") || !strings.Contains(second.Prompt, "dependencies only when") {
 		t.Fatal("assignment metadata missing")
 	}
 	f.registry.controls["codex"] <- struct{}{}

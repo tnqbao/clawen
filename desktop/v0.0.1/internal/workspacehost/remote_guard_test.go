@@ -126,3 +126,42 @@ func TestRemotePOSIXPhysicalAndProviderGuard(t *testing.T) {
 		t.Fatal("Windows mount accepted")
 	}
 }
+
+// Noninteractive remote shells commonly omit user-local Node installations.
+// Detection and provider launch must use the same bounded PATH discovery.
+func TestRemoteSSHUserLocalProvider(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("native POSIX shell fixture")
+	}
+	for _, helper := range []string{"/bin/sh", "/usr/bin/timeout", "/usr/bin/readlink"} {
+		if _, err := os.Stat(helper); err != nil {
+			t.Skip("Linux fixture tools unavailable")
+		}
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(root, "home", ".local", "node", "bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\nprintf 'local-provider:%s' \"$1\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	run := func(script string, args ...string) (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		cmd := exec.CommandContext(ctx, remoteShell, append([]string{"-c", script, "clawen", root, "ssh"}, args...)...)
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + filepath.Join(root, "home")}
+		output, err := cmd.Output()
+		return string(output), err
+	}
+	if output, err := run(discoveryScript); err != nil || !strings.Contains(output, "codex=1\n") {
+		t.Fatalf("user-local provider discovery failed: %q %v", output, err)
+	}
+	if output, err := run(launchScript, "1s", "--kill-after=1s", "codex", "literal"); err != nil || output != "local-provider:literal" {
+		t.Fatalf("user-local provider launch failed: %q %v", output, err)
+	}
+}

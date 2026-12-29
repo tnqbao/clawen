@@ -62,6 +62,19 @@ fi`
 // trusting an earlier discovery result or a symbolic link into a drive.
 const remoteProviderGuard = `
 test -x /usr/bin/timeout && test -x /usr/bin/readlink || exit 1
+# Noninteractive SSH does not load interactive shell startup files. Include
+# common user-local CLI locations without executing or sourcing those files.
+append_user_provider_path() {
+ case "${HOME:-}" in /*) ;; *) return 0 ;; esac
+ case "$HOME" in *:*) return 0 ;; esac
+ for entry in "$HOME/.local/bin" "$HOME/.local/node/bin" "$HOME/.npm-global/bin" "$HOME/bin"; do
+  test -d "$entry" || continue
+  case ":${PATH:-}:" in *":$entry:"*) continue ;; esac
+  PATH="${PATH:+$PATH:}$entry"
+ done
+ export PATH
+}
+append_user_provider_path
 if test "$transport" = wsl; then
  # Agent execution may not use WSL Windows interoperability. An unknown
  # kernel registration is not proof it is disabled.

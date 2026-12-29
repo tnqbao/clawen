@@ -51,6 +51,7 @@ export class LeadChat {
     private snapshots = new Map<string, TeamSnapshot>();
     private visible = new Set<string>();
     private busy = new Set<string>();
+    private expandedTasks = new Set<string>();
     private dirty = new Map<string, number>();
     private pages = new Map<string, LeadPage>();
     private offsets = new Map<string, number>();
@@ -216,10 +217,12 @@ export class LeadChat {
         label.title = state.hint;
         if (!label.hidden && state.setup) {
             const setup = state.setup;
-            const caption = setup === 'project' ? t('Choose project', 'Chọn dự án') : setup === 'team' ? t('Set up team', 'Thiết lập đội ngũ') : t('Connect provider', 'Kết nối provider');
+            const caption = setup === 'project' ? t('Set up project', 'Thiết lập dự án') : setup === 'team' ? t('Set up team', 'Thiết lập đội ngũ') : t('Connect provider', 'Kết nối provider');
             const button = action(caption, () => {
                 if (setup === 'provider') window.dispatchEvent(new CustomEvent('clawen:open-settings', { detail: { section: 'providers' } }));
-                else window.dispatchEvent(new CustomEvent('clawen:manage-projects', { detail: { projectId: context.workspace?.projectId } }));
+                else window.dispatchEvent(new CustomEvent('clawen:manage-projects', {
+                    detail: { projectId: context.workspace?.projectId, projectFolder: context.workspace?.path, agentId: context.agent.id },
+                }));
             });
             button.title = state.hint;
             label.append(button);
@@ -490,7 +493,15 @@ export class LeadChat {
         const tasks = snapshot.tasks || [];
         const completed = tasks.filter(task => ['completed', 'report-ready', 'acknowledged'].includes(task.status)).length;
         if (run.status === 'proposed') card.append(node('p', 'lead-plan-review', t('Review these assignments. Nothing starts until you approve.', 'Xem các công việc được giao. Chưa có agent nào bắt đầu cho tới khi bạn duyệt.')));
-        else card.append(node('small', '', completed + '/' + tasks.length + t(' assignments completed', ' tác vụ hoàn thành')));
+        else {
+            const progress = node('div', 'lead-plan-progress');
+            const meter = node('progress');
+            meter.max = Math.max(tasks.length, 1);
+            meter.value = completed;
+            meter.setAttribute('aria-label', t('Assignments completed', 'Tác vụ hoàn thành'));
+            progress.append(meter, node('small', '', completed + '/' + tasks.length + t(' completed', ' hoàn thành')));
+            card.append(progress);
+        }
         const names = new Map(agents.map(agent => [agent.id, agent]));
         const goals = new Map(tasks.map(task => [task.id, task.goal]));
         const name = (id: string) => names.get(id)?.name || t('Unavailable agent', 'Agent không khả dụng');
@@ -507,11 +518,21 @@ export class LeadChat {
             image.alt = '';
             person.append(node('span', 'lead-plan-number', String(index + 1)), image, node('strong', '', worker?.name || t('Unavailable agent', 'Agent không khả dụng')));
             heading.append(person, statusBadge(task.status));
-            row.append(heading, node('p', '', task.goal), node('small', '', t('Expected result: ', 'Kết quả mong đợi: ') + task.deliverable));
+            row.append(heading, node('p', 'lead-plan-goal', task.goal));
+            const detail = node('details', 'lead-plan-detail');
+            detail.open = this.expandedTasks.has(task.id);
+            detail.addEventListener('toggle', () => {
+                if (detail.open) this.expandedTasks.add(task.id);
+                else this.expandedTasks.delete(task.id);
+            });
+            detail.append(node('summary', '', t('Assignment details', 'Chi tiết công việc')));
+            const deliverable = node('small', '', t('Expected result: ', 'Kết quả mong đợi: ') + task.deliverable);
+            (run.status === 'proposed' ? row : detail).append(deliverable);
             const badges = [task.workerRole && roleLabel(task.workerRole), ...(task.requiredSkillIds || []).map(skill => skill.replace(/-/g, ' '))].filter(Boolean);
-            if (badges.length) row.append(node('div', 'lead-plan-skill', badges.join(' · ')));
-            if (task.assignmentReason) row.append(node('small', '', task.assignmentReason));
-            if (task.dependencies?.length) row.append(node('small', '', t('After: ', 'Sau: ') + task.dependencies.map(id => goals.get(id) || id).join(' · ')));
+            if (badges.length) detail.append(node('div', 'lead-plan-skill', badges.join(' · ')));
+            if (task.assignmentReason) detail.append(node('small', '', task.assignmentReason));
+            if (task.dependencies?.length) detail.append(node('small', '', t('After: ', 'Sau: ') + task.dependencies.map(id => goals.get(id) || id).join(' · ')));
+            row.append(detail);
             const attempt = attempts.get(task.id);
             if (attempt?.sessionId) row.append(action(t('Conversation', 'Hội thoại'), () => this.open(attempt.sessionId)));
             if (task.skipped) row.append(node('small', '', t('Skipped: ', 'Đã bỏ qua: ') + (task.skipReason || '')));
