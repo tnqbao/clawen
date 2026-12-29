@@ -10,6 +10,7 @@ export interface ChatTab extends ModelOptions {
     provider: string;
     workingDir: string;
     workspaceId?: string;
+    hostId?: string;
     placeholder: boolean;
 }
 
@@ -48,6 +49,7 @@ function sessionTab(session: ChatSession): ChatTab {
         model: session.model, effort: session.effort,
         workingDir: session.workingDir,
         workspaceId: session.workspaceId,
+        hostId: session.hostId,
         placeholder: false,
     };
 }
@@ -172,6 +174,7 @@ export class PaneWorkspace {
             model: session.model, effort: session.effort,
             workingDir: session.workingDir,
             workspaceId: session.workspaceId,
+            hostId: session.hostId,
             placeholder: false,
         });
         this.setDraft(tab, draft);
@@ -215,6 +218,7 @@ export class PaneWorkspace {
                         tabs.push({
                             ...newTab(this.agentIDs.has(tab.agentId) ? tab.agentId : this.defaultAgent, !explicit),
                             id: tab.id, provider: typeof tab.provider === 'string' ? tab.provider : '',
+                            hostId: typeof tab.hostId === 'string' && tab.hostId ? tab.hostId : undefined,
                             model: typeof tab.model === 'string' ? tab.model : '',
                             effort: typeof tab.effort === 'string' ? tab.effort : '',
                         });
@@ -262,6 +266,7 @@ export class PaneWorkspace {
                 ...newTab(tab.agentId, false),
                 id: tab.id,
                 provider: typeof tab.provider === 'string' ? tab.provider : '',
+                hostId: typeof tab.hostId === 'string' && tab.hostId ? tab.hostId : undefined,
                 model: typeof tab.model === 'string' ? tab.model : '',
                 effort: typeof tab.effort === 'string' ? tab.effort : '',
             });

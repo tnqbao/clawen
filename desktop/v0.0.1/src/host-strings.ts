@@ -5,8 +5,8 @@ export const hostText = {
     thisComputer: t('This computer', 'Máy tính này'),
     localLocation: t('Current local projects, agents and terminal', 'Dự án, agent và terminal cục bộ'),
     executable: t('Execution available', 'Có thể chạy tác vụ'),
-    saved: t('Saved profile · remote execution unavailable', 'Cấu hình đã lưu · chưa hỗ trợ chạy từ xa'),
-    reachable: t('Directory reachable · remote execution unavailable', 'Truy cập được thư mục · chưa hỗ trợ chạy từ xa'),
+    saved: t('Saved profile · discover CLI in chat', 'Cấu hình đã lưu · tìm CLI trong hội thoại'),
+    reachable: t('Directory reachable · CLI not verified', 'Truy cập được thư mục · chưa xác minh CLI'),
     helperMissing: t('Local host helper not available', 'Chưa có công cụ kết nối cục bộ'),
     timedOut: t('Directory check timed out', 'Kiểm tra thư mục quá thời gian'),
     unreachable: t(
@@ -45,11 +45,10 @@ export const hostText = {
     remove: t('Remove', 'Xóa'),
     confirmRemove: t('Confirm remove', 'Xác nhận xóa'),
     description: t(
-        'Local is the only executable workspace host in this version. WSL and SSH profiles can be saved ' +
-        'and explicitly checked without storing credentials. Testing may start the selected WSL distribution ' +
-        'or attempt an SSH public-key connection.',
-        'Phiên bản này chỉ chạy dự án trên máy cục bộ. Có thể lưu và kiểm tra cấu hình WSL/SSH theo yêu cầu, ' +
-        'không lưu thông tin xác thực. Kiểm tra có thể khởi động distro WSL đã chọn hoặc thử kết nối SSH bằng khóa công khai.',
+        'WSL and SSH profiles support ordinary read-only chat after explicit CLI discovery. Team tasks, project edits and terminal remain local. ' +
+        'Testing may start the selected WSL distribution or attempt an SSH public-key connection. No credentials are stored.',
+        'WSL/SSH hỗ trợ chat chỉ đọc sau khi bạn yêu cầu tìm CLI. Tác vụ nhóm, sửa dự án và terminal vẫn ở máy cục bộ. ' +
+        'Kiểm tra có thể khởi động distro WSL hoặc thử SSH bằng khóa công khai. Không lưu thông tin xác thực.',
     ),
     savedHosts: t('Saved hosts', 'Host đã lưu'),
     newHost: t('+ Add host', '+ Thêm host'),

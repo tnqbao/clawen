@@ -1,4 +1,5 @@
 import { t, locale } from './i18n.js';
+import type { Host } from './host-settings.js';
 import type { ModelCapabilities, ModelOptions } from './runtime-model-picker.js';
 import { MASCOTS, type Mascot, type RosterBinding } from './roster-client.js';
 
@@ -54,6 +55,8 @@ export interface ForkSessionInput {
 }
 
 export interface ChatSession extends SessionInput {
+    hostId?: string;
+    remoteResumeBlocked?: boolean;
     forkSourceSessionId?: string;
     forkSourceMessageId?: string;
     forkMode?: 'branch' | 'duplicate';
@@ -168,6 +171,9 @@ export interface RuntimeBinding extends RosterBinding {
     ListMessages(sessionID: string): Promise<ChatMessage[]>;
     ListToolActivity?(sessionID: string): Promise<ToolActivityRecord[]>;
     CreateSession(input: SessionInput): Promise<ChatSession>;
+    ListWorkspaceHosts?(): Promise<Host[]>;
+    DiscoverRemoteProviders?(hostID: string): Promise<Provider[]>;
+    CreateRemoteSession?(input: SessionInput, hostID: string): Promise<ChatSession>;
     ForkSession?(input: ForkSessionInput): Promise<ChatSession>;
     Send(sessionID: string, prompt: string): Promise<Turn>;
     Cancel(sessionID: string): Promise<void>;

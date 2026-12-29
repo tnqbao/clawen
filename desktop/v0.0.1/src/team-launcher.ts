@@ -2,7 +2,7 @@ import { t } from './i18n.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 import { errorText } from './runtime-client.js';
 import { safeProjectFolder, projectFolderHint, type StoredAgent, type StoredWorkspace } from './roster-client.js';
-import { agentAvailable, eligibleProjectWorkspaces, workspaceName, type TeamRoster } from './team-form.js';
+import { agentAvailable, eligibleCoordinator, eligibleWorker, eligibleProjectWorkspaces, workspaceName, type TeamRoster } from './team-form.js';
 import { providerMark } from './provider-mark.js';
 
 export class TeamLauncher {
@@ -113,8 +113,9 @@ export class TeamLauncher {
     }
 
     private eligibleLeads(): StoredAgent[] {
-        const active = this.members.filter(agent => agentAvailable(agent, this.roster));
-        return active.length >= 2 ? active : [];
+        const active = this.members.filter(agent => eligibleCoordinator(agent) && agentAvailable(agent, this.roster));
+        const workers = active.filter(eligibleWorker);
+        return active.filter(agent => workers.some(worker => worker.id !== agent.id));
     }
 
     private async load(): Promise<void> {

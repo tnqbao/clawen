@@ -13,7 +13,7 @@ PROJECT_FIXTURE = r"""
     if (window !== window.top) return;
     const api = window.go.main.Runtime;
     const list = api.ListAgents;
-    api.ListAgents = async () => (await list()).map(agent=>({...agent, role: agent.id==='black'?'lead':'code',
+    api.ListAgents = async () => (await list()).map(agent=>({...agent, legacy:false, role: agent.id==='black'?'lead':'code',
         skillIds:agent.id==='black'?['planning','delegation']:['coding']}));
     api.ListProjectAgents = async id => id==='fixture-project'?(await api.ListAgents()).filter(agent=>['black','orange','cat4'].includes(agent.id)):[];
     const projects=api.ListProjects, workspaces=api.ListWorkspaces;

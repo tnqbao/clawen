@@ -606,6 +606,13 @@
     .runtime-tool-detail-fields dd:not(:last-child) { margin-bottom: 4px; }
 }
 
+/* Explicit remote execution scope is separate from local workspace selection. */
+.pane-host-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 10px 0; font-size: 11px; }
+.pane-host-row[hidden], .pane-host-row [hidden] { display: none; }
+.pane-host-select-label { display: flex; gap: 6px; align-items: center; color: var(--muted); min-width: 0; }
+.pane-host-select-label select { max-width: 164px; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 5px; min-height: 25px; font: inherit; }
+.pane-host-notice { flex: 1 1 160px; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.pane-host-notice:empty { display: none; }
 /* Collaboration is scoped to the active chat, rather than an agent role. */
 .lead-mode { display: flex; gap: 7px; align-items: center; flex-wrap: wrap; padding: 6px 9px 0; font-size: 11px; }
 .lead-mode[hidden] { display: none; }

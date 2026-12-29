@@ -5,7 +5,7 @@ import { setupElement as node } from './setup-elements.js';
 import { key, subscribeToTeam, teamBinding, getTeamSnapshots, LEAD_PAGE_SIZE, type PlanRequest, type TeamBinding, type TeamRun, type TeamSnapshot, type TeamTask, type LeadPage } from './team-client.js';
 import { action, statusBadge } from './team-view.js';
 import { TeamRevision } from './team-revision.js';
-import { teamProjectWorkspace } from './team-form.js';
+import { teamProjectWorkspace, eligibleCoordinator, eligibleWorker } from './team-form.js';
 
 type ProjectAgent = StoredAgent & { role?: string; skillIds?: string[] };
 type ProjectRun = TeamRun & { sourceSessionId?: string };
@@ -14,7 +14,7 @@ interface LeadBinding extends TeamBinding {
     ListProjectAgents(projectId: string): Promise<ProjectAgent[]>;
     RequestProjectPlan(input: { leadAgentId: string; workspaceId: string; goal: string; sourceSessionId: string; autoDispatchReadOnly: boolean }): Promise<PlanRequest>;
 }
-type Pending = { id: string; goal: string; sessionId: string; request?: PlanRequest; error?: string; autoDispatchReadOnly?: boolean };
+type Pending = { id: string; goal: string; sessionId: string; request?: PlanRequest; error?: string; autoDispatchReadOnly?: boolean; noDelegation?: boolean };
 export type CollaborationMode = 'direct' | 'team' | 'auto';
 type Mode = CollaborationMode;
 interface Context {
@@ -23,6 +23,7 @@ interface Context {
     agent: AgentIdentity;
     workspace?: StoredWorkspace;
     providers: Provider[];
+    selectedProvider: string;
     managed?: boolean;
 }
 interface ModeState { visible: boolean; mode: Mode; eligible: boolean; hint: string; count: number; setup?: 'project' | 'team' | 'provider' }
@@ -86,7 +87,7 @@ export class LeadChat {
             this.schedule();
         });
         void this.refresh();
-        this.pending.forEach(item => void this.collect(item));
+        this.pending.forEach(item => { if (!item.noDelegation) void this.collect(item); });
     }
 
     invalidateRoster(): void {
@@ -120,11 +121,11 @@ export class LeadChat {
 
         const members = projectId ? this.roster.get(projectId) : undefined;
         const available = Array.isArray(members) ? members.filter(member =>
-            member.id !== agent.id && providerAvailable(providers.find(provider => provider.id === member.provider))) : [];
-        const coordinatorMember = Array.isArray(members) && members.some(member => member.id === agent.id);
+            member.id !== agent.id && eligibleWorker(member) && providerAvailable(providers.find(provider => provider.id === member.provider))) : [];
+        const coordinatorMember = Array.isArray(members) && members.some(member => member.id === agent.id && eligibleCoordinator(member));
         const normalWorkspace = teamProjectWorkspace(workspace);
         const eligible = normalWorkspace && !!projectId && !!coordinatorMember && available.length > 0
-            && providerAvailable(providers.find(provider => provider.id === agent.provider));
+            && providerAvailable(providers.find(provider => provider.id === context.selectedProvider));
         let setup: ModeState['setup'];
         let hint = t('This agent selects teammates by skill. Review the plan before work begins.', 'Agent chọn người phù hợp theo kỹ năng. Duyệt kế hoạch trước khi bắt đầu.');
         if (!normalWorkspace || !projectId) {
@@ -195,7 +196,7 @@ export class LeadChat {
 
     planning(sessionId: string): boolean {
         const pending = this.pending.get(sessionId);
-        return !!pending && !pending.error && (!pending.request || pending.request.status === 'running');
+        return !!pending && !pending.noDelegation && !pending.error && (!pending.request || pending.request.status === 'running');
     }
 
     hasUnfinishedRun(sessionId: string): boolean {
@@ -223,7 +224,7 @@ export class LeadChat {
     private persist(): void {
         try {
             localStorage.setItem(PENDING_KEY, JSON.stringify([...this.pending.values()].filter(item => !item.error
-                && (!item.request || item.request.status === 'running' || item.request.noDelegation)).map(({ id, goal, sessionId, autoDispatchReadOnly }) => ({ id, goal, sessionId, autoDispatchReadOnly }))));
+                && (!item.request || item.request.status === 'running' || item.noDelegation)).map(({ id, goal, sessionId, autoDispatchReadOnly, noDelegation }) => ({ id, goal, sessionId, autoDispatchReadOnly, noDelegation }))));
         } catch {}
     }
 
@@ -235,6 +236,7 @@ export class LeadChat {
             if (this.pending.get(pending.sessionId) !== pending) return;
 
             pending.request = result.request;
+            pending.noDelegation = result.request.noDelegation === true;
             if (result.snapshot) {
                 this.accept(result.snapshot);
                 this.pending.delete(pending.sessionId);
@@ -413,11 +415,11 @@ export class LeadChat {
             if (snapshot) inner.append(this.goal(run.goal), this.card(snapshot, agents));
         }
         if (pending) {
-            const status = pending.request?.status || 'running';
+            const status = pending.noDelegation ? 'completed' : pending.request?.status || 'running';
             const card = node('article', 'lead-plan-card');
             const header = node('header', 'lead-plan-heading');
             header.append(node('strong', '', t('Team plan', 'Kế hoạch nhóm')), statusBadge(pending.error ? 'failed' : status));
-            const noDelegation = !!pending.request?.noDelegation;
+            const noDelegation = !!pending.noDelegation;
             card.append(header, node('p', '', pending.error || pending.request?.error || (noDelegation
                 ? t('No teammate was needed. You can continue in direct chat.', 'Không cần giao việc cho agent khác. Bạn có thể tiếp tục chat trực tiếp.')
                 : pending.autoDispatchReadOnly
