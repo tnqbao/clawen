@@ -137,10 +137,18 @@ def run():
             assert page.locator('[data-part=draft]').is_enabled()
             assert page.locator('[data-action=send]').is_disabled()
             assert page.locator('[data-session]').count() == 0
-            page.locator('[data-part=provider-choice]').click()
+            provider = page.locator('[data-part=provider-choice]')
+            menu = page.locator('.pane-menu').filter(has=provider)
+            closed_arrow = provider.evaluate("el => getComputedStyle(el,'::after').transform")
+            assert closed_arrow != "none"
+            provider.focus()
+            page.keyboard.press('Enter')
+            assert menu.evaluate("el => el.open")
+            assert provider.evaluate("el => getComputedStyle(el,'::after').transform") != closed_arrow
             assert page.locator('[data-action=pick-provider][data-value=codex]').is_disabled()
             assert page.locator('[data-action=pick-provider][data-value=claude]').is_disabled()
-            page.locator('[data-part=provider-choice]').click()
+            page.keyboard.press('Enter')
+            assert not menu.evaluate("el => el.open")
             page.locator('[data-action=provider-settings]').click()
             assert page.evaluate("window.__settingsOpen.section") == 'providers'
             assert page.locator('#providerSettingsPage').is_visible()
