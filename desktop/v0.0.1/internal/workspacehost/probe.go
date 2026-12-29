@@ -180,8 +180,12 @@ func probeArgs(profile Profile) ([]string, error) {
 	}
 	// Avoid user SSH config hooks, port forwarding, agent forwarding, interactive
 	// passwords, trust-on-first-use and reused sessions. Only known hosts succeed.
+	return append(sshArgs(profile, true), "--", profile.Host, "test -d "+shellQuote(profile.ProjectPath)), nil
+}
+
+func sshArgs(profile Profile, discardInput bool) []string {
 	args := []string{
-		"-F", "none", "-n", "-T",
+		"-F", "none", "-T",
 		"-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
 		"-o", "UpdateHostKeys=no", "-o", "PreferredAuthentications=publickey",
 		"-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no",
@@ -195,7 +199,10 @@ func probeArgs(profile Profile) ([]string, error) {
 	if profile.User != "" {
 		args = append(args, "-l", profile.User)
 	}
-	return append(args, "--", profile.Host, "test -d "+shellQuote(profile.ProjectPath)), nil
+	if discardInput {
+		args = append(args, "-n")
+	}
+	return args
 }
 
 func shellQuote(value string) string {
