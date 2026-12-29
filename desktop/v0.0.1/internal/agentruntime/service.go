@@ -47,6 +47,8 @@ type Store interface {
 	rosterStore
 	CreateSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
 	CreateTeamSession(context.Context, chatstore.SessionInput) (chatstore.Session, error)
+	CreateCoordinatorSession(context.Context, chatstore.SessionInput, chatstore.CoordinatorSource) (chatstore.Session, error)
+	ResolveCoordinatorSource(context.Context, chatstore.SessionInput, chatstore.CoordinatorSource) (chatstore.Session, error)
 	CreatePersonalSession(context.Context, chatstore.SessionInput, string) (chatstore.Session, error)
 	GetSession(context.Context, string) (chatstore.Session, error)
 	ForkSession(context.Context, chatstore.ForkInput) (chatstore.Session, error)

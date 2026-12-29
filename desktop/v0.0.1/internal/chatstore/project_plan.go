@@ -25,8 +25,12 @@ func HasRequiredSkills(agent Agent, ids []string) bool {
 	return true
 }
 
+func eligibleCoordinator(agent Agent) bool {
+	return !agent.Legacy && agent.PermissionMode == PermissionReadOnly
+}
+
 func eligibleProjectMember(agent Agent) bool {
-	return !agent.Legacy && agent.PermissionMode == PermissionReadOnly && (agent.Provider == "codex" || agent.Provider == "claude")
+	return eligibleCoordinator(agent) && supportedTeamProvider(agent.Provider)
 }
 
 func safeProjectPath(path string) bool {
@@ -96,7 +100,7 @@ func projectPlanRoster(ctx context.Context, db teamReader, workspaceID, leadID, 
 
 	if sourceSessionID != "" {
 		var valid bool
-		err = db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE id=? AND agent_id=? AND workspace_id=? AND personal=0 AND team_managed=0)", sourceSessionID, leadID, workspaceID).Scan(&valid)
+		err = db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sessions WHERE id=? AND agent_id=? AND workspace_id=? AND personal=0 AND team_managed=0 AND provider IN ('codex','claude'))", sourceSessionID, leadID, workspaceID).Scan(&valid)
 		if err != nil {
 			return nil, err
 		}
@@ -115,14 +119,11 @@ func projectPlanRoster(ctx context.Context, db teamReader, workspaceID, leadID, 
 	coordinatorEligible := false
 	workers := make([]Agent, 0, len(members))
 	for _, agent := range members {
-		if !eligibleProjectMember(agent) {
-			continue
-		}
 		if agent.ID == leadID {
-			coordinatorEligible = true
+			coordinatorEligible = eligibleCoordinator(agent) && (sourceSessionID != "" || supportedTeamProvider(agent.Provider))
 			continue
 		}
-		if len(agent.SkillIDs) > 0 {
+		if eligibleProjectMember(agent) && len(agent.SkillIDs) > 0 {
 			workers = append(workers, agent)
 		}
 	}

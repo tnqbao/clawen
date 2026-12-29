@@ -15,7 +15,7 @@ const sessionColumns = `sessions.id, agent_id, provider, working_dir, title, pro
 const sessionJoin = ` FROM sessions LEFT JOIN workspaces ON sessions.workspace_id = workspaces.id`
 
 func (s *Store) CreateSession(ctx context.Context, input SessionInput) (Session, error) {
-	return s.createSession(ctx, input, "", false, nil)
+	return s.createSession(ctx, input, "", false, nil, CoordinatorSource{})
 }
 
 // CreatePersonalSession is used only by the runtime after it provisions an
@@ -25,7 +25,7 @@ func (s *Store) CreatePersonalSession(ctx context.Context, input SessionInput, f
 		return Session{}, fmt.Errorf("%w: personal chat cannot select a workspace", ErrInvalid)
 	}
 
-	return s.createSession(ctx, input, folder, false, nil)
+	return s.createSession(ctx, input, folder, false, nil, CoordinatorSource{})
 }
 
 // CreateTeamSession reserves a separate transcript for one team operation.
@@ -34,10 +34,10 @@ func (s *Store) CreateTeamSession(ctx context.Context, input SessionInput) (Sess
 	if input.WorkspaceID == "" {
 		return Session{}, fmt.Errorf("%w: select a registered project workspace", ErrInvalid)
 	}
-	return s.createSession(ctx, input, "", true, nil)
+	return s.createSession(ctx, input, "", true, nil, CoordinatorSource{})
 }
 
-func (s *Store) createSession(ctx context.Context, input SessionInput, personalFolder string, teamManaged bool, remote *workspacehost.Target) (Session, error) {
+func (s *Store) createSession(ctx context.Context, input SessionInput, personalFolder string, teamManaged bool, remote *workspacehost.Target, source CoordinatorSource) (Session, error) {
 	input.AgentID = strings.TrimSpace(input.AgentID)
 	input.Provider = strings.TrimSpace(input.Provider)
 	if !validModelOptions(input.Model, input.Effort) {
@@ -57,8 +57,10 @@ func (s *Store) createSession(ctx context.Context, input SessionInput, personalF
 	if err != nil {
 		return Session{}, err
 	}
-	if teamManaged && (agent.Provider != input.Provider || (input.Provider != "codex" && input.Provider != "claude")) {
-		return Session{}, fmt.Errorf("%w: configured team provider required", ErrInvalid)
+	if teamManaged {
+		if err := validateTeamSessionProvider(ctx, tx, agent, input, source); err != nil {
+			return Session{}, err
+		}
 	}
 
 	workspace, err := resolveConversationWorkspace(ctx, tx, input, personalFolder, remote)

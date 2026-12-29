@@ -26,7 +26,7 @@ func (s *Store) CreateRemoteSession(ctx context.Context, input SessionInput, tar
 	if target.Scope() == "" || target.ProfileID() == "" || input.WorkingDir != "" || input.WorkspaceID != "" || input.Model != "" || input.Effort != "" || (input.Provider != "codex" && input.Provider != "claude") {
 		return Session{}, fmt.Errorf("%w: invalid remote session", ErrInvalid)
 	}
-	return s.createSession(ctx, input, "", false, &target)
+	return s.createSession(ctx, input, "", false, &target, CoordinatorSource{})
 }
 
 func resolveConversationWorkspace(ctx context.Context, tx *sql.Tx, input SessionInput, personalFolder string, remote *workspacehost.Target) (Workspace, error) {

@@ -271,6 +271,10 @@ func (s *Service) CancelRun(ctx context.Context, command teamdomain.RunCommand) 
 	if s.closed {
 		return teamdomain.Snapshot{}, ErrClosed
 	}
+	return s.cancelRunLocked(ctx, command)
+}
+
+func (s *Service) cancelRunLocked(ctx context.Context, command teamdomain.RunCommand) (teamdomain.Snapshot, error) {
 	if err := s.seedSequence(ctx, command.RunID); err != nil {
 		return teamdomain.Snapshot{}, err
 	}

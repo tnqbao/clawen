@@ -14,6 +14,19 @@ import (
 // from the same admission lock as ordinary chat. The callback persists the
 // team attempt's conversation and turn IDs before the provider can run.
 func (s *Service) StartTeamTurn(ctx context.Context, input chatstore.SessionInput, prompt string, beforeLaunch func(chatstore.Session, chatstore.Turn) error) (chatstore.Session, chatstore.Turn, error) {
+	return s.startTeamTurn(ctx, input, chatstore.CoordinatorSource{}, prompt, beforeLaunch)
+}
+
+// StartCoordinatorTurn is distinct from worker admission. It may only inherit
+// the current ordinary source chat or a run's own planner for a linked report.
+func (s *Service) StartCoordinatorTurn(ctx context.Context, input chatstore.SessionInput, source chatstore.CoordinatorSource, prompt string, beforeLaunch func(chatstore.Session, chatstore.Turn) error) (chatstore.Session, chatstore.Turn, error) {
+	if source.SessionID == "" || beforeLaunch == nil {
+		return chatstore.Session{}, chatstore.Turn{}, ErrSession
+	}
+	return s.startTeamTurn(ctx, input, source, prompt, beforeLaunch)
+}
+
+func (s *Service) startTeamTurn(ctx context.Context, input chatstore.SessionInput, source chatstore.CoordinatorSource, prompt string, beforeLaunch func(chatstore.Session, chatstore.Turn) error) (chatstore.Session, chatstore.Turn, error) {
 	s.lifecycle.RLock()
 	defer s.lifecycle.RUnlock()
 
@@ -56,10 +69,10 @@ func (s *Service) StartTeamTurn(ctx context.Context, input chatstore.SessionInpu
 	if err != nil {
 		return chatstore.Session{}, chatstore.Turn{}, ErrStorage
 	}
-	if input.Provider != "" && input.Provider != agent.Provider {
-		return chatstore.Session{}, chatstore.Turn{}, ErrProvider
+	input, err = s.resolveTeamInput(ctx, input, agent, source)
+	if err != nil {
+		return chatstore.Session{}, chatstore.Turn{}, err
 	}
-	input.Provider = agent.Provider
 	if _, err := s.installedProvider(input.Provider); err != nil {
 		return chatstore.Session{}, chatstore.Turn{}, err
 	}
@@ -74,13 +87,52 @@ func (s *Service) StartTeamTurn(ctx context.Context, input chatstore.SessionInpu
 		return chatstore.Session{}, chatstore.Turn{}, err
 	}
 	input.WorkingDir = folder
-	session, err := s.store.CreateTeamSession(ctx, input)
+	session, err := s.createTeamTranscript(ctx, input, source)
 	if err != nil {
-		return chatstore.Session{}, chatstore.Turn{}, ErrStorage
+		return chatstore.Session{}, chatstore.Turn{}, err
 	}
 
 	turn, err := s.startPreparedTurn(ctx, session, prompt, run, beforeLaunch)
 	return session, turn, err
+}
+
+func (s *Service) resolveTeamInput(ctx context.Context, input chatstore.SessionInput, agent chatstore.Agent, source chatstore.CoordinatorSource) (chatstore.SessionInput, error) {
+	if source.SessionID == "" {
+		if input.Provider != "" && input.Provider != agent.Provider {
+			return chatstore.SessionInput{}, ErrProvider
+		}
+		input.Provider = agent.Provider
+		return input, nil
+	}
+
+	selected, err := s.store.ResolveCoordinatorSource(ctx, input, source)
+	switch {
+	case errors.Is(err, chatstore.ErrNotFound), errors.Is(err, chatstore.ErrInvalid):
+		return chatstore.SessionInput{}, ErrSession
+	case err != nil:
+		return chatstore.SessionInput{}, ErrStorage
+	}
+	input.Provider, input.Model, input.Effort = selected.Provider, selected.Model, selected.Effort
+	return input, nil
+}
+
+func (s *Service) createTeamTranscript(ctx context.Context, input chatstore.SessionInput, source chatstore.CoordinatorSource) (chatstore.Session, error) {
+	var session chatstore.Session
+	var err error
+	if source.SessionID == "" {
+		session, err = s.store.CreateTeamSession(ctx, input)
+	} else {
+		session, err = s.store.CreateCoordinatorSession(ctx, input, source)
+	}
+	switch {
+	case errors.Is(err, chatstore.ErrConflict):
+		return chatstore.Session{}, ErrModelOptions
+	case errors.Is(err, chatstore.ErrInvalid), errors.Is(err, chatstore.ErrNotFound):
+		return chatstore.Session{}, ErrSession
+	case err != nil:
+		return chatstore.Session{}, ErrStorage
+	}
+	return session, nil
 }
 
 // TeamTurn retrieves the durable assistant status for the exact turn.
