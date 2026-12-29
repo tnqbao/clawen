@@ -8,7 +8,13 @@ interface WindowRuntime {
     Environment?(): Promise<{ platform: string }>;
 }
 
-const native = (window as Window & { runtime?: Partial<WindowRuntime> }).runtime;
+interface NativeWindow extends Window {
+    runtime?: Partial<WindowRuntime>;
+    go?: { main?: { Preview?: { SystemWindowChrome?(): Promise<boolean> } } };
+}
+
+const nativeWindow = window as NativeWindow;
+const native = nativeWindow.runtime;
 
 function nativeControls(value: Partial<WindowRuntime> | undefined): value is WindowRuntime {
     return !!value && typeof value.WindowMinimise === 'function'
@@ -151,10 +157,12 @@ function install(runtime: WindowRuntime): void {
 }
 
 async function installNativeChrome(runtime: WindowRuntime): Promise<void> {
-    // Keep this in sync with the native Wails window frame policy in main.go.
-    const environment = await runtime.Environment?.().catch(() => undefined);
-    if (environment?.platform === 'windows'
-        || (!environment && navigator.platform.startsWith('Win'))) {
+    // The native frame policy is authoritative. Older/non-native fixtures
+    // retain the existing platform-based fallback.
+    const systemChrome = await nativeWindow.go?.main?.Preview?.SystemWindowChrome?.().catch(() => undefined);
+    const environment = systemChrome === undefined ? await runtime.Environment?.().catch(() => undefined) : undefined;
+    if (systemChrome ?? (environment?.platform === 'windows'
+        || (!environment && navigator.platform.startsWith('Win')))) {
         document.body.classList.add('native-system-window-chrome');
         return;
     }
