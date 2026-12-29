@@ -5,7 +5,7 @@ import http.server
 import json
 import threading
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from runtime_chat_test import FIXTURE, Handler, ROOT, draft, pane, wait_pane_status
 
@@ -31,12 +31,11 @@ STREAM_SUFFIX = '\nlet answer = 42;\n```\n\nFinished.'
 CODE_STREAM = """
             if (prompt === 'code-stream') {
                 delta(item,turn,%s);
-                setTimeout(() => {
-                    if (running.has(id)) delta(item,turn,%s);
-                }, 1700);
-                setTimeout(() => {
-                    if (running.has(id)) finish(item,turn,'completed');
-                }, 2800);
+                window.__finishCodeStream = () => {
+                    if (!running.has(id)) return;
+                    delta(item,turn,%s);
+                    finish(item,turn,'completed');
+                };
             } else delta(item,turn,'Early ');
 """ % (json.dumps(STREAM_PREFIX), json.dumps(STREAM_SUFFIX))
 CODE_FIXTURE = (
@@ -97,7 +96,7 @@ def run():
 
             colors = check_palette(page)
             blocks.first.locator('button.runtime-code-copy').click()
-            assert blocks.first.locator('button.runtime-code-copy').inner_text() == 'Copied'
+            expect(blocks.first.locator('button.runtime-code-copy')).to_have_text('Copied')
             assert page.evaluate('navigator.clipboard.readText()') == SAMPLES['typescript']
 
             # A split/narrow viewport must contain horizontal code scrolling.
@@ -112,9 +111,10 @@ def run():
             partial = transcript.locator('.runtime-code-block').last
             page.wait_for_function("""text => [...document.querySelectorAll('.runtime-code-block pre code')]
                 .some(node => node.textContent === text && node.querySelector('.hljs-keyword'))""", arg=STREAM_PREFIX.split('\n', 1)[1], timeout=30000)
-            assert partial.locator('.hljs-string').count() > 0
+            expect(partial.locator('.hljs-string')).to_have_count(1)
+            page.evaluate('window.__finishCodeStream()')
             wait_pane_status(page, 0, 'Completed')
-            assert partial.locator('pre code').text_content() == 'const status = "loading";\nlet answer = 42;'
+            expect(partial.locator('pre code')).to_have_text('const status = "loading";\nlet answer = 42;', use_inner_text=False)
             assert partial.locator('.hljs-number').count() == 1
             assert 'Finished.' in transcript.inner_text()
 
