@@ -419,6 +419,25 @@ export class RuntimeChat {
             if (this.agents.some(agent => agent.id === selected.id)) open();
             else void this.refreshRoster().then(open).catch(error => this.hooks.toast(errorText(error)));
         });
+        window.addEventListener('clawen:lead-chat-open', event => {
+            const selected = (event as CustomEvent<{ agentId: string; workspaceId: string }>).detail;
+            if (!selected?.agentId || !selected.workspaceId) return;
+
+            const open = () => {
+                const workspace = this.workspaces.find(item => item.id === selected.workspaceId);
+                if (!workspace || !this.agents.some(agent => agent.id === selected.agentId)) return;
+
+                const pane = this.workspace.focused();
+                const tab = this.workspace.openNew(selected.agentId, pane);
+                tab.workspaceId = workspace.id;
+                tab.workingDir = workspace.path;
+                this.workspace.save();
+                this.renderChat();
+                this.activatePane(pane);
+                this.views.get(pane.id)?.draft.focus();
+            };
+            void this.refreshRoster().then(open).catch(error => this.hooks.toast(errorText(error)));
+        });
         window.addEventListener('clawen:workspace-open', event => {
             const selected = (event as CustomEvent<{id: string; path: string}>).detail;
             if (!selected?.id || !selected.path) return;
@@ -697,6 +716,11 @@ export class RuntimeChat {
         const available = providerAvailable(provider);
         const desk = this.desk.state(this.agent(tab).id);
         const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
+        const teamPrompt = mode.visible && mode.mode === 'team';
+        view.draft.placeholder = teamPrompt ? t('Describe the work you want the team to do…', 'Mô tả công việc bạn muốn nhóm thực hiện…')
+            : t('Enter a request for the agent…', 'Nhập yêu cầu cho agent…');
+        view.send.title = teamPrompt ? t('Ask lead for a plan', 'Yêu cầu trưởng nhóm lập kế hoạch') : t('Send request', 'Gửi yêu cầu');
+        view.send.setAttribute('aria-label', view.send.title);
         const enabled = (mode.mode !== 'team' || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
             && !!this.agent(tab).id && !this.loading.has(id) && available && !!this.workspace.draft(tab).trim();
 

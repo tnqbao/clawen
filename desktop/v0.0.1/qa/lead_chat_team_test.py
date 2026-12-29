@@ -16,6 +16,9 @@ PROJECT_FIXTURE = r"""
     api.ListAgents = async () => (await list()).map(agent=>({...agent, role: agent.id==='black'?'lead':'code',
         skillIds:agent.id==='black'?['planning','delegation']:['coding']}));
     api.ListProjectAgents = async id => id==='fixture-project'?(await api.ListAgents()).filter(agent=>['black','orange','cat4'].includes(agent.id)):[];
+    const projects=api.ListProjects, workspaces=api.ListWorkspaces;
+    api.ListProjects=async()=>[...(await projects()),{id:'fixture-credentials',name:'.aws',rootDir:'/fixture/.aws'}];
+    api.ListWorkspaces=async id=>[...(await workspaces(id)),...(id===''?[{id:'fixture-credentials-workspace',projectId:'fixture-credentials',name:'.aws',path:'/fixture/.aws',legacy:false}]:[])];
     const request = api.RequestTeamPlan;
     const collect = api.CollectTeamPlan;
     const runs = api.ListTeamRuns;
@@ -59,10 +62,18 @@ def run():
             page.wait_for_function("window.__ready?.ready")
             if page.locator("#onboardingDialog[open]").is_visible():
                 page.locator("#onboardingSkip").click()
-            page.evaluate("""()=>{
-                window.dispatchEvent(new CustomEvent('clawen:agent-open',{detail:{id:'black'}}));
-                window.dispatchEvent(new CustomEvent('clawen:workspace-open',{detail:{id:'fixture-workspace',path:'/fixture/workspace'}}));
-            }""")
+            page.set_viewport_size({"width": 1100, "height": 800})
+            page.locator("#railTasks").click()
+            expect(page.locator(".team-launch")).to_be_visible()
+            expect(page.locator(".team-runs")).not_to_be_visible()
+            expect(page.locator("#teamPlanForm")).to_have_count(0)
+            expect(page.locator("#teamLaunchWorkspace")).to_have_value("fixture-workspace")
+            expect(page.locator("#teamLaunchWorkspace option[value=fixture-credentials-workspace]")).to_have_count(0)
+            expect(page.get_by_role("button", name="Open lead chat")).to_be_enabled()
+            page.screenshot(path="/tmp/clawen-guided-team-setup.png")
+            page.get_by_role("button", name="Open lead chat").click()
+            expect(page.locator("#teamTasksPage")).not_to_be_visible()
+            page.set_viewport_size({"width": 1440, "height": 860})
             mode = page.locator(".lead-mode:visible")
             expect(mode.get_by_role("button",name="Team",exact=True)).to_have_attribute("aria-pressed","true")
             page.locator("[data-part=draft]:visible").fill("Prepare the implementation plan")
