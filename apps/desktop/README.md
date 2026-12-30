@@ -1,4 +1,4 @@
-# Clawen 0.0.5 — agent workspace
+# Clawen 0.0.6 — agent workspace
 
 Clawen connects installed agent CLIs to a Wails desktop chat and 2.5D office.
 The Go/TypeScript source lives in `apps/desktop/`; release versions live in package
@@ -67,7 +67,7 @@ Debian package (optional; resource conversion also requires Pillow):
 `./packaging/build-deb.sh`.
 
 Windows amd64 portable cross-build from Linux: `./packaging/build-windows.sh`.
-This emits the executable and SHA256SUMS in `build/windows-0.0.5/`; Windows must
+This emits the executable and SHA256SUMS in `build/windows-0.0.6/`; Windows must
 have the Edge WebView2 runtime. The optional `--installer` flag additionally
 builds the NSIS setup executable if NSIS is available.
 

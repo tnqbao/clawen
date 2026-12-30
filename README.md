@@ -23,10 +23,10 @@ Bring your AI agents, project conversations and terminal into one native workspa
 
 ## Development status
 
-**V0.0.5 · Development preview**
+**V0.0.6 · In development**
 
 - Native Linux and Windows builds; TypeScript build, Go tests/vet and focused browser regressions pass on the reviewed source.
-- Direct Codex conversation verified with an authenticated provider. Automatic multi-agent synthesis is implemented and covered by synthetic integration tests; the live delegated acceptance check remains unresolved.
+- V0.0.5 baseline: native Linux regression suites and a bounded authenticated Codex Auto run (direct, planner, two sequential workers, synthesis and restart) passed. Windows native and other provider/host release gates remain open.
 - Claude Code and complete live SSH/WSL provider execution are not yet verified. Workspace writes require separate review; unrestricted Full Access is not available in this version.
 
 The `develop` branch is the integration workspace. `master` is reserved for approved releases; do not treat a development build as a stable release.
@@ -53,7 +53,7 @@ npm ci
 ./packaging/build-windows.sh
 ```
 
-The script writes the portable build and checksum under `apps/desktop/build/windows-0.0.5/`. See the [desktop build guide](apps/desktop/README.md) for packaging, isolated review profiles and runtime dependencies.
+The script writes the portable build and checksum under `apps/desktop/build/windows-0.0.6/`. See the [desktop build guide](apps/desktop/README.md) for packaging, isolated review profiles and runtime dependencies.
 
 ## Project structure
 
@@ -77,6 +77,7 @@ Applications live under `apps/`. The desktop source uses a single directory acro
 ## Documentation
 
 - [Architecture and native build](apps/desktop/README.md)
+- [V0.0.6 memory and retrieval plan](apps/desktop/docs/v0.0.6-plan.md)
 - [Project coordination](apps/desktop/docs/v005-dynamic-coordinator.md)
 - [Workspace hosts](apps/desktop/docs/workspace-hosts.md)
 - [Local terminal](apps/desktop/docs/local-terminal.md)

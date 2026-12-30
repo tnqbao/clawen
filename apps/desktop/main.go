@@ -54,7 +54,7 @@ func (p *Preview) Raster(cssW, cssH, width, height, dpr float64) {
 	}
 }
 
-const appVersion = "0.0.5"
+const appVersion = "0.0.6"
 
 func main() {
 	assets, err := fs.Sub(frontend, "frontend")
