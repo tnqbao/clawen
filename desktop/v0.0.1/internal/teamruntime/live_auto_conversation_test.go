@@ -38,6 +38,7 @@ type liveAutoRegistry struct {
 	mu           sync.Mutex
 	calls        atomic.Int32
 	deltas       [5]atomic.Int32
+	log          func(string, ...any)
 	halted       bool
 	workspace    string
 	goal         string
@@ -92,6 +93,51 @@ func (r *liveAutoRegistry) expected(n int32, req agentcli.Request) bool {
 	}
 }
 
+func liveAutoFailureClass(diagnostic string) string {
+	switch diagnostic {
+	case "":
+		return "none"
+	case ErrPlan.Error():
+		return "invalid-plan"
+	case ErrTeamCapacity.Error():
+		return "capacity"
+	case agentcli.ErrCLIAuth.Error():
+		return "authentication"
+	case agentcli.ErrCLIQuota.Error():
+		return "quota"
+	case agentcli.ErrCLITrust.Error():
+		return "sandbox"
+	case agentcli.ErrCLIArguments.Error():
+		return "arguments"
+	case agentcli.ErrCLIStart.Error(), agentcli.ErrProviderNotInstalled.Error():
+		return "cli-start"
+	case agentcli.ErrCLINetwork.Error():
+		return "network"
+	case agentcli.ErrInvalidStream.Error():
+		return "invalid-stream"
+	case context.DeadlineExceeded.Error():
+		return "deadline"
+	default:
+		return "other"
+	}
+}
+
+func liveAutoPhase(n int32) string {
+	switch n {
+	case 1:
+		return "direct"
+	case 2:
+		return "planner"
+	case 3:
+		return "worker-one"
+	case 4:
+		return "worker-two"
+	case 5:
+		return "synthesis"
+	default:
+		return "out-of-scope"
+	}
+}
 func (r *liveAutoRegistry) Prepare(req agentcli.Request) (agentcli.RunFunc, error) {
 	return func(ctx context.Context, emit func(agentcli.Event)) error {
 		r.mu.Lock()
@@ -99,17 +145,20 @@ func (r *liveAutoRegistry) Prepare(req agentcli.Request) (agentcli.RunFunc, erro
 
 		n := r.calls.Load() + 1
 		if ctx.Err() != nil || r.halted || !r.expected(n, req) {
+			r.log("provider guard rejected phase=%s calls=%d", liveAutoPhase(n), r.calls.Load())
 			r.halted = true
 			return errors.New("live auto QA rejected unexpected provider launch")
 		}
 
 		run, err := r.Registry.Prepare(req)
 		if err != nil {
+			r.log("provider prepare failed phase=%s calls=%d class=%s", liveAutoPhase(n), r.calls.Load(), liveAutoFailureClass(err.Error()))
 			r.halted = true
 			return err
 		}
 
 		r.calls.Add(1)
+		r.log("provider started phase=%s calls=%d", liveAutoPhase(n), n)
 		bounded, cancel := context.WithTimeout(ctx, liveQACallTimeout)
 		defer cancel()
 		err = run(bounded, func(event agentcli.Event) {
@@ -123,6 +172,7 @@ func (r *liveAutoRegistry) Prepare(req agentcli.Request) (agentcli.RunFunc, erro
 		})
 		if err != nil {
 			r.halted = true
+			r.log("provider failed phase=%s calls=%d class=%s", liveAutoPhase(n), n, liveAutoFailureClass(err.Error()))
 		}
 		return err
 	}, nil
@@ -257,7 +307,7 @@ func runLiveAutoConversation(t *testing.T, setupOnly bool) {
 		t.Fatal(err)
 	}
 	goal := "Delegate exactly these two sequential read-only checks to the two named QA readers. Return the specified plan as version 3 JSON only; do not read the files yourself. Afterward summarize both identifiers for the user. Exact plan: " + string(planJSON)
-	bounded := &liveAutoRegistry{Registry: registry, workspace: projectDir, goal: goal, firstMarker: firstMarker, secondMarker: secondMarker}
+	bounded := &liveAutoRegistry{Registry: registry, log: t.Logf, workspace: projectDir, goal: goal, firstMarker: firstMarker, secondMarker: secondMarker}
 	engine, err := agentruntime.New(store, bounded, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -301,7 +351,7 @@ func runLiveAutoConversation(t *testing.T, setupOnly bool) {
 			directPreviewSeen = true
 		}
 		if result.Request.Status == teamdomain.Failed || result.Request.Status == teamdomain.Cancelled || result.Request.Status == teamdomain.Interrupted {
-			t.Fatalf("direct Auto ended with %s", result.Request.Status)
+			t.Fatalf("direct Auto status=%s calls=%d class=%s", result.Request.Status, bounded.calls.Load(), liveAutoFailureClass(result.Request.Error))
 		}
 		if result.Snapshot != nil {
 			t.Fatal("simple direct request unexpectedly delegated")
@@ -324,7 +374,7 @@ func runLiveAutoConversation(t *testing.T, setupOnly bool) {
 		t.Fatal("could not start delegated Auto turn", err)
 	}
 	var snapshot teamdomain.Snapshot
-	var reportPreviewSeen, reportCompleted bool
+	var reportPreviewSeen, reportCompleted, planLogged bool
 	deadline := time.Now().Add(4*liveQACallTimeout + 20*time.Second)
 	for !reportCompleted && time.Now().Before(deadline) {
 		result, err := team.CollectPlan(ctx, request.ID)
@@ -334,8 +384,19 @@ func runLiveAutoConversation(t *testing.T, setupOnly bool) {
 		if result.Request.AnswerPreview != "" {
 			t.Fatal("delegation JSON exposed in chat preview")
 		}
+		if result.Snapshot != nil && (!planLogged || result.Request.Status == teamdomain.Failed) {
+			t.Logf("delegation snapshot tasks=%d attempts=%d calls=%d", len(result.Snapshot.Tasks), len(result.Snapshot.Attempts), bounded.calls.Load())
+			for _, task := range result.Snapshot.Tasks {
+				t.Logf("task id=%s status=%s class=%s", task.ID, task.Status, liveAutoFailureClass(task.Error))
+			}
+			planLogged = true
+		}
 		if result.Request.Status == teamdomain.Failed || result.Request.Status == teamdomain.Cancelled || result.Request.Status == teamdomain.Interrupted {
-			t.Fatalf("delegated Auto ended with %s", result.Request.Status)
+			stage := "planner"
+			if result.Snapshot != nil {
+				stage = "worker-run"
+			}
+			t.Fatalf("delegated Auto stage=%s status=%s calls=%d class=%s", stage, result.Request.Status, bounded.calls.Load(), liveAutoFailureClass(result.Request.Error))
 		}
 		if result.Snapshot != nil {
 			snapshot = *result.Snapshot
@@ -356,7 +417,7 @@ func runLiveAutoConversation(t *testing.T, setupOnly bool) {
 			}
 			switch result.Request.ReportStatus {
 			case chatstore.StatusFailed, chatstore.StatusCancelled, chatstore.StatusInterrupted:
-				t.Fatalf("Auto report ended with %s", result.Request.ReportStatus)
+				t.Fatalf("Auto report status=%s calls=%d class=%s", result.Request.ReportStatus, bounded.calls.Load(), liveAutoFailureClass(result.Request.ReportError))
 			case chatstore.StatusCompleted:
 				if snapshot.Run.ReportSessionID == "" || !result.Request.ReportCommitted || result.Request.ReportPending {
 					t.Fatal("report completed without durable source projection")
@@ -367,7 +428,7 @@ func runLiveAutoConversation(t *testing.T, setupOnly bool) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	if !reportCompleted {
-		t.Fatal("Auto synthesis did not complete before bounded deadline")
+		t.Fatalf("Auto synthesis did not complete before bounded deadline; calls=%d plan_seen=%t", bounded.calls.Load(), planLogged)
 	}
 	if snapshot.Run.Status != teamdomain.Completed || len(snapshot.Attempts) != 2 || bounded.calls.Load() != 5 {
 		t.Fatal("expected completed Auto run, exactly two worker attempts and five total calls")
