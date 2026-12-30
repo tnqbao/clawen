@@ -192,7 +192,7 @@
         }, 'office receives persisted worker outcomes', 30000);
         await until(() => qs('.pane-transcript')?.innerText.includes('2/2'), 'native task completion rendered');
         report('SCREEN team-complete');
-        await clickText('Request report', qs('.pane-transcript'));
+        await clickText('Synthesize report (optional)', qs('.pane-transcript'));
         const reported = await until(async () => {
             const current = await teamSnapshot(run.id);
             return current.run.reportSessionId && current;
@@ -200,7 +200,7 @@
         await status(reported.run.reportSessionId, 'completed');
         await assertMessages(reported.run.reportSessionId, 'Native verified explicit team report');
         assert((await getSessions()).length === 5, 'unexpected extra provider invocation');
-        await until(() => qs('.pane-transcript')?.innerText.includes('Report conversation'), 'bound native inline report control');
+        await until(() => qs('.pane-transcript')?.innerText.includes('View summary transcript'), 'bound native inline report control');
         unsubscribe?.();
         report('SCREEN team-report');
         report('PASS team-first');
