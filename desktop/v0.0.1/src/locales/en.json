@@ -1324,5 +1324,7 @@
   "lead_chat_worker_result": "Teammate result",
   "lead_chat_optional_report": "Synthesize report (optional)",
   "lead_chat_synthesizing_results": "Synthesizing results",
+  "runtime_client_error_auto_report_start": "Could not start the report. Teammate results remain available.",
+  "runtime_client_error_auto_report_projection": "The report is saved in its linked conversation but could not be added to this chat.",
   "runtime_client_error_coordinator_reply": "The source conversation changed or could not save the coordinator reply."
 }
