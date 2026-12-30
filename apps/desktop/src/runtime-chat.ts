@@ -1,3 +1,4 @@
+import { showProjectHistorySearch } from './project-history-search.js';
 import { translate } from './i18n.js';
 import { copyConversation, forkAvailability, forkPreview, revalidateFork, type ForkContext, type ForkPreview } from './chat-fork.js';
 import { renderForkControls, renderForkOrigin, showForkDialog } from './chat-fork-view.js';
@@ -408,6 +409,18 @@ export class RuntimeChat {
             const targetButton = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
             if (!targetButton) return;
 
+            if (targetButton.dataset.action === 'project-history-search') {
+                event.preventDefault();
+                const project = this.projects.find(item => item.id === targetButton.dataset.project);
+                const search = this.binding.SearchProjectHistory;
+                if (!project || !search) {
+                    this.hooks.toast(translate('history_search_error'));
+                    return;
+                }
+                showProjectHistorySearch(project, input => search.call(this.binding, input),
+                    hit => void this.openPersistedSession(hit.sessionId, project.id, hit.messageId));
+                return;
+            }
             if (targetButton.dataset.action === 'project-new-chat') {
                 event.preventDefault();
                 const workspaceId = targetButton.dataset.workspaceId;
@@ -666,13 +679,17 @@ export class RuntimeChat {
         this.syncOffice();
     }
 
-    private activatePane(pane: ChatPane): void {
+    private activatePane(pane: ChatPane, messageId?: string): void {
         this.workspace.focus(pane);
         this.hooks.focusAgent(this.workspace.active(pane).agentId);
         this.renderPane(pane);
         this.renderAllTabs();
         this.renderCurrentRoster();
-        void this.loadPaneHistory(pane);
+        const sessionId = this.workspace.active(pane).sessionID;
+        void this.loadPaneHistory(pane).then(() => {
+            if (!messageId || this.workspace.active(pane).sessionID !== sessionId) return;
+            this.views.get(pane.id)?.transcript.querySelector('[data-message-id="' + CSS.escape(messageId) + '"]')?.scrollIntoView({block: 'center'});
+        });
         this.syncOffice();
         this.touchDesk(pane);
     }
@@ -1061,18 +1078,18 @@ export class RuntimeChat {
         this.renderComposer(pane);
     }
 
-    async openPersistedSession(sessionId: string): Promise<void> {
+    async openPersistedSession(sessionId: string, projectId?: string, messageId?: string): Promise<void> {
         try {
             await this.refreshSessions();
             const session = this.sessions.get(sessionId);
-            if (!session) {
+            if (!session || (projectId && (session.projectId !== projectId || session.teamManaged || session.hostId || session.personal))) {
                 this.hooks.toast(translate('runtime_chat_conversation_not_found'));
                 return;
             }
 
             const pane = this.workspace.openSession(session);
             this.renderChat();
-            this.activatePane(pane);
+            this.activatePane(pane, messageId);
         } catch (error) {
             this.hooks.toast(errorText(error));
         }

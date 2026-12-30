@@ -1329,5 +1329,18 @@
   "lead_chat_synthesizing_results": "Đang tổng hợp kết quả",
   "runtime_client_error_auto_report_start": "Không thể bắt đầu báo cáo. Kết quả từ agent vẫn còn.",
   "runtime_client_error_auto_report_projection": "Báo cáo đã lưu trong hội thoại liên kết nhưng không thể thêm vào chat này.",
-  "runtime_client_error_coordinator_reply": "Hội thoại gốc đã thay đổi hoặc không lưu được phản hồi."
+  "runtime_client_error_coordinator_reply": "Hội thoại gốc đã thay đổi hoặc không lưu được phản hồi.",
+  "history_search_title": "Tìm lịch sử dự án",
+  "history_search_placeholder": "Tìm tin nhắn đã hoàn thành",
+  "history_search_action": "Tìm kiếm",
+  "history_search_close": "Đóng",
+  "history_search_scope": "Chỉ tìm chat hoàn thành trong dự án này, tối đa 1.000 tin nhắn gần nhất; tin nhắn dài có thể bị bỏ qua. Không gửi dữ liệu cho AI.",
+  "history_search_loading": "Đang tìm trong lịch sử cục bộ…",
+  "history_search_untitled": "Hội thoại chưa đặt tên",
+  "history_search_user": "Tin nhắn của bạn",
+  "history_search_assistant": "Câu trả lời của agent",
+  "history_search_results": "Chọn kết quả để mở hội thoại nguồn.",
+  "history_search_empty": "Không có tin nhắn phù hợp.",
+  "history_search_limited": "Kết quả có giới hạn; hãy thử từ khóa cụ thể hơn.",
+  "history_search_error": "Không thể tìm lịch sử dự án này."
 }

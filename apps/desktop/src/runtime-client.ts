@@ -1,3 +1,4 @@
+import type { HistorySearchInput, HistorySearchResult } from './project-history-search.js';
 import { translate } from './i18n.js';
 import type { TranslationKey } from './translations.js';
 import type { Host } from './host-settings.js';
@@ -176,6 +177,7 @@ export interface RuntimeBinding extends RosterBinding {
     CheckProviderAuthentication?(id: string): Promise<ProviderSetting>;
     ListSessions(agentID: string): Promise<ChatSession[]>;
     ListMessages(sessionID: string): Promise<ChatMessage[]>;
+    SearchProjectHistory?(input: HistorySearchInput): Promise<HistorySearchResult>;
     ListToolActivity?(sessionID: string): Promise<ToolActivityRecord[]>;
     CreateSession(input: SessionInput): Promise<ChatSession>;
     ListWorkspaceHosts?(): Promise<Host[]>;

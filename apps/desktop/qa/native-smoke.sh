@@ -122,7 +122,7 @@ fi
 if [[ "${1:-}" == "--team" ]]; then
     run_phase team-first
     run_phase team-restart
-    printf '%s\n' 'codex plan' 'claude worker-one' 'codex worker-two' 'codex report' >"$fixture/proof/expected-team-events"
+    printf '%s\n' 'codex plan' 'claude worker-one' 'codex worker-two' 'codex report' 'codex history' >"$fixture/proof/expected-team-events"
     diff -u "$fixture/proof/expected-team-events" "$fixture/workspace/team-fixture-events.log"
     sha256sum "$fixture"/proof/*.png
     printf 'Native team smoke PASS; private evidence: %s/proof\n' "$fixture"

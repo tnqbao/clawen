@@ -66,6 +66,11 @@ elif "Outcomes (JSON):\n" in prompt:
     assert {task["result"] for task in payload["tasks"]} == {"Native verified worker one", "Native verified worker two"}
     stage = "report"
     answer = "Native verified explicit team report"
+elif prompt.rstrip().endswith("\n\nUser request:\nNative history search fixture"):
+    assert prompt.startswith("User-authored agent configuration:")
+    assert provider == "codex"
+    stage = "history"
+    answer = "Điều phối native memory fixture"
 else:
     raise AssertionError("Unexpected fixture prompt")
 

@@ -95,6 +95,10 @@
             await assertMessages(snapshot.run.reportSessionId, 'Native verified explicit team report');
             assert(snapshot.run.sourceSessionId, 'source session lost across restart');
             await until(() => qs('.pane-transcript')?.innerText.includes('Native worker two'), 'persisted inline team rendered');
+            const project = (await api().ListProjects()).find(item => item.name === 'Native team fixture');
+            assert(project, 'search project not restored');
+            const search = await api().SearchProjectHistory({projectId:project.id,query:'dieu phoi native memory'});
+            assert(search.hits.length === 1, 'search after restart did not restore source');
             report('SCREEN team-restored');
             report('PASS team-restart');
             return;
@@ -203,6 +207,14 @@
         await until(() => qs('.pane-transcript')?.innerText.includes('View summary transcript'), 'bound native inline report control');
         unsubscribe?.();
         report('SCREEN team-report');
+        const searchable = await api().CreateSession({agentId:lead.id,provider:'codex',workspaceId:workspace.id,workingDir:'',title:'Native history search'});
+        await api().Send(searchable.id, 'Native history search fixture');
+        await status(searchable.id, 'completed');
+        const hit = await api().SearchProjectHistory({projectId:project.id,query:'dieu phoi native memory'});
+        assert(hit.hits.length === 1 && hit.hits[0].sessionId === searchable.id, 'accent-folded local search failed');
+        const hidden = await api().SearchProjectHistory({projectId:project.id,query:'Native verified worker one'});
+        assert(hidden.hits.length === 0, 'team-private history leaked');
+        report('native project-scoped search, accent folding and team transcript exclusion verified');
         report('PASS team-first');
     }
 

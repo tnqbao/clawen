@@ -822,3 +822,14 @@
 
 .project-sidebar-project.selected { background: var(--selected); }
 .project-sidebar-project > .project-sidebar-control { flex: none; }
+
+.project-history-dialog { width: min(620px, calc(100vw - 34px)); }
+.project-history-form { display: flex; gap: 8px; align-items: center; }
+.project-history-form input { flex: 1; min-width: 0; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit; }
+.project-history-form button { flex: none; border-radius: 6px; padding: 8px 12px; font: inherit; }
+.project-history-notice { color: var(--muted); margin: 12px 0; }
+.project-history-results { display: grid; gap: 6px; }
+.project-history-result { display: grid; gap: 3px; width: 100%; text-align: left; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow-wrap: anywhere; font: inherit; }
+.project-history-result:hover { background: var(--hover); }
+.project-history-result small { color: var(--muted); }
+.project-history-result span { white-space: pre-wrap; }

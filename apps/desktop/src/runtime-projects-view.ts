@@ -63,6 +63,12 @@ export function projectSidebar(groups: ProjectChatGroup[], query: string, previo
         heading.title = project.path || project.name;
         heading.classList.toggle('selected', project.active);
         heading.append(icon(chevronIcon, 'project-sidebar-chevron'), icon(folderIcon), element('span', 'project-workspace-name', project.name));
+        if (project.id && project.path) {
+            const search = control('project-history-search', translate('history_search_title'), '');
+            search.dataset.project = project.id;
+            search.append(icon('<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg>'));
+            heading.append(search);
+        }
         if (project.id) heading.append(newChat(project, '+'));
         group.append(heading);
 

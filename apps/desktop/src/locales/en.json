@@ -1329,5 +1329,18 @@
   "lead_chat_synthesizing_results": "Synthesizing results",
   "runtime_client_error_auto_report_start": "Could not start the report. Teammate results remain available.",
   "runtime_client_error_auto_report_projection": "The report is saved in its linked conversation but could not be added to this chat.",
-  "runtime_client_error_coordinator_reply": "The source conversation changed or could not save the coordinator reply."
+  "runtime_client_error_coordinator_reply": "The source conversation changed or could not save the coordinator reply.",
+  "history_search_title": "Search project history",
+  "history_search_placeholder": "Search completed messages",
+  "history_search_action": "Search",
+  "history_search_close": "Close",
+  "history_search_scope": "Only completed chats in this project. Up to 1,000 recent messages; long messages may be omitted. Nothing is sent to AI.",
+  "history_search_loading": "Searching local history…",
+  "history_search_untitled": "Untitled conversation",
+  "history_search_user": "User message",
+  "history_search_assistant": "Agent response",
+  "history_search_results": "Select a result to open its conversation.",
+  "history_search_empty": "No matching messages.",
+  "history_search_limited": "Results are limited; try a more specific query.",
+  "history_search_error": "Could not search this project history."
 }
