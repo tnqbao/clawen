@@ -8,6 +8,8 @@ The office uses independent muted screen previews and authored seated, travel, r
 
 This source-only review intentionally does not duplicate any runtime images, animation frames, video clips or authoring assets. Use an authorized local checkout of the production workspace draft at commit `98c8750` (PR #13). The lock file checks each required asset individually. The four matte plates are regenerated locally from their existing runtime images, without altering the input checkout.
 
+The historical checkout at `98c8750` still uses `desktop/v0.0.1/frontend`; keep that input path for the locked assets. The current native source lives in `apps/desktop/`.
+
 From this directory, with Python 3.9+ and Pillow 12.3.0 (libwebp 1.6.0 for reproducible lossless encoding):
 
 ```sh
