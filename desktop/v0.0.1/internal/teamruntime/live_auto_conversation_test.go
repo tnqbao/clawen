@@ -174,11 +174,23 @@ func TestLiveCodexAutoConversation(t *testing.T) {
 		t.Skip("explicit approval required for up to five live Auto Codex turns")
 	}
 
+	runLiveAutoConversation(t, false)
+}
+
+// Exercise the identical disposable setup without authentication or inference.
+func TestLiveAutoConversationSetup(t *testing.T) {
+	runLiveAutoConversation(t, true)
+}
+
+func runLiveAutoConversation(t *testing.T, setupOnly bool) {
+	t.Helper()
 	ctx := context.Background()
 	registry := agentcli.NewRegistry()
-	auth, err := registry.CheckAuthentication(ctx, agentcli.Codex)
-	if err != nil || auth.AuthStatus != agentcli.AuthAuthenticated {
-		t.Fatal("genuine Codex CLI existing login unavailable; no model request made")
+	if !setupOnly {
+		auth, err := registry.CheckAuthentication(ctx, agentcli.Codex)
+		if err != nil || auth.AuthStatus != agentcli.AuthAuthenticated {
+			t.Fatal("genuine Codex CLI existing login unavailable; no model request made")
+		}
 	}
 
 	projectDir, err := filepath.EvalSymlinks(t.TempDir())
@@ -208,7 +220,7 @@ func TestLiveCodexAutoConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := store.CreateAgent(ctx, chatstore.AgentInput{Name: "Auto QA reader two", Avatar: "white", Provider: "codex", Role: "qa", SkillIDs: []string{"testing"}, PermissionMode: "read-only"})
+	second, err := store.CreateAgent(ctx, chatstore.AgentInput{Name: "Auto QA reader two", Avatar: "cat6", Provider: "codex", Role: "qa", SkillIDs: []string{"testing"}, PermissionMode: "read-only"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,6 +269,20 @@ func TestLiveCodexAutoConversation(t *testing.T) {
 	}
 	t.Cleanup(func() { team.Close(); _ = engine.Close() })
 
+	if setupOnly {
+		roster, err := store.ProjectPlanRoster(ctx, workspace.ID, lead.ID, source.ID)
+		if err != nil || len(roster) != 2 {
+			t.Fatal("disposable Auto roster unavailable", err)
+		}
+		answer, tasks, err := parseConversationDecision(string(planJSON), lead.ID, roster)
+		if err != nil || answer != "" || len(tasks) != 2 {
+			t.Fatal("disposable Auto task plan rejected", err)
+		}
+		if bounded.calls.Load() != 0 {
+			t.Fatal("setup-only fixture unexpectedly launched a provider")
+		}
+		return
+	}
 	input := ProjectPlanRequestInput{LeadAgentID: lead.ID, WorkspaceID: workspace.ID, SourceSessionID: source.ID, Goal: liveAutoDirectGoal, AutoDispatchReadOnly: true, ConversationReply: true}
 	direct, err := team.RequestProjectPlan(ctx, input)
 	if err != nil {
