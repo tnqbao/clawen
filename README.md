@@ -23,10 +23,11 @@ Bring your AI agents, project conversations and terminal into one native workspa
 
 ## Development status
 
-**V0.0.6 · In development**
+**V0.0.6 · Development preview**
 
 - Native Linux and Windows builds; TypeScript build, Go tests/vet and focused browser regressions pass on the reviewed source.
 - V0.0.5 baseline: native Linux regression suites and a bounded authenticated Codex Auto run (direct, planner, two sequential workers, synthesis and restart) passed. Windows native and other provider/host release gates remain open.
+- V0.0.6 project-scoped history search, private user-authored/source-linked memory, explicit local Direct-chat context and bounded local context-envelope cache. See [project memory](apps/desktop/docs/project-memory.md).
 - Claude Code and complete live SSH/WSL provider execution are not yet verified. Workspace writes require separate review; unrestricted Full Access is not available in this version.
 
 The `develop` branch is the integration workspace. `master` is reserved for approved releases; do not treat a development build as a stable release.
@@ -77,6 +78,7 @@ Applications live under `apps/`. The desktop source uses a single directory acro
 ## Documentation
 
 - [Architecture and native build](apps/desktop/README.md)
+- [Project memory and selected context](apps/desktop/docs/project-memory.md)
 - [V0.0.6 memory and retrieval plan](apps/desktop/docs/v0.0.6-plan.md)
 - [Project coordination](apps/desktop/docs/v005-dynamic-coordinator.md)
 - [Workspace hosts](apps/desktop/docs/workspace-hosts.md)

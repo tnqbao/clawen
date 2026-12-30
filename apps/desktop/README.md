@@ -34,6 +34,7 @@ metadata rather than duplicate source trees.
   default for eligible local project chats and can answer directly or dispatch
   bounded read-only tasks; Team reviews a plan before dispatch. See
   [dynamic coordinator](docs/v005-dynamic-coordinator.md).
+- V0.0.6: [project memory and selected context](docs/project-memory.md), with manual search, durable private notes, explicit Direct context, and local envelope-cache counters.
 - Completed turns show provider-reported token and cache counts when available;
   this is telemetry, not an app-level prompt cache. See
   [usage](docs/provider-token-usage.md).
