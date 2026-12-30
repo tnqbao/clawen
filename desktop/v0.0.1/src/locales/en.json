@@ -1323,5 +1323,6 @@
   "lead_chat_answering_or_coordinating": "Working on your request…",
   "lead_chat_worker_result": "Teammate result",
   "lead_chat_optional_report": "Synthesize report (optional)",
+  "lead_chat_synthesizing_results": "Synthesizing results",
   "runtime_client_error_coordinator_reply": "The source conversation changed or could not save the coordinator reply."
 }

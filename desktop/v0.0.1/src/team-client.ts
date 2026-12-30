@@ -128,6 +128,13 @@ export interface PlanRequest extends PlanInput {
     autoDispatchReadOnly?: boolean;
     noDelegation?: boolean;
     answerCommitted?: boolean;
+    answerPreview?: string;
+    runId?: string;
+    reportPending?: boolean;
+    reportStatus?: TeamStatus;
+    reportPreview?: string;
+    reportCommitted?: boolean;
+    reportError?: string;
     conversationReply?: boolean;
     id: string;
     sessionId: string;

@@ -1323,5 +1323,6 @@
   "lead_chat_answering_or_coordinating": "Đang xử lý yêu cầu…",
   "lead_chat_worker_result": "Kết quả từ agent",
   "lead_chat_optional_report": "Tổng hợp báo cáo (tùy chọn)",
+  "lead_chat_synthesizing_results": "Đang tổng hợp kết quả",
   "runtime_client_error_coordinator_reply": "Hội thoại gốc đã thay đổi hoặc không lưu được phản hồi."
 }

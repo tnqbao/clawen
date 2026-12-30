@@ -2,6 +2,8 @@
 import functools
 import http.server
 import threading
+import tempfile
+from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from lead_chat_team_test import ROOT, FIXTURE, TEAM_FIXTURE, PROJECT_FIXTURE, Handler
 
@@ -12,22 +14,63 @@ AUTO_FIXTURE = r"""
     const request = api.RequestProjectPlan;
     const collect = api.CollectTeamPlan;
     let empty;
+    let automatic;
+    let reportSnapshot = JSON.parse(localStorage.getItem('fixture-automatic-report') || 'null');
+    const listRuns = api.ListTeamRuns;
+    api.ListTeamRuns = async id => [...await listRuns(id), ...(reportSnapshot && (!id || id === reportSnapshot.run.workspaceId) ? [reportSnapshot.run] : [])];
+    const getRun = api.GetTeamRun;
+    api.GetTeamRun = async id => id === reportSnapshot?.run.id ? reportSnapshot : getRun(id);
+    const getRuns = api.GetTeamRuns;
+    api.GetTeamRuns = async ids => {
+        const others = ids.filter(id => id !== reportSnapshot?.run.id);
+        return [...(others.length ? await getRuns(others) : []), ...(ids.includes(reportSnapshot?.run.id) ? [reportSnapshot] : [])];
+    };
     const history = api.ListMessages;
     api.ListMessages = async id => [...await history(id), ...(JSON.parse(localStorage.getItem("fixture-auto-answer") || "{}")[id] || [])];
     api.RequestProjectPlan = async input => {
         window.__lastCoordination = {...input};
         if (input.autoDispatchReadOnly && input.goal === 'Simple question') {
-            empty = {...input, id:'fixture-empty', sessionId:'fixture-planner', turnId:'fixture-turn', status:'completed', noDelegation:true, answerCommitted:true};
-            const id = input.sourceSessionId, now = new Date().toISOString();
-            const records = JSON.parse(localStorage.getItem('fixture-auto-answer') || '{}');
-            records[id] = [{id:'reply-user',sessionId:id,turnId:'reply-turn',role:'user',content:input.goal,sequence:1,status:'completed',createdAt:now,updatedAt:now},
-                {id:'reply-assistant',sessionId:id,turnId:'reply-turn',role:'assistant',content:'One actual coordinator answer.',sequence:2,status:'completed',createdAt:now,updatedAt:now}];
-            localStorage.setItem('fixture-auto-answer', JSON.stringify(records));
+            empty = {...input, id:'fixture-empty', sessionId:'fixture-planner', turnId:'fixture-turn', status:'running', answerPreview:'One actual (partial)'};
+            window.__finishAutoAnswer = () => {
+                empty = {...empty, status:'completed', noDelegation:true, answerCommitted:true, answerPreview:undefined};
+                const id = input.sourceSessionId, now = new Date().toISOString();
+                const records = JSON.parse(localStorage.getItem('fixture-auto-answer') || '{}');
+                records[id] = [{id:'reply-user',sessionId:id,turnId:'reply-turn',role:'user',content:input.goal,sequence:1,status:'completed',createdAt:now,updatedAt:now},
+                    {id:'reply-assistant',sessionId:id,turnId:'reply-turn',role:'assistant',content:'One actual coordinator answer.',sequence:2,status:'completed',createdAt:now,updatedAt:now}];
+                localStorage.setItem('fixture-auto-answer', JSON.stringify(records));
+            };
             return empty;
+        }
+        if (input.autoDispatchReadOnly && input.goal === 'Two teammates') {
+            const now = new Date().toISOString(), id = input.sourceSessionId;
+            const run = {id:'auto-run',leadAgentId:input.leadAgentId,workspaceId:input.workspaceId,leadSessionId:'plan-session',
+                sourceSessionId:id,reportSessionId:'report-session',reportTurnId:'report-turn',goal:input.goal,status:'completed',
+                revision:1,createdAt:now,updatedAt:now,projectRouted:true};
+            const tasks = ['black','cat4'].map((workerAgentId,index)=>({id:'worker-'+index,runId:run.id,workerAgentId,
+                goal:'Check '+index,deliverable:'Finding '+index,dependencies:[],position:index,status:'completed',
+                result:'Verified finding '+index,createdAt:now,updatedAt:now}));
+            reportSnapshot = {run,tasks,attempts:[],approvals:[],lastSequence:1};
+            automatic = {...input,id:'auto-request',runId:run.id,sessionId:run.leadSessionId,turnId:'plan-turn',
+                status:'completed',reportPending:true,reportStatus:'running',reportPreview:'Combining actual findings'};
+            window.__finishAutoReport = () => {
+                automatic = {...automatic,reportPending:false,reportStatus:'completed',reportCommitted:true,reportPreview:undefined};
+                const records = JSON.parse(localStorage.getItem('fixture-auto-answer') || '{}');
+                const existing = records[id] || [];
+                const sequence = existing.length + 1;
+                records[id] = [...existing,{id:'report-user',sessionId:id,turnId:'coordinator-report-turn',role:'user',content:input.goal,sequence,status:'completed',createdAt:now,updatedAt:now},
+                    {id:'report-assistant',sessionId:id,turnId:'coordinator-report-turn',role:'assistant',content:'Combined both findings.',sequence:sequence+1,status:'completed',createdAt:now,updatedAt:now}];
+                localStorage.setItem('fixture-auto-answer',JSON.stringify(records));
+                localStorage.setItem('fixture-automatic-report',JSON.stringify(reportSnapshot));
+            };
+            return automatic;
         }
         return request(input);
     };
-    api.CollectTeamPlan = async id => id === empty?.id ? {request:empty} : collect(id);
+    api.CollectTeamPlan = async id => {
+        if (id === empty?.id) return {request:empty};
+        if (id === automatic?.id) return {request:automatic,snapshot:reportSnapshot};
+        return collect(id);
+    };
 })();
 """
 
@@ -78,7 +121,7 @@ def run():
                 mode_box = mode.locator(".collaboration-summary").bounding_box()
                 assert abs((button['y'] + button['height']/2) - (mode_box['y'] + mode_box['height']/2)) < 5, (button, mode_box)
                 assert page.locator('.pane-composer:visible').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-                page.locator('.pane-composer:visible').screenshot(path=f'/tmp/clawen-compact-toolbar-{width}.png')
+                page.locator('.pane-composer:visible').screenshot(path=str(Path(tempfile.gettempdir()) / f'clawen-compact-toolbar-{width}.png'))
             page.set_viewport_size({"width":1440,"height":850})
             mode.locator(".collaboration-summary").click()
             mode.get_by_role("button", name="Auto (read-only)", exact=True).click()
@@ -87,7 +130,11 @@ def run():
             draft = page.locator("[data-part=draft]:visible")
             draft.fill("Simple question")
             page.locator("[data-action=send]:visible").click()
+            expect(page.locator(".lead-answer-preview")).to_have_text("One actual (partial)",timeout=20000)
+            expect(page.get_by_role("button", name="Stop planning")).to_be_visible()
+            page.evaluate("window.__finishAutoAnswer()")
             expect(page.locator(".pane-transcript:visible")).to_contain_text("One actual coordinator answer.",timeout=20000)
+            expect(page.locator(".lead-answer-preview")).to_have_count(0)
             expect(page.get_by_role("button", name="Continue directly")).to_have_count(0)
             assert page.evaluate("window.__lastCoordination.leadAgentId==='orange' && window.__lastCoordination.autoDispatchReadOnly===true && window.__lastCoordination.conversationReply===true && !!window.__lastCoordination.sourceSessionId")
             assert page.evaluate("window.__teamFixture.calls.worker === 0 && window.__testCounters.sends === 0")
@@ -98,15 +145,26 @@ def run():
             expect(draft).to_have_value("")
             expect(mode.locator(".collaboration-summary")).to_have_attribute("data-mode", "auto")
             assert page.evaluate("window.__testCounters.sends===0")
+            draft.fill("Two teammates")
+            page.locator("[data-action=send]:visible").click()
+            expect(page.locator(".lead-answer-preview")).to_have_text("Combining actual findings", timeout=20000)
+            expect(page.locator(".lead-worker-result")).to_have_count(2)
+            expect(page.get_by_role("button", name="Stop report")).to_be_visible()
+            expect(page.get_by_role("button", name="Synthesize report (optional)")).to_have_count(0)
+            page.evaluate("window.__finishAutoReport()")
+            expect(page.locator(".pane-transcript:visible")).to_contain_text("Combined both findings.", timeout=20000)
+            expect(page.locator(".lead-answer-preview")).to_have_count(0)
+            expect(page.locator(".pane-transcript:visible").get_by_text("Two teammates", exact=True)).to_have_count(1)
+            expect(page.locator(".lead-worker-result")).to_have_count(2)
             mode.locator(".collaboration-summary").click()
             mode.get_by_role("button", name="Team", exact=True).click()
             draft.fill("Inspect source and review the result")
             page.locator("[data-action=send]:visible").click()
-            expect(page.locator(".lead-plan-card")).to_contain_text("Workers have not started", timeout=20000)
+            expect(page.locator(".lead-plan-card").filter(has_text="Workers have not started")).to_be_visible(timeout=20000)
             assert page.evaluate("window.__lastCoordination.leadAgentId==='orange' && window.__lastCoordination.autoDispatchReadOnly===false")
             page.evaluate("window.__teamFixture.finishPlan()")
             expect(page.get_by_role("button", name="Approve plan")).to_be_visible(timeout=15000)
-            expect(page.locator(".lead-plan-coordinator")).to_be_visible()
+            expect(page.locator(".lead-plan-card").filter(has=page.get_by_role("button", name="Approve plan")).locator(".lead-plan-coordinator")).to_be_visible()
             assert page.evaluate("window.__teamFixture.calls.worker===0")
             page.set_viewport_size({"width":570,"height":850})
             expect(mode.locator(".collaboration-summary")).to_be_visible()
@@ -114,7 +172,7 @@ def run():
             expect(mode.get_by_role("button",name="Auto (read-only)",exact=True)).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             assert not errors, errors
-            print("PASS: non-lead coordinator, default Auto and real answer without direct resend, explicit override, Team approval gate, narrow layout")
+            print("PASS: direct preview and durable reply, multi-agent synthesis preview and durable reply, no duplicate goal, explicit Team approval gate, narrow layout")
             browser.close()
     finally:
         server.shutdown()
