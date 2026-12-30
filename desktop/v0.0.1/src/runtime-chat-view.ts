@@ -1,7 +1,7 @@
 import { APP_VERSION } from './version.js';
 import { createBranchButton } from './chat-fork-view.js';
 import { translate, formatLocale } from './i18n.js';
-import { AGENT_IDS, errorText, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
+import { AGENT_IDS, errorText, isPersonalConversation, type AgentIdentity, type ChatMessage, type ChatSession, type Provider, type RunStatus, type ToolActivity, type ToolStatus } from './runtime-client.js';
 import { renderMarkdown } from './runtime-markdown.js';
 import { renderTeamInput } from './team-transcript.js';
 import { copyText } from './runtime-code.js';
@@ -323,8 +323,7 @@ export function renderSidebar(
     for (const agent of agents) {
         const allChats = byAgent.get(agent.id) || [];
         const identityMatches = [agent.name, agent.role, providerNames.get(agent.provider || '')].join(' ').toLocaleLowerCase().includes(query);
-        const personal = allChats.filter(session => !session.teamManaged && !session.teamSource && !session.projectId
-            && !workspaceProjects.get(session.workspaceId || ''));
+        const personal = allChats.filter(session => isPersonalConversation(session, workspaceProjects.get(session.workspaceId || '')));
         const chats = query && !identityMatches
             ? personal.filter(session => [session.title, session.workingDir, providerNames.get(session.provider)]
                 .join(' ').toLocaleLowerCase().includes(query))

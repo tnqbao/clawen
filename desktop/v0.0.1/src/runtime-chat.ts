@@ -8,7 +8,7 @@ import { allowsSelection, MODEL_EFFORT_CHANGE, modelAction, selectedModelOptions
 import { handleComposerKey } from './composer-keyboard.js';
 import { dispatchShortcuts, shortcutLabel, workspaceShortcutBlocked } from './shortcuts.js';
 import {
-    errorText, isTerminal, providerAvailable, subscribeToRuns,
+    errorText, isPersonalConversation, isTerminal, providerAvailable, subscribeToRuns,
     type AgentID, type AgentIdentity, type ChatMessage, type ChatSession,
     type Provider, type RunEvent, type RunStatus, type RuntimeBinding,
 } from './runtime-client.js';
@@ -413,7 +413,7 @@ export class RuntimeChat {
                 const workspaceId = targetButton.dataset.workspaceId;
                 const agentId = this.workspace.active()?.agentId || this.agents[0]?.id;
                 if (workspaceId && agentId) {
-                    window.dispatchEvent(new CustomEvent('clawen:lead-chat-open', {detail: {agentId, workspaceId}}));
+                    window.dispatchEvent(new CustomEvent('clawen:lead-chat-open', {detail: {agentId, workspaceId, review: false}}));
                 } else {
                     window.dispatchEvent(new CustomEvent('clawen:manage-projects', {detail: {projectId: targetButton.dataset.project}}));
                 }
@@ -508,22 +508,14 @@ export class RuntimeChat {
             else void this.refreshRoster().then(open).catch(error => this.hooks.toast(errorText(error)));
         });
         window.addEventListener('clawen:lead-chat-open', event => {
-            const selected = (event as CustomEvent<{ agentId: string; workspaceId: string }>).detail;
+            const selected = (event as CustomEvent<{ agentId: string; workspaceId: string; review?: boolean }>).detail;
             if (!selected?.agentId || !selected.workspaceId) return;
 
             const open = () => {
                 const workspace = this.workspaces.find(item => item.id === selected.workspaceId);
                 if (!workspace || !this.agents.some(agent => agent.id === selected.agentId)) return;
 
-                const pane = this.workspace.openNew(selected.agentId);
-                const tab = this.workspace.active(pane);
-                tab.workspaceId = workspace.id;
-                tab.workingDir = workspace.path;
-                this.lead.setMode(this.leadContext(tab), 'team');
-                this.workspace.save();
-                this.renderChat();
-                this.activatePane(pane);
-                this.views.get(pane.id)?.draft.focus();
+                this.openProjectChat(selected.agentId, workspace, selected.review);
             };
             void this.refreshRoster().then(open).catch(error => this.hooks.toast(errorText(error)));
         });
@@ -1086,9 +1078,13 @@ export class RuntimeChat {
         }
     }
 
-    selectAgent(agentId: AgentID): void {
+    selectAgent(agentId: AgentID, fromOffice = false): void {
+        const workspaceProjects = new Map(this.workspaces.map(workspace => [workspace.id, workspace.projectId]));
+        const activeWorkspaceID = this.workspace.active()?.workspaceId;
+        const projectWorkspace = fromOffice && workspaceProjects.get(activeWorkspaceID || '') ? activeWorkspaceID : undefined;
         for (const pane of this.workspace.panes) {
-            const tab = pane.tabs.find(item => item.agentId === agentId && !item.sessionID && !item.placeholder);
+            const tab = pane.tabs.find(item => item.agentId === agentId && !item.sessionID && !item.placeholder
+                && (projectWorkspace ? item.workspaceId === projectWorkspace : !workspaceProjects.get(item.workspaceId || '')));
             if (!tab) continue;
 
             this.workspace.activate(pane, tab.id);
@@ -1096,15 +1092,36 @@ export class RuntimeChat {
             return;
         }
 
-        const session = this.allSessions().find(item => item.agentId === agentId);
-
+        const session = this.allSessions().find(item => item.agentId === agentId && (projectWorkspace
+            ? !item.teamManaged && item.workspaceId === projectWorkspace
+            : isPersonalConversation(item, workspaceProjects.get(item.workspaceId || ''))));
         if (session) {
             const pane = this.workspace.openSession(session);
             this.renderChat();
             this.activatePane(pane);
-        } else {
-            this.openNewSession(agentId);
+            return;
         }
+
+        const workspace = this.workspaces.find(item => item.id === projectWorkspace);
+        if (workspace) {
+            this.openProjectChat(agentId, workspace);
+            return;
+        }
+
+        this.openNewSession(agentId);
+    }
+
+    private openProjectChat(agentId: AgentID, workspace: StoredWorkspace, review = false): void {
+        const pane = this.workspace.openNew(agentId);
+        const tab = this.workspace.active(pane);
+        tab.workspaceId = workspace.id;
+        tab.workingDir = workspace.path;
+        if (review) this.lead.setMode(this.leadContext(tab), 'team');
+
+        this.workspace.save();
+        this.renderChat();
+        this.activatePane(pane);
+        this.views.get(pane.id)?.draft.focus();
     }
 
     openNewSession(agentId: AgentID = this.workspace.active()?.agentId || this.agents[0]?.id || '', pane = this.workspace.focused()): void {
