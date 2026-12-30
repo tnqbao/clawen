@@ -234,7 +234,7 @@ func TestToolDetailV6MigrationAndPrivacy(t *testing.T) {
 		t.Fatal("old history was fabricated or changed")
 	}
 	turn := startTestTurn(t, store, session.ID, "new details")
-	start := &toolaction.Details{Tool: "command_execution", Command: "go test ./...", CommandOmitted: true}
+	start := &toolaction.Details{Tool: "command_execution", CommandSteps: []string{"cd", "go test ./..."}, CommandOmitted: true}
 	must(t, store.SaveToolActivity(ctx, turn.ID, "tool-1", "command", "running", "test", started+6000, started+6000, start))
 	unsafe := &toolaction.Details{Tool: "command_execution", Command: "cat private-secret/.env", OutputPreview: []string{"password=sk-protected"}}
 	wantError(t, store.SaveToolActivity(ctx, turn.ID, "tool-1", "command", "completed", "test", started+6000, started+7000, unsafe), ErrInvalid)

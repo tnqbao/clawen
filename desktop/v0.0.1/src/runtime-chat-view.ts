@@ -8,7 +8,7 @@ import { copyText } from './runtime-code.js';
 import { projectSidebar, type ProjectChatGroup } from './runtime-projects-view.js';
 import type { StoredProject, StoredWorkspace } from './roster-client.js';
 import { chatToolLabel } from './tool-display.js';
-import { groupToolActivity } from './runtime-tools.js';
+import { groupToolActivity, partitionToolActivity } from './runtime-tools.js';
 import { usageLabel } from './token-usage.js';
 
 export const element = <T extends HTMLElement = HTMLElement>(id: string): T =>
@@ -406,7 +406,8 @@ function toolStatusLabel(tool: ToolActivity): string {
 function durationLabel(startedAt?: number, updatedAt?: number): string {
     if (!Number.isFinite(startedAt) || !Number.isFinite(updatedAt)) return '';
 
-    return formatDuration(Math.max(0, updatedAt! - startedAt!));
+    const elapsed = Math.max(0, updatedAt! - startedAt!);
+    return elapsed < 1000 ? '<1s' : formatDuration(elapsed);
 }
 
 function formatDuration(milliseconds: number): string {
@@ -430,7 +431,7 @@ function hasToolDetails(tool: ToolActivity): boolean {
     const detail = tool.details;
     if (!detail) return false;
 
-    return !!detail.command || detail.waitSeconds !== undefined || detail.exitCode !== undefined
+    return !!detail.command || !!detail.commandSteps?.length || detail.waitSeconds !== undefined || detail.exitCode !== undefined
         || detail.resultCount !== undefined || detail.outputBytes !== undefined || !!detail.outputPreview?.length
         || !!detail.failure;
 }
@@ -460,6 +461,7 @@ function renderToolDetail(tool: ToolActivity): HTMLElement {
     };
     if (detail.tool !== 'tool_call' && detail.tool !== 'other_tool') field(translate('runtime_chat_view_tool'), detail.tool, true);
     if (detail.command) field(translate('runtime_chat_view_command_preview'), detail.command, true);
+    if (detail.commandSteps?.length) field(translate('runtime_chat_view_command_sequence'), detail.commandSteps.join(' · '), true);
     if (detail.waitSeconds !== undefined) field(translate('runtime_chat_view_requested_wait'), detail.waitSeconds + 's');
     if (detail.exitCode !== undefined) field(translate('runtime_chat_view_exit_code'), String(detail.exitCode), true);
     if (detail.resultCount !== undefined) field(translate('runtime_chat_view_items_reported'), String(detail.resultCount));
@@ -506,7 +508,7 @@ function renderToolRow(tool: ToolActivity, turnId: string, openDetails: Readonly
     summary.dataset.toolStatus = tool.status;
 
     const action = chatToolLabel(tool.action, tool.category, tool.details);
-    const command = tool.details?.command;
+    const command = tool.details?.command || tool.details?.commandSteps?.join(' · ');
     const label = index === undefined ? action : '#' + index + ' · ' + action;
     summary.title = command ? label + ' · ' + command : label;
     const description = create('span', 'runtime-tool-label');
@@ -539,20 +541,30 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     const ordered = tools.every(tool => Number.isFinite(tool.startedAt))
         ? [...tools].sort((left, right) => left.startedAt! - right.startedAt!) : tools;
     const active = ordered.filter(tool => tool.status === 'running');
-    const completed = ordered.filter(tool => tool.status === 'completed').length;
-    const remaining = ordered.length - completed - active.length;
+    const failures = ordered.filter(tool => tool.status === 'failed' && (tool.details?.failure === 'exit' || tool.details?.failure === 'provider')).length;
+    const incomplete = ordered.filter(tool => tool.status === 'failed').length - failures;
+    const stopped = ordered.filter(tool => tool.status === 'cancelled').length;
+    const outcomes = [
+        failures ? translate('runtime_chat_view_failed_count', { count: failures }) : '',
+        incomplete ? translate('runtime_chat_view_incomplete_count', { count: incomplete }) : '',
+        stopped ? translate('runtime_chat_view_stopped_count', { count: stopped }) : '',
+    ].filter(Boolean);
     const summary = create('summary', 'runtime-tool-summary');
     const text = active.length ? runningToolLabel(active[0]) : translate('runtime_chat_view_tool_activity');
-    const count = active.length > 1 ? active.length + translate('runtime_chat_view_running_alternative')
-        : active.length ? ordered.length + (ordered.length === 1 ? translate('runtime_chat_view_step') : translate('runtime_chat_view_steps'))
-            : ordered.length + (ordered.length === 1 ? translate('runtime_chat_view_step') : translate('runtime_chat_view_steps')) + (remaining ? ' · ' + remaining + translate('runtime_chat_view_incomplete_alternative') : '');
+    const count = [
+        active.length > 1 ? active.length + translate('runtime_chat_view_running_alternative')
+            : ordered.length + (ordered.length === 1 ? translate('runtime_chat_view_step') : translate('runtime_chat_view_steps')),
+        ...outcomes,
+    ].join(' · ');
     if (active.length) summary.append(statusDot('running'));
     summary.append(create('span', 'runtime-tool-label', text), create('span', 'runtime-tool-count', count));
     if (active.length) summary.append(toolDuration(active[0]));
     const rows = create('ul', 'runtime-tool-rows');
 
+    const { visible, supplemental } = partitionToolActivity(ordered);
+
     let unavailable = 0;
-    for (const group of groupToolActivity(ordered)) {
+    for (const group of groupToolActivity(visible)) {
         const first = group.tools[0];
         if (group.tools.length === 1) {
             rows.append(renderToolRow(first, turnId, openDetails));
@@ -586,6 +598,23 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     }
 
     if (unavailable) rows.append(unavailableToolDetails(unavailable));
+    if (supplemental.length) {
+        const row = create('li', 'runtime-tool-group');
+        const calls = create('details', 'runtime-repeated-tools');
+        const key = JSON.stringify([turnId, supplemental[0].id, 'supplemental']);
+        calls.dataset.toolGroup = key;
+        calls.open = openGroups.has(key);
+        const heading = create('summary', 'runtime-tool-group-summary');
+        heading.append(statusDot('completed'),
+            create('span', 'runtime-tool-label', translate('runtime_chat_view_provider_calls')),
+            create('span', 'runtime-tool-count', '×' + supplemental.length));
+        const children = create('ul', 'runtime-tool-group-rows');
+        supplemental.forEach((tool, index) => children.append(renderToolRow(tool, turnId, openDetails, index + 1)));
+        children.append(unavailableToolDetails(supplemental.length));
+        calls.append(heading, children);
+        row.append(calls);
+        rows.append(row);
+    }
     details.append(summary, rows);
     return details;
 }

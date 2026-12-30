@@ -11,6 +11,7 @@ const (
 	MaxDetailBytes  = 2048
 	MaxOutputBytes  = 8 << 20
 	MaxPreviewLines = 6
+	MaxCommandSteps = 8
 )
 
 // Details is a safe local summary, not a raw transcript. Only closed-vocabulary
@@ -19,6 +20,7 @@ const (
 type Details struct {
 	Tool           string   `json:"tool"`
 	Command        string   `json:"command,omitempty"`
+	CommandSteps   []string `json:"commandSteps,omitempty"`
 	CommandOmitted bool     `json:"commandOmitted,omitempty"`
 	WaitSeconds    *float64 `json:"waitSeconds,omitempty"`
 	ExitCode       *int     `json:"exitCode,omitempty"`
@@ -44,7 +46,7 @@ var safeTools = []string{
 }
 
 var safeCommandPrefixes = []string{
-	"ls", "ls -l", "ls -a", "ls -la", "ls -al", "tree", "find", "fd", "cat", "head", "tail", "less", "more",
+	"cd", "ls", "ls -l", "ls -a", "ls -la", "ls -al", "tree", "find", "fd", "cat", "head", "tail", "less", "more",
 	"sed -n", "rg", "rg --files", "grep", "ag",
 	"git status", "git status --short", "git status -s", "git diff", "git diff --stat", "git log", "git show",
 	"go test", "go test ./...", "go build", "go build ./...",
@@ -85,13 +87,18 @@ func ValidDetails(detail *Details) bool {
 	}
 	if !ValidToolName(detail.Tool) || (detail.Command != "" && !ValidCommandPreview(detail.Command)) ||
 		!bounded(detail.OutputBytes, MaxOutputBytes) || !bounded(detail.OutputLines, MaxOutputBytes) ||
-		!bounded(detail.ResultCount, MaxOutputBytes) || len(detail.OutputPreview) > MaxPreviewLines ||
+		!bounded(detail.ResultCount, MaxOutputBytes) || len(detail.OutputPreview) > MaxPreviewLines || (len(detail.CommandSteps) == 1 || len(detail.CommandSteps) > MaxCommandSteps) ||
 		(detail.ExitCode != nil && (*detail.ExitCode < -2147483648 || *detail.ExitCode > 2147483647)) {
 		return false
 	}
 	if detail.WaitSeconds != nil && (math.IsNaN(*detail.WaitSeconds) || math.IsInf(*detail.WaitSeconds, 0) ||
 		*detail.WaitSeconds < 0 || *detail.WaitSeconds > 3600) {
 		return false
+	}
+	for _, step := range detail.CommandSteps {
+		if !ValidCommandPreview(step) {
+			return false
+		}
 	}
 	for _, line := range detail.OutputPreview {
 		if !ValidOutputLine(line) {
@@ -125,6 +132,9 @@ func MergeDetails(previous, incoming *Details) *Details {
 	}
 	if merged.Command == "" && incoming.Command != "" {
 		merged.Command = incoming.Command
+	}
+	if len(merged.CommandSteps) == 0 {
+		merged.CommandSteps = incoming.CommandSteps
 	}
 	merged.CommandOmitted = merged.CommandOmitted || incoming.CommandOmitted
 	if merged.WaitSeconds == nil {

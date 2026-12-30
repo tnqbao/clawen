@@ -149,3 +149,19 @@ export function groupToolActivity(tools: readonly ToolActivity[]): ToolActivityG
 
     return groups;
 }
+
+/** Completed name-only exec events are retained, but kept out of the primary
+ * action timeline. No inference about correlation with shell commands. */
+export function partitionToolActivity(tools: readonly ToolActivity[]): { visible: ToolActivity[]; supplemental: ToolActivity[] } {
+    const visible: ToolActivity[] = [];
+    const supplemental: ToolActivity[] = [];
+    for (const tool of tools) {
+        const detail = tool.details;
+        const nameOnly = tool.status === 'completed' && tool.category === 'tool' && detail?.tool === 'exec'
+            && (!tool.action || tool.action === 'generic') && !detail.command && !detail.commandSteps?.length
+            && detail.exitCode === undefined && detail.outputBytes === undefined && detail.resultCount === undefined
+            && detail.waitSeconds === undefined && !detail.outputPreview?.length && !detail.failure;
+        (nameOnly ? supplemental : visible).push(tool);
+    }
+    return { visible, supplemental };
+}
