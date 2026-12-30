@@ -139,6 +139,7 @@ def run():
             page.evaluate("id=>{window.__failNextLeadBatch=true;window.__teamFixture.finishTask(id)}",run_id)
             page.wait_for_function("window.__leadFailed===1")
             expect(page.locator(".lead-plan-card").last.locator(".lead-plan-task").first).to_contain_text("Completed",timeout=15000)
+            expect(page.locator(".lead-plan-card").last.locator(".lead-worker-result")).to_be_visible()
             page.set_viewport_size({"width":570,"height":850})
             page.screenshot(path="/tmp/clawen-lead-chat-narrow.png")
             assert page.evaluate("window.__testCounters.sends")==0

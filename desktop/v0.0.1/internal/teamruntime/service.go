@@ -33,6 +33,9 @@ var (
 
 type Store interface {
 	GetAgent(context.Context, string) (chatstore.Agent, error)
+	GetSession(context.Context, string) (chatstore.Session, error)
+	CommitCoordinatorReply(context.Context, chatstore.CoordinatorReply) error
+	ReadProjectOutcomes(context.Context, string) ([]chatstore.ProjectOutcome, error)
 	GetWorkspace(context.Context, string) (chatstore.Workspace, error)
 	ReadForkContext(context.Context, string) (chatstore.ForkContext, error)
 	ProjectPlanRoster(context.Context, string, string, string) ([]chatstore.Agent, error)
@@ -81,6 +84,7 @@ type PlanRequestInput struct {
 type ProjectPlanRequestInput struct {
 	// This explicit user choice authorizes only this bounded read-only plan.
 	AutoDispatchReadOnly bool   `json:"autoDispatchReadOnly,omitempty"`
+	ConversationReply    bool   `json:"conversationReply,omitempty"`
 	LeadAgentID          string `json:"leadAgentId"`
 	WorkspaceID          string `json:"workspaceId"`
 	Goal                 string `json:"goal"`
@@ -90,6 +94,8 @@ type ProjectPlanRequestInput struct {
 type PlanRequest struct {
 	RunID                string `json:"runId,omitempty"`
 	NoDelegation         bool   `json:"noDelegation,omitempty"`
+	AnswerCommitted      bool   `json:"answerCommitted,omitempty"`
+	ConversationReply    bool   `json:"conversationReply,omitempty"`
 	AutoDispatchReadOnly bool   `json:"autoDispatchReadOnly,omitempty"`
 	ProjectRouted        bool   `json:"projectRouted"`
 	SourceSessionID      string `json:"sourceSessionId,omitempty"`
@@ -107,8 +113,9 @@ type ProposalResult struct {
 }
 
 type pendingPlan struct {
-	request PlanRequest
-	roster  []chatstore.Agent
+	request         PlanRequest
+	roster          []chatstore.Agent
+	sourceUpdatedAt time.Time
 }
 
 type liveAttempt struct {
