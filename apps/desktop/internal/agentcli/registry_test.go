@@ -172,6 +172,8 @@ func TestRunProcessFailureAndIncompleteStream(t *testing.T) {
 		{"permission", `printf '%s\n' "Permission denied: secret-token" >&2; exit 1`, ErrCLITrust},
 		{"auth", `printf '%s\n' '{"type":"turn.failed","error":{"message":"401 Unauthorized secret-token"}}'; exit 1`, ErrCLIAuth},
 		{"quota", `printf '%s\n' '{"type":"error","message":"Usage limit reached secret-token"}'; exit 1`, ErrCLIQuota},
+		{"workspace credits event", `printf '%s\n' '{"type":"turn.failed","error":{"message":"Your workspace is out of credits. Add credits to continue. secret-token"}}'; exit 1`, ErrCLIQuota},
+		{"workspace credits stderr", `printf '%s\n' 'Your workspace is out of credits. Add credits to continue. secret-token' >&2; exit 1`, ErrCLIQuota},
 		{"network", `printf '%s\n' "Connection refused: secret-token" >&2; exit 1`, ErrCLINetwork},
 		{"no terminal event", `printf '%s\n' '{"type":"thread.started","thread_id":"550e8400-e29b-41d4-a716-446655440000"}'`, ErrInvalidStream},
 		{"turn failed", `printf '%s\n' '{"type":"turn.failed","error":{"message":"secret-token"}}'`, ErrRunFailed},
