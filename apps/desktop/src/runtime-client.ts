@@ -73,6 +73,10 @@ export interface ChatSession extends SessionInput {
     updatedAt: string;
 }
 
+export function isPersonalConversation(session: ChatSession, workspaceProjectID?: string): boolean {
+    return !session.teamManaged && !session.teamSource && !session.projectId && !workspaceProjectID;
+}
+
 export interface TokenUsage {
     inputTokens?: number;
     outputTokens?: number;

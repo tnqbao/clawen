@@ -6,6 +6,8 @@ interface SyntaxHighlighter {
 }
 
 const MAX_HIGHLIGHT_LENGTH = 50_000;
+const COMPACT_CODE_LINES = 12;
+const COMPACT_CODE_LENGTH = 800;
 
 function highlighter(): SyntaxHighlighter | undefined {
     return (window as Window & {hljs?: SyntaxHighlighter}).hljs;
@@ -83,7 +85,7 @@ export async function copyText(text: string): Promise<boolean> {
     }
 }
 
-export function codeBlock(language: string, lines: string[]): HTMLElement {
+export function codeBlock(language: string, lines: string[], compact?: { key: string; open: boolean }): HTMLElement {
     const container = document.createElement('div');
     container.className = 'runtime-code-block';
     const text = lines.join('\n');
@@ -120,6 +122,17 @@ export function codeBlock(language: string, lines: string[]): HTMLElement {
     else code.textContent = text;
 
     pre.append(code);
-    container.append(header, pre);
+    container.append(header);
+    if (compact && (lines.length > COMPACT_CODE_LINES || text.length > COMPACT_CODE_LENGTH)) {
+        const details = document.createElement('details');
+        details.className = 'runtime-code-disclosure';
+        details.dataset.compactCode = compact.key;
+        details.open = compact.open;
+        const summary = document.createElement('summary');
+        summary.textContent = translate('runtime_code_view_lines', { lines: lines.length });
+        details.append(summary, pre);
+        container.append(details);
+    } else container.append(pre);
+
     return container;
 }
