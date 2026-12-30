@@ -34,6 +34,7 @@ interface ModeState { visible: boolean; mode: Mode; eligible: boolean; hint: str
 const PENDING_KEY = 'clawen.lead.pending.v1';
 const POLL_MS = 900;
 const ANSWER_POLL_MS = 250;
+const INLINE_RESULT_MAX_CHARS = 240;
 const UNFINISHED_FORK_RUN_STATUSES = new Set<TeamRun['status']>(['proposed', 'queued', 'running', 'waiting-approval', 'interrupted', 'blocked']);
 function unfinishedForkRun(run: TeamRun): boolean {
     return UNFINISHED_FORK_RUN_STATUSES.has(run.status) || (run.status === 'failed' && !run.reportSessionId);
@@ -56,6 +57,7 @@ export class LeadChat {
     private visible = new Set<string>();
     private busy = new Set<string>();
     private expandedTasks = new Set<string>();
+    private expandedRuns = new Set<string>();
     private dirty = new Map<string, number>();
     private pages = new Map<string, LeadPage>();
     private offsets = new Map<string, number>();
@@ -490,9 +492,10 @@ export class LeadChat {
             const snapshot = this.snapshots.get(run.id);
             if (!snapshot) continue;
 
-            if (!run.reportTurnId || !visibleTurns.has("coordinator-" + run.reportTurnId)) inner.append(this.goal(run.goal));
+            const reportInSource = !!run.reportTurnId && visibleTurns.has('coordinator-' + run.reportTurnId);
+            if (!reportInSource) inner.append(this.goal(run.goal));
             const autoReportPending = pending?.request?.runId === run.id && pending.request.reportPending === true;
-            inner.append(this.card(snapshot, agents, autoReportPending));
+            inner.append(this.card(snapshot, agents, autoReportPending, reportInSource));
         }
         const report = pending?.request?.reportPending;
         if (pending && report && pending.request?.reportStatus === 'running') {
@@ -544,18 +547,35 @@ export class LeadChat {
         return item;
     }
 
-    private card(snapshot: TeamSnapshot, agents: AgentIdentity[], autoReportPending: boolean): HTMLElement {
+    private card(snapshot: TeamSnapshot, agents: AgentIdentity[], autoReportPending: boolean, reportInSource: boolean): HTMLElement {
         const run = snapshot.run;
-        const card = node('article', 'lead-plan-card');
-        const header = node('header', 'lead-plan-heading');
-        header.append(node('strong', '', translate('lead_chat_team_plan')), statusBadge(run.status));
-        card.append(header);
+        const tasks = snapshot.tasks || [];
+        const completed = tasks.filter(task => ['completed', 'report-ready', 'acknowledged'].includes(task.status)).length;
+        const collapseActivity = (reportInSource || autoReportPending) && run.status === 'completed' && tasks.length > 0 && completed === tasks.length
+            && !tasks.some(task => task.skipped || task.error) && !this.notice.has(run.id);
+        const card = collapseActivity
+            ? node('details', 'lead-plan-card lead-plan-activity')
+            : node('article', 'lead-plan-card');
+        const title = translate(run.status === 'proposed' ? 'lead_chat_team_plan' : 'lead_chat_agent_activity');
+        if (card instanceof HTMLDetailsElement) {
+            const summary = node('summary', 'lead-plan-heading lead-activity-summary');
+            summary.append(node('strong', '', title), node('small', '', completed + '/' + tasks.length + translate('lead_chat_completed')));
+            card.open = this.expandedRuns.has(run.id);
+            summary.addEventListener('click', () => {
+                if (card.open) this.expandedRuns.delete(run.id);
+                else this.expandedRuns.add(run.id);
+            });
+            card.append(summary);
+        } else {
+            const header = node('header', 'lead-plan-heading');
+            header.append(node('strong', '', title), statusBadge(run.status));
+            card.append(header);
+        }
+
         const attempts = new Map<string, NonNullable<TeamSnapshot['attempts']>[number]>();
         for (const attempt of snapshot.attempts || []) {
             if ((attempts.get(attempt.taskId)?.number || 0) <= attempt.number) attempts.set(attempt.taskId, attempt);
         }
-        const tasks = snapshot.tasks || [];
-        const completed = tasks.filter(task => ['completed', 'report-ready', 'acknowledged'].includes(task.status)).length;
         if (run.status === 'proposed') card.append(node('p', 'lead-plan-review', translate('lead_chat_review_these_assignments_nothing_starts_until_you')));
         else {
             const progress = node('div', 'lead-plan-progress');
@@ -569,7 +589,7 @@ export class LeadChat {
         const names = new Map(agents.map(agent => [agent.id, agent]));
         const goals = new Map(tasks.map(task => [task.id, task.goal]));
         const name = (id: string) => names.get(id)?.name || translate('lead_chat_unavailable_agent');
-        card.insertBefore(node('small', 'lead-plan-coordinator', translate('lead_chat_coordinator') + name(run.leadAgentId)), header.nextSibling);
+        card.insertBefore(node('small', 'lead-plan-coordinator', translate('lead_chat_coordinator') + name(run.leadAgentId)), card.firstChild?.nextSibling || null);
         const revisionPanel = this.revision.panel(snapshot);
         const busy = this.busy.has(run.id) || this.revision.editing(run.id);
         for (const [index, task] of (tasks as ProjectTask[]).entries()) {
@@ -589,7 +609,9 @@ export class LeadChat {
                 if (detail.open) this.expandedTasks.add(task.id);
                 else this.expandedTasks.delete(task.id);
             });
-            detail.append(node('summary', '', translate('lead_chat_assignment_details')));
+            const resultText = task.result || '';
+            const hasResult = !!resultText && ['completed', 'report-ready', 'acknowledged'].includes(task.status);
+            detail.append(node('summary', '', translate(hasResult ? 'lead_chat_work_details' : 'lead_chat_assignment_details')));
             const deliverable = node('small', '', translate('lead_chat_expected_result') + task.deliverable);
             (run.status === 'proposed' ? row : detail).append(deliverable);
             const badges = [task.workerRole && roleLabel(task.workerRole), ...(task.requiredSkillIds || []).map(skill => skill.replace(/-/g, ' '))].filter(Boolean);
@@ -598,18 +620,20 @@ export class LeadChat {
             if (task.dependencies?.length) detail.append(node('small', '', translate('lead_chat_after') + task.dependencies.map(id => goals.get(id) || id).join(' · ')));
             row.append(detail);
             const attempt = attempts.get(task.id);
-            if (attempt?.sessionId) row.append(action(translate('lead_chat_conversation'), () => this.open(attempt.sessionId)));
+            if (attempt?.sessionId) detail.append(action(translate('lead_chat_conversation'), () => this.open(attempt.sessionId)));
             if (task.skipped) row.append(node('small', '', translate('lead_chat_skipped') + (task.skipReason || '')));
             const skip = this.revision.skip(snapshot, task, busy);
             if (skip) row.append(skip);
             if (task.error) row.append(node('p', 'team-task-error', errorText(task.error)));
-            if (task.result && ['completed', 'report-ready', 'acknowledged'].includes(task.status)) {
+            if (hasResult) {
                 const result = node('section', 'lead-worker-result');
                 result.append(node('small', 'team-muted', translate('lead_chat_worker_result')));
                 const content = node('div', 'runtime-content');
-                renderMarkdown(content, task.result);
+                renderMarkdown(content, resultText);
                 result.append(content);
-                row.append(result);
+                const concise = !autoReportPending && !reportInSource && resultText.length <= INLINE_RESULT_MAX_CHARS
+                    && !resultText.includes('```') && !resultText.includes('~~~');
+                (concise ? row : detail).append(result);
             }
             card.append(row);
         }

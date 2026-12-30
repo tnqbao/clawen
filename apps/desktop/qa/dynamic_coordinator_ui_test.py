@@ -58,7 +58,7 @@ AUTO_FIXTURE = r"""
                 const existing = records[id] || [];
                 const sequence = existing.length + 1;
                 records[id] = [...existing,{id:'report-user',sessionId:id,turnId:'coordinator-report-turn',role:'user',content:input.goal,sequence,status:'completed',createdAt:now,updatedAt:now},
-                    {id:'report-assistant',sessionId:id,turnId:'coordinator-report-turn',role:'assistant',content:'Combined both findings.',sequence:sequence+1,status:'completed',createdAt:now,updatedAt:now}];
+                    {id:'report-assistant',sessionId:id,turnId:'coordinator-report-turn',role:'assistant',content:'Combined both findings.\n\n' + String.fromCharCode(96).repeat(3)+'html\n'+Array.from({length:20},(_,n)=>'<div>fixture '+n+'</div>').join('\n')+'\n'+String.fromCharCode(96).repeat(3),sequence:sequence+1,status:'completed',createdAt:now,updatedAt:now}];
                 localStorage.setItem('fixture-auto-answer',JSON.stringify(records));
                 localStorage.setItem('fixture-automatic-report',JSON.stringify(reportSnapshot));
             };
@@ -145,10 +145,15 @@ def run():
             expect(draft).to_have_value("")
             expect(mode.locator(".collaboration-summary")).to_have_attribute("data-mode", "auto")
             assert page.evaluate("window.__testCounters.sends===0")
+            tabs = page.locator(".pane-tab-label").count()
             draft.fill("Two teammates")
             page.locator("[data-action=send]:visible").click()
             expect(page.locator(".lead-answer-preview")).to_have_text("Combining actual findings", timeout=20000)
             expect(page.locator(".lead-worker-result")).to_have_count(2)
+            activity = page.locator("details.lead-plan-activity")
+            expect(activity).to_have_count(1)
+            expect(activity.locator("summary").first).to_contain_text("2/2 completed")
+            expect(activity.locator(".lead-worker-result").first).not_to_be_visible()
             expect(page.get_by_role("button", name="Stop report")).to_be_visible()
             expect(page.get_by_role("button", name="Synthesize report (optional)")).to_have_count(0)
             page.evaluate("window.__finishAutoReport()")
@@ -156,6 +161,26 @@ def run():
             expect(page.locator(".lead-answer-preview")).to_have_count(0)
             expect(page.locator(".pane-transcript:visible").get_by_text("Two teammates", exact=True)).to_have_count(1)
             expect(page.locator(".lead-worker-result")).to_have_count(2)
+            expect(page.locator(".pane-tab-label")).to_have_count(tabs)
+            expect(activity.locator(".lead-worker-result").first).not_to_be_visible()
+            expect(activity.get_by_role("button", name="View summary transcript")).not_to_be_visible()
+            expect(activity.get_by_role("button", name="Manage tasks")).not_to_be_visible()
+            page.screenshot(path="/tmp/clawen-v005-agent-activity-collapsed.png")
+            activity.locator("summary").first.click()
+            expect(activity.get_by_role("button", name="View summary transcript")).to_be_visible()
+            expect(activity.get_by_role("button", name="Manage tasks")).to_be_visible()
+            activity.locator(".lead-plan-detail").first.locator("summary").click()
+            expect(activity.locator(".lead-worker-result").first).to_be_visible()
+            expect(activity.locator(".lead-worker-result").first).to_contain_text("Verified finding 0")
+            code = page.locator(".runtime-code-disclosure")
+            expect(code.locator("pre")).not_to_be_visible()
+            expect(code.locator("summary")).to_have_text("View 20 lines")
+            code.locator("summary").click()
+            expect(code.locator("pre")).to_contain_text("<div>fixture 19</div>")
+            assert page.locator(".runtime-code-copy").count()==1
+            code.locator("summary").click()
+            activity.locator("summary").first.scroll_into_view_if_needed()
+            page.screenshot(path="/tmp/clawen-v005-agent-activity-expanded.png")
             mode.locator(".collaboration-summary").click()
             mode.get_by_role("button", name="Team", exact=True).click()
             draft.fill("Inspect source and review the result")

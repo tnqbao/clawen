@@ -248,7 +248,7 @@ export class PaneWorkspace {
             }
         }
 
-        const first = sessions[0];
+        const first = sessions.find(session => !session.teamManaged);
         this.panes = [newPane(first ? sessionTab(first) : newTab(this.defaultAgent))];
         this.focusedPaneID = this.panes[0].id;
         this.save();

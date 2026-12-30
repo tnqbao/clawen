@@ -351,6 +351,8 @@
 .runtime-code-copy:hover { background: var(--hover); color: var(--text); }
 .runtime-code-copy:disabled { cursor: default; }
 .runtime-code-copy-source { position: fixed; top: 0; left: -9999px; opacity: 0; pointer-events: none; }
+.runtime-code-disclosure > summary { padding: 9px 12px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.runtime-code-disclosure[open] > summary { border-bottom: 1px solid var(--line); }
 .runtime-code-block pre { overflow-x: auto; padding: 12px; margin: 0; white-space: pre; font: 12.5px/1.65 ui-monospace, Consolas, monospace; }
 .runtime-text-block pre { background: var(--card); }
 .runtime-text-block code { color: var(--text); }
@@ -678,6 +680,12 @@
 .lead-mode-copy { color: var(--muted); font-size: 11px; line-height: 1.45; min-width: 0; overflow-wrap: anywhere; }
 .lead-mode-copy .team-action { min-height: 24px; font-size: 11px; padding: 2px 6px; border: 0; text-decoration: underline; background: transparent; }
 .lead-plan-card { margin: 10px 0 22px; padding: 13px; border: 1px solid var(--line); background: var(--card); border-radius: 9px; min-width: 0; overflow-wrap: anywhere; }
+.lead-plan-activity:not([open]) { margin-bottom: 10px; padding: 10px 12px; }
+.lead-activity-summary { cursor: pointer; list-style: none; }
+.lead-activity-summary::-webkit-details-marker { display: none; }
+.lead-activity-summary::before { content: '›'; color: var(--muted); margin-right: 2px; }
+.lead-plan-activity[open] > .lead-activity-summary::before { transform: rotate(90deg); }
+.lead-activity-summary strong { margin-right: auto; }
 .lead-plan-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 13px; }
 .lead-plan-card p { margin: 5px 0; font-size: 13px; white-space: pre-wrap; line-height: 1.5; }
 .lead-plan-card small { display: block; color: var(--muted); line-height: 1.45; white-space: pre-wrap; }

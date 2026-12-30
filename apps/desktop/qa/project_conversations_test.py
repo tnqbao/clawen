@@ -14,11 +14,11 @@ CLASSIFIED = """
         const rows = await original(id);
         const first = rows.find(s => s.id==='minh-1');
         const direct = {...first, title:'Personal greeting', teamManaged:false, workspaceId:'', projectId:'', teamSource:false};
-        const project = {...first, id:'team-source', title:'Review project', teamManaged:false, teamSource:true,
+        const project = {...first, id:'team-source', title:'Review project', teamManaged:false, teamSource:true, updatedAt:'2099-01-01T00:00:00Z',
             workspaceId:'fixture-workspace', projectId:'fixture-project'};
         const directProject = {...project, id:'project-direct', title:'Inspect project', teamSource:false};
         const internal = {...project, id:'team-worker', agentId:'orange', title:'Task: inspect files',
-            teamSource:false, teamManaged:true};
+            teamSource:false, teamManaged:true, updatedAt:'2099-01-02T00:00:00Z'};
         return [direct,project,directProject,internal].filter(s=>!id||s.agentId===id);
     };
 })();
@@ -46,6 +46,9 @@ def run():
             expect(project.locator('[data-session=team-source]')).to_be_visible()
             expect(project.locator('[data-session=project-direct]')).to_be_visible()
             expect(page.locator('.agent-group [data-session=team-source],.agent-group [data-session=team-worker],.agent-group [data-session=project-direct]')).to_have_count(0)
+            expect(page.locator('.pane-tab-label[aria-selected=true]')).not_to_contain_text('Task:')
+            if not page.locator('.agent-group [data-session=minh-1]').is_visible():
+                page.locator('[data-agent-toggle=black]').click()
             expect(page.locator('.agent-group [data-session=minh-1]')).to_be_visible()
             internal=project.locator('[data-team-history=fixture-project]')
             expect(internal.locator('[data-session=team-worker]')).not_to_be_visible()
@@ -63,6 +66,23 @@ def run():
             page.reload(wait_until='domcontentloaded')
             page.wait_for_function('window.__ready?.ready')
             expect(project.locator('[data-session=team-source]')).to_be_visible()
+            expect(mode).to_have_attribute('data-mode','auto')
+            # A normal new project chat uses Auto, not the explicit Team review launcher.
+            project.locator('[data-action=project-new-chat]').first.click()
+            expect(mode).to_have_attribute('data-mode','auto')
+            # DM selection ignores the newer project source and managed transcripts.
+            page.locator('.agent-row[data-agent=black]').click()
+            expect(page.locator('.pane-tab-label[aria-selected=true]')).to_contain_text('Personal greeting')
+            page.locator('.agent-row[data-agent=orange]').click()
+            expect(page.locator('.pane-tab-label[aria-selected=true]')).to_contain_text('Cam')
+            expect(page.locator('.pane-tab-label[aria-selected=true]')).not_to_contain_text('Task:')
+            # Office selection while in a project keeps project context without opening internal task.
+            project.locator('[data-session=team-source]').click()
+            page.evaluate("""() => {
+                const frame = document.querySelector('#officeFrame');
+                window.dispatchEvent(new MessageEvent('message', {source: frame.contentWindow, data: {type:'clawen-office-select',id:'orange'}}));
+            }""")
+            expect(page.locator('.pane-tab-label[aria-selected=true]')).to_contain_text('Cam')
             expect(mode).to_have_attribute('data-mode','auto')
             assert not errors,errors
             browser.close()

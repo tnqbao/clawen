@@ -359,7 +359,7 @@ function selectAgent(id:Skin,fromOffice=false){
             officeWindow.select(id, false);
         }
         focusLiveAgent(id);
-        liveChat.selectAgent(id);
+        liveChat.selectAgent(id, fromOffice);
         return;
     }
 
