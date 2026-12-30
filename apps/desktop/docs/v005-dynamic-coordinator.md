@@ -16,13 +16,14 @@ profile for existing configurations.
   revalidated before persistence, approval and launch. The coordinator cannot
   choose itself. Planning inherits the source provider/model/effort in a fresh
   isolated execution transcript, not the source provider session ID.
-- Default: create a proposal for explicit review. `autoDispatchReadOnly: true`
-  is an explicit user choice for this request only, authorizing a bounded
-  validated read-only plan; model outputs cannot grant that choice.
-- The JSON plan stays version 2. Auto mode may return an explicit empty
-  `tasks: []`; `CollectTeamPlan` then returns `status: "completed"` with
-  `noDelegation: true`, no team run and no worker launch. Default review mode
-  still requires 1–6 tasks.
+- Eligible local project chats default to Auto. Direct bypasses the team
+  planner; Team makes a proposal for explicit review. The application sends
+  `autoDispatchReadOnly: true` for Auto; model outputs cannot grant permissions.
+- Auto conversation mode uses a version 3 answer-or-delegate envelope. A
+  direct answer has an empty `tasks` array and is committed once to the source
+  chat; a valid delegated plan has 1–6 tasks. Manual Team and legacy plan
+  paths retain their validated plan contracts. Partial previews are displayed
+  only when the direct-answer envelope can be safely decoded.
 - Auto dispatch records `team-proposed` and `team-auto-approved` in the same
   SQLite transaction as queued tasks. It is distinguishable from manual
   `team-approved`. Duplicate collection does not create another run.
@@ -34,9 +35,11 @@ profile for existing configurations.
   Ordinary direct messages do not launch a team plan.
 - Worker attempts remain read-only. Reviewed edits still require separate
   approvals; no external action or new permission is granted by auto dispatch.
-  The linked report remains an explicit read-only user action, using the
-  planning transcript's provider/model/effort. Run and report history is
-  scoped to the originating chat.
+  Auto synthesizes useful results from multiple distinct workers into the
+  originating conversation when the source is unchanged. Single-worker and
+  failed/cancelled runs do not require another provider turn. Manual reports
+  remain available; the report uses the source provider/model/effort. Run and
+  report history stays scoped to the originating chat.
 
 ## Verification
 
@@ -45,6 +48,8 @@ providers, and no user project data. The dynamic tests cover two independently
 coordinating roles, source-session mismatch, nested delegation rejection, one
 auto approval event, default review, one worker run per task, source-scoped
 history, explicit no-delegation, cancel-after-planner-before-collect, invalid
-empty documents and unchanged direct chat.
+empty documents and unchanged direct chat. Synthetic tests also cover
+streamed previews and automatic report projection; the separate opt-in
+live test passed a direct Codex answer but has not passed delegated synthesis.
 
 `go test -count=1 ./internal/chatstore ./internal/teamruntime`

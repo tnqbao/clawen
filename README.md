@@ -1,41 +1,97 @@
 # Clawen
 
-A desktop workspace for AI agents on Linux and Windows.
+**A multi-agent desktop workspace.**
 
-The current development version is **0.0.4**. The three-pane workspace combines persistent conversations, a visual office driven by local runtime activity and a chat panel for installed Codex and Claude Code CLIs. Team planning, explicit task approval, scoped file review, local terminal and model options are available. Provider authentication and model access depend on the user's existing setup. WSL and SSH host profiles support explicit directory checks; remote agent execution is not implemented.
+Bring your AI agents, project conversations and terminal into one native workspace. Coordinate work with the agent you are chatting with, then see the team at work in a living 2.5D office.
 
-See the [desktop notes](apps/desktop/README.md) for the precise feature and release-test boundaries.
+[Quick start](#quick-start) · [Features](#features) · [Project structure](#project-structure) · [Documentation](#documentation)
 
-## Desktop build
+![Clawen dark workspace with six AI agents, a visual office and a project conversation](docs/images/clawen-workspace.png)
 
-The desktop uses Go, Wails and TypeScript, with GTK3/WebKit2GTK 4.1 on Linux and WebView2 on Windows.
+<sub>Clawen V0.0.5 workspace preview using synthetic project data. No real provider activity is represented in this screenshot.</sub>
 
-```sh
+## Features
+
+| Capability | What it does |
+| --- | --- |
+| **Conversations** | Direct messages, project chats, persistent history, streamed responses, split panes, branch and copy conversations. |
+| **Agent collaboration** | Any eligible local project agent can coordinate. Auto can answer directly or delegate bounded read-only tasks by skill; Team lets you review a plan first. |
+| **Visual office** | Animated cat agents, runtime-driven work states, dockable office and familiar visual cues for code, files and tools. |
+| **Providers** | Discover installed Codex and Claude Code CLIs; select supported models and reasoning effort. Existing provider authentication stays with the provider. |
+| **Developer workspace** | Local projects and directories, interactive terminal, scoped edit review, tool activity and provider-reported usage. |
+| **Host profiles** | Local, SSH and WSL directory profiles with explicit checks. Remote agent chat is read-only and subject to host/provider requirements. |
+
+## Development status
+
+**V0.0.5 · Development preview**
+
+- Native Linux and Windows builds; TypeScript build, Go tests/vet and focused browser regressions pass on the reviewed source.
+- Direct Codex conversation verified with an authenticated provider. Automatic multi-agent synthesis is implemented and covered by synthetic integration tests; the live delegated acceptance check remains unresolved.
+- Claude Code and complete live SSH/WSL provider execution are not yet verified. Workspace writes require separate review; unrestricted Full Access is not available in this version.
+
+The `develop` branch is the integration workspace. `master` is reserved for approved releases; do not treat a development build as a stable release.
+
+## Quick start
+
+Requires Go 1.26, Node.js and npm. On Linux, install the GTK3 and WebKit2GTK 4.1 development packages. On Windows, the desktop app requires Microsoft Edge WebView2.
+
+```bash
+git clone https://github.com/tnqbao/clawen.git
+cd clawen
+git switch develop
 cd apps/desktop
 npm ci
 ./build.sh
 ./build/bin/clawen
 ```
 
-See [desktop build notes](apps/desktop/README.md) for dependencies and QA.
+Linux builds produce the native executable in `apps/desktop/build/bin/`. For a Windows amd64 portable executable from a Linux build environment, run these commands from the repository root:
 
-Only preview runtime assets are included. Original art, editable rigs, local experiments, old deployments and build artifacts stay outside Git.
-
-## Development workflow
-
-- `master`: stable release branch.
-- `develop`: integration branch; base all new work here.
-- `feat/<short-name>`: features; `fix/<short-name>`: fixes.
-- Open pull requests into `develop`. Promote tested changes from `develop` to `master` through a release pull request.
-
-Commit messages use `#<type>(<module-type>): <short detail>`, e.g. `#feat(desktop-ui): add workspace panel` or `#fix(office-animation): repair tail alignment`.
-
-```sh
-git switch develop
-git pull --ff-only origin develop
-git switch -c feat/workspace-panel
-# Make and test changes, then commit and push the feature branch.
-git push -u origin feat/workspace-panel
+```bash
+cd apps/desktop
+npm ci
+./packaging/build-windows.sh
 ```
 
-Open a pull request targeting `develop`, not `master`.
+The script writes the portable build and checksum under `apps/desktop/build/windows-0.0.5/`. See the [desktop build guide](apps/desktop/README.md) for packaging, isolated review profiles and runtime dependencies.
+
+## Project structure
+
+```text
+clawen/
+├── apps/
+│   └── desktop/           Native Go/Wails application
+│       ├── src/           TypeScript interface and localization
+│       ├── internal/      Provider, runtime, persistence and team modules
+│       ├── frontend/      Embedded UI and runtime presentation assets
+│       ├── packaging/     Linux and Windows build scripts
+│       ├── qa/            Regression fixtures
+│       └── docs/          Developer documentation
+└── docs/                  Project documentation assets
+    ├── images/           README screenshots
+    └── archive/          Historical workspace mock (not native source)
+```
+
+Applications live under `apps/`. The desktop source uses a single directory across releases; version numbers live in package metadata. Additional apps and shared packages will be added when they have real implementations.
+
+## Documentation
+
+- [Architecture and native build](apps/desktop/README.md)
+- [Project coordination](apps/desktop/docs/v005-dynamic-coordinator.md)
+- [Workspace hosts](apps/desktop/docs/workspace-hosts.md)
+- [Local terminal](apps/desktop/docs/local-terminal.md)
+- [Provider token usage](apps/desktop/docs/provider-token-usage.md)
+- [Engineering rules](AGENTS.md)
+
+## Contributing
+
+Create `feat/<short-name>` or `fix/<short-name>` from `develop`, keep changes reviewable, and open pull requests back to `develop`. Use the commit format `#<type>(<module-type>): <short detail>`.
+
+```bash
+cd apps/desktop
+npm run build
+go test ./...
+go vet ./...
+```
+
+Keep original art, authoring rigs, private project data, credentials and generated build outputs out of Git. The repository includes only runtime presentation assets and approved composed screenshots.
