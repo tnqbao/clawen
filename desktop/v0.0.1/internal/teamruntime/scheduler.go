@@ -17,6 +17,7 @@ const dependencyExcerptBytes = 2 * 1024
 
 func (s *Service) step(ctx context.Context) {
 	s.reap(ctx)
+	s.stepAutoReports(ctx)
 	for len(s.live) < workerLimit && len(s.active) != 0 {
 		if !s.dispatchNext(ctx) {
 			return

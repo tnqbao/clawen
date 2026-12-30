@@ -34,6 +34,7 @@ var (
 type Store interface {
 	GetAgent(context.Context, string) (chatstore.Agent, error)
 	GetSession(context.Context, string) (chatstore.Session, error)
+	TeamAssistantPreview(context.Context, string, string) (chatstore.Message, error)
 	CommitCoordinatorReply(context.Context, chatstore.CoordinatorReply) error
 	ReadProjectOutcomes(context.Context, string) ([]chatstore.ProjectOutcome, error)
 	GetWorkspace(context.Context, string) (chatstore.Workspace, error)
@@ -92,14 +93,20 @@ type ProjectPlanRequestInput struct {
 }
 
 type PlanRequest struct {
-	RunID                string `json:"runId,omitempty"`
-	NoDelegation         bool   `json:"noDelegation,omitempty"`
-	AnswerCommitted      bool   `json:"answerCommitted,omitempty"`
-	ConversationReply    bool   `json:"conversationReply,omitempty"`
-	AutoDispatchReadOnly bool   `json:"autoDispatchReadOnly,omitempty"`
-	ProjectRouted        bool   `json:"projectRouted"`
-	SourceSessionID      string `json:"sourceSessionId,omitempty"`
-	ID                   string `json:"id"`
+	AnswerPreview        string           `json:"answerPreview,omitempty"`
+	ReportPending        bool             `json:"reportPending,omitempty"`
+	ReportStatus         chatstore.Status `json:"reportStatus,omitempty"`
+	ReportPreview        string           `json:"reportPreview,omitempty"`
+	ReportCommitted      bool             `json:"reportCommitted,omitempty"`
+	ReportError          string           `json:"reportError,omitempty"`
+	RunID                string           `json:"runId,omitempty"`
+	NoDelegation         bool             `json:"noDelegation,omitempty"`
+	AnswerCommitted      bool             `json:"answerCommitted,omitempty"`
+	ConversationReply    bool             `json:"conversationReply,omitempty"`
+	AutoDispatchReadOnly bool             `json:"autoDispatchReadOnly,omitempty"`
+	ProjectRouted        bool             `json:"projectRouted"`
+	SourceSessionID      string           `json:"sourceSessionId,omitempty"`
+	ID                   string           `json:"id"`
 	PlanRequestInput
 	SessionID string            `json:"sessionId"`
 	TurnID    string            `json:"turnId"`
