@@ -212,6 +212,8 @@ export function isTerminal(status: RunStatus | undefined): boolean {
 }
 
 const errorLabels: Readonly<Record<string, TranslationKey>> = {
+    "The team report could not start. Worker outcomes remain available.": 'runtime_client_error_auto_report_start',
+    "The report is saved in the linked conversation but could not be added to the source chat.": 'runtime_client_error_auto_report_projection',
     "The source conversation changed or could not save the coordinator reply.": 'runtime_client_error_coordinator_reply',
     "select and test a saved remote workspace host": 'runtime_client_error_remote_unavailable',
     "remote execution host is invalid or unavailable": 'runtime_client_error_remote_host',

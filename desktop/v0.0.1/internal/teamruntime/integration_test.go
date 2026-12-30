@@ -18,6 +18,10 @@ import (
 
 type fixtureRegistry struct {
 	plan         string
+	planChunks   []string
+	planGate     chan struct{}
+	reportGate   chan struct{}
+	failWorkers  bool
 	starts       chan agentcli.Request
 	controls     map[agentcli.ProviderID]chan struct{}
 	continuation atomic.Uint64
@@ -36,15 +40,41 @@ func (f *fixtureRegistry) Prepare(request agentcli.Request) (agentcli.RunFunc, e
 
 		switch {
 		case strings.Contains(request.Prompt, "Propose a bounded plan"):
-			emit(agentcli.Event{Kind: agentcli.TextDelta, Text: f.plan})
+			if len(f.planChunks) == 0 {
+				emit(agentcli.Event{Kind: agentcli.TextDelta, Text: f.plan})
+				break
+			}
+			for i, chunk := range f.planChunks {
+				if i != 0 {
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-f.planGate:
+					}
+				}
+				emit(agentcli.Event{Kind: agentcli.TextDelta, Text: chunk})
+			}
 		case strings.Contains(request.Prompt, "Synthesize the actual outcomes"):
-			emit(agentcli.Event{Kind: agentcli.TextDelta, Text: "actual report"})
+			if f.reportGate == nil {
+				emit(agentcli.Event{Kind: agentcli.TextDelta, Text: "actual report"})
+				break
+			}
+			emit(agentcli.Event{Kind: agentcli.TextDelta, Text: "actual "})
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-f.reportGate:
+			}
+			emit(agentcli.Event{Kind: agentcli.TextDelta, Text: "report"})
 		default:
 			// Test controls the real run lifecycle; no timers simulate success.
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			case <-f.controls[request.Provider]:
+				if f.failWorkers {
+					return fmt.Errorf("fixture worker failed")
+				}
 				emit(agentcli.Event{Kind: agentcli.TextDelta, Text: "actual result"})
 			}
 		}

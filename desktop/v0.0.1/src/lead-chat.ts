@@ -33,6 +33,7 @@ interface ModeState { visible: boolean; mode: Mode; eligible: boolean; hint: str
 
 const PENDING_KEY = 'clawen.lead.pending.v1';
 const POLL_MS = 900;
+const ANSWER_POLL_MS = 250;
 const UNFINISHED_FORK_RUN_STATUSES = new Set<TeamRun['status']>(['proposed', 'queued', 'running', 'waiting-approval', 'interrupted', 'blocked']);
 function unfinishedForkRun(run: TeamRun): boolean {
     return UNFINISHED_FORK_RUN_STATUSES.has(run.status) || (run.status === 'failed' && !run.reportSessionId);
@@ -250,7 +251,7 @@ export class LeadChat {
 
     planning(sessionId: string): boolean {
         const pending = this.pending.get(sessionId);
-        return !!pending && !pending.noDelegation && !pending.error && (!pending.request || pending.request.status === 'running');
+        return !!pending && !pending.noDelegation && !pending.error && (!pending.request || pending.request.status === 'running' || pending.request.reportPending === true);
     }
 
     hasUnfinishedRun(sessionId: string): boolean {
@@ -278,33 +279,50 @@ export class LeadChat {
     private persist(): void {
         try {
             localStorage.setItem(PENDING_KEY, JSON.stringify([...this.pending.values()].filter(item => !item.error
-                && (!item.request || item.request.status === 'running' || item.noDelegation)).map(({ id, goal, sessionId, autoDispatchReadOnly, noDelegation }) => ({ id, goal, sessionId, autoDispatchReadOnly, noDelegation }))));
+                && (!item.request || item.request.status === 'running' || item.request.reportPending || item.noDelegation)).map(({ id, goal, sessionId, autoDispatchReadOnly, noDelegation }) => ({ id, goal, sessionId, autoDispatchReadOnly, noDelegation }))));
         } catch {}
     }
 
     private async collect(pending: Pending): Promise<void> {
         if (!this.binding || this.pending.get(pending.sessionId) !== pending) return;
 
+        let updated = false;
         try {
             const result = await this.binding.CollectTeamPlan(pending.id);
             if (this.pending.get(pending.sessionId) !== pending) return;
 
+            updated = JSON.stringify(pending.request) !== JSON.stringify(result.request);
             pending.request = result.request;
             pending.noDelegation = result.request.noDelegation === true;
             if (result.request.answerCommitted) {
                 this.pending.delete(pending.sessionId);
                 await this.sourceUpdated(pending.sessionId);
             } else if (result.snapshot) {
-                this.accept(result.snapshot);
-                this.pending.delete(pending.sessionId);
-                this.schedule();
+                const previous = this.snapshots.get(result.snapshot.run.id);
+                const snapshotChanged = !previous || previous.lastSequence !== result.snapshot.lastSequence;
+                if (snapshotChanged) {
+                    this.accept(result.snapshot);
+                    this.schedule();
+                    updated = true;
+                }
+                if (!result.request.reportPending) {
+                    this.pending.delete(pending.sessionId);
+                    if (result.request.reportCommitted) await this.sourceUpdated(pending.sessionId);
+                    if (result.request.reportError) this.notice.set(result.snapshot.run.id, errorText(result.request.reportError));
+                }
             }
         } catch (error) {
             pending.error = errorText(error);
+            updated = true;
         } finally {
-            this.persist();
-            this.changed();
-            if (this.planning(pending.sessionId)) window.setTimeout(() => void this.collect(pending), POLL_MS);
+            if (updated) {
+                this.persist();
+                this.changed();
+            }
+            if (this.planning(pending.sessionId)) {
+                const delay = pending.autoDispatchReadOnly ? ANSWER_POLL_MS : POLL_MS;
+                window.setTimeout(() => void this.collect(pending), delay);
+            }
         }
     }
 
@@ -467,11 +485,25 @@ export class LeadChat {
             if (this.offsets.get(sessionId)) navigation.append(action(translate('lead_chat_newer_team_plans'), () => this.page(sessionId, -1)));
             inner.append(navigation);
         }
+        const visibleTurns = new Set([...inner.querySelectorAll<HTMLElement>('[data-role="user"][data-turn-id]')].map(item => item.dataset.turnId));
         for (const run of runs) {
             const snapshot = this.snapshots.get(run.id);
-            if (snapshot) inner.append(this.goal(run.goal), this.card(snapshot, agents));
+            if (!snapshot) continue;
+
+            if (!run.reportTurnId || !visibleTurns.has("coordinator-" + run.reportTurnId)) inner.append(this.goal(run.goal));
+            const autoReportPending = pending?.request?.runId === run.id && pending.request.reportPending === true;
+            inner.append(this.card(snapshot, agents, autoReportPending));
         }
-        if (pending) {
+        const report = pending?.request?.reportPending;
+        if (pending && report && pending.request?.reportStatus === 'running') {
+            const card = node('article', 'lead-plan-card');
+            const header = node('header', 'lead-plan-heading');
+            header.append(node('strong', '', translate('lead_chat_synthesizing_results')), statusBadge('running'));
+            card.append(header);
+            this.appendPreview(card, pending.request.reportPreview);
+            card.append(action(translate('team_view_stop_report'), () => void this.stop(pending)));
+            inner.append(card);
+        } else if (pending && !report) {
             const status = pending.noDelegation ? 'completed' : pending.request?.status || 'running';
             const card = node('article', 'lead-plan-card');
             const header = node('header', 'lead-plan-heading');
@@ -482,16 +514,28 @@ export class LeadChat {
                 : pending.autoDispatchReadOnly
                 ? translate('lead_chat_answering_or_coordinating')
                 : translate('lead_chat_preparing_assignments_workers_have_not_started'))));
-            if (this.planning(sessionId)) card.append(action(translate('lead_chat_stop_planning'), () => void this.stop(pending)));
+            if (this.planning(sessionId)) {
+                if (pending.autoDispatchReadOnly) this.appendPreview(card, pending.request?.answerPreview);
+                card.append(action(translate('lead_chat_stop_planning'), () => void this.stop(pending)));
+            }
             if (noDelegation) card.append(action(translate('lead_chat_continue_directly'), () => {
                 if (!this.stageDirect(sessionId, pending.goal)) return;
                 this.pending.delete(sessionId);
                 this.persist();
                 this.changed();
             }));
-            inner.append(this.goal(pending.goal), card);
+            if (!runs.some(run => run.id === pending.request?.runId)) inner.append(this.goal(pending.goal));
+            inner.append(card);
         }
         if (stick) transcript.scrollTop = transcript.scrollHeight;
+    }
+
+    private appendPreview(card: HTMLElement, preview?: string): void {
+        if (!preview) return;
+
+        const answer = node('div', 'runtime-content lead-answer-preview');
+        renderMarkdown(answer, preview);
+        card.append(answer);
     }
 
     private goal(goal: string): HTMLElement {
@@ -500,7 +544,7 @@ export class LeadChat {
         return item;
     }
 
-    private card(snapshot: TeamSnapshot, agents: AgentIdentity[]): HTMLElement {
+    private card(snapshot: TeamSnapshot, agents: AgentIdentity[], autoReportPending: boolean): HTMLElement {
         const run = snapshot.run;
         const card = node('article', 'lead-plan-card');
         const header = node('header', 'lead-plan-heading');
@@ -585,7 +629,7 @@ export class LeadChat {
             controls.append(action(translate('lead_chat_approve_plan'), () => decide(true), true, busy),
                 action(translate('lead_chat_reject'), () => decide(false), false, busy));
         }
-        if (['completed', 'failed', 'interrupted', 'report-ready'].includes(run.status) && this.binding?.RequestTeamReport && !run.reportSessionId) {
+        if (['completed', 'failed', 'interrupted', 'report-ready'].includes(run.status) && this.binding?.RequestTeamReport && !run.reportSessionId && !autoReportPending) {
             controls.append(action(translate('lead_chat_optional_report'), () => void this.command(run.id, () =>
                 this.binding!.RequestTeamReport!({ runId: run.id, key: key() })), true, busy));
         }
