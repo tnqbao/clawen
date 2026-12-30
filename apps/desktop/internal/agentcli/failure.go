@@ -49,7 +49,7 @@ func classifyFailure(raw string) error {
 		return ErrCLITrust
 	case containsAny(text, "not logged in", "not signed in", "authentication failed", "unauthorized", "invalid api key", "invalid_api_key", "authentication_error", "401 unauthorized", "status code: 401", "status 401"):
 		return ErrCLIAuth
-	case containsAny(text, "rate limit", "rate_limit", "usage limit", "quota exceeded", "insufficient_quota", "status 429", "status code: 429", "429 too many requests"):
+	case containsAny(text, "rate limit", "rate_limit", "usage limit", "quota exceeded", "insufficient_quota", "workspace is out of credits", "status 429", "status code: 429", "429 too many requests"):
 		return ErrCLIQuota
 	case containsAny(text, "connection refused", "connection reset", "failed to connect", "could not resolve host", "network is unreachable", "dns error", "stream disconnected", "transport error"):
 		return ErrCLINetwork
