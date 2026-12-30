@@ -2,7 +2,7 @@
 
 ## Linux: disposable GTK/WebKit desktop fixture
 
-From `desktop/v0.0.1`:
+From `apps/desktop`:
 
 ```sh
 GOMAXPROCS=2 GOFLAGS=-p=1 GOPROXY=off \
