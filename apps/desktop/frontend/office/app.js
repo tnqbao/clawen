@@ -476,7 +476,7 @@ const num=n=>String(n+1).padStart(2,'0');
 // user can always pan, zoom, or switch to a complete 100% overview.
 let camera={zoom:1,x:W/2,y:H/2},cameraRaster=1,prevRasterBucket=0,zoomSuppressUntil=0;
 let cameraAuto=true,compactDock=false,lastCompactTarget=null;
-const CAMERA_MAX=4,PIXEL_CAP=4500000,MAX_DIM=4096;
+const CAMERA_MAX=4,PIXEL_CAP=1500000,MAX_DIM=3072,MAX_RASTER_SCALE=1.5;
 const COMPACT_RATIO=.78,COMPACT_WORLD_WIDTH=616,COMPACT_MARGIN=76;
 
 const compactFooter=(width,height)=>compactDock?Math.min(height*.10,width*.15):0;
@@ -550,7 +550,7 @@ function automaticFrame(width,height,force=false){
 function applyCamera(c=ctx){
  const view=viewportGeometry(room.width,room.height);
  c.setTransform(view.scale,0,0,view.scale,view.x-cameraLeft()*view.scale,view.y-cameraTop()*view.scale);
- c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+ c.imageSmoothingEnabled=true;c.imageSmoothingQuality='medium';
 }
 function cameraVisible(x,y,w,h,pad=0){
  const view=viewportGeometry(room.width,room.height),left=cameraLeft(),top=cameraTop();
@@ -586,8 +586,11 @@ function fitCompact(){
  automaticFrame(room.width,room.height,true);fitCanvas();
 }
 function rasterScale(){
- const r=room.getBoundingClientRect(),desired=Math.max(2,(window.devicePixelRatio||1)*(window.visualViewport?.scale||1)*2); // 2x supersampling, capped
- return Math.min(desired,Math.sqrt(PIXEL_CAP/Math.max(1,r.width*r.height)),MAX_DIM/Math.max(1,r.width,r.height),4.5);
+ // Match the display without the old 2x supersampling tax. Keep a modest
+ // high-DPI allowance and a hard pixel budget for expanded/compact views.
+ const r=room.getBoundingClientRect();
+ const desired=clamp((window.devicePixelRatio||1)*(window.visualViewport?.scale||1),1,MAX_RASTER_SCALE);
+ return Math.min(desired,Math.sqrt(PIXEL_CAP/Math.max(1,r.width*r.height)),MAX_DIM/Math.max(1,r.width,r.height));
 }
 function fitCanvas(){
  if(sceneView!=='office')return;
@@ -635,13 +638,31 @@ function hdFrame(skin,clip,index,opts,x,y,w){
  return {im,x:pad+(j%col)*(meta.w+pad),y:pad+Math.floor(j/col)*(meta.h+pad),w:meta.w,h:meta.h};
 }
 function paint(im,x,y,w,h,alpha=1){if(!im)return;ctx.globalAlpha=alpha;ctx.drawImage(im,x,y,w,h??w*im.height/im.width);ctx.globalAlpha=1;}
-const sceneContext=ctx,scaledProps=new Map();
+const sceneContext=ctx,scaledProps=new Map(),PROP_CACHE_LIMIT=64;
+let backdropBuffer=null,backdropContext=null;
+function scaledProp(name,im,w,h){
+ const width=Math.max(1,Math.ceil(w*cameraRaster)),height=Math.max(1,Math.ceil(h*cameraRaster));
+ const key=name+':'+width+'x'+height;
+ let cached=scaledProps.get(key);
+ if(cached)return cached;
+
+ cached=document.createElement('canvas');
+ cached.width=width;cached.height=height;
+ const g=cached.getContext('2d');
+ g.imageSmoothingQuality='high';
+ g.drawImage(im,0,0,width,height);
+ if(scaledProps.size>=PROP_CACHE_LIMIT)scaledProps.clear();
+ scaledProps.set(key,cached);
+ return cached;
+}
 function drawProp(name,x,y,w,h,alpha=1){
  const im=(darkTheme&&extraProps[name+'_dark'])||props[name];if(!im)return;h=h??w*im.height/im.width;
- if(ctx!==sceneContext){paint(im,x,y,w,h,alpha);return;}
+ if(ctx!==sceneContext&&ctx!==backdropContext){paint(im,x,y,w,h,alpha);return;}
  if(!cameraVisible(x,y,w,h,10))return;
- // Desktop: render original furniture derivatives directly to the supersampled backing store.
- paint(im,x,y,w,h,alpha);
+
+ // Furniture does not animate. Resample it only when the raster size or
+ // theme changes, not once per frame for every desk, PC and chair.
+ paint(scaledProp(name,im,w,h),x,y,w,h,alpha);
 }
 function drawFrame(c,skin,clip,pass,opts={}){
  let m=manifest.clips[clip], im=sheets[skin]?.[clip];if(!m||!im)return;
@@ -1078,6 +1099,24 @@ function drawTransferPaper(){
  const w=transferMeta.paper.width*SC,h=transferMeta.paper.height*SC;ctx.drawImage(transferPaper,-w/2,-h/2,w,h);ctx.restore();
 }
 
+let actorShadow=null;
+function drawActorShadow(x,y,radius,opacity){
+ if(!actorShadow){
+  actorShadow=document.createElement('canvas');actorShadow.width=96;actorShadow.height=32;
+  const g=actorShadow.getContext('2d');
+  g.save();g.translate(48,16);g.scale(48,16);
+  const gradient=g.createRadialGradient(0,0,0,0,0,1);
+  gradient.addColorStop(0,'rgba(51,54,55,1)');
+  gradient.addColorStop(.48,'rgba(51,54,55,.85)');
+  gradient.addColorStop(1,'rgba(51,54,55,0)');
+  g.fillStyle=gradient;g.fillRect(-1,-1,2,2);g.restore();
+ }
+
+ // Reuse the soft shadow texture instead of a costly per-actor Canvas filter.
+ ctx.save();ctx.globalAlpha*=opacity;
+ ctx.drawImage(actorShadow,x-radius-6,y-6,radius*2+12,12);
+ ctx.restore();
+}
 function drawActor(a){
  if(a.mode==='offstage')return;
  const gateMotion=['leaving','returning'].includes(a.mode);
@@ -1105,8 +1144,7 @@ function drawActor(a){
    const horizontalBody=['fallDown','fallen','recover'].includes(a.mode)&&bounds;
    const radius=horizontalBody?clamp((bounds[2]-bounds[0])*SC*.36,17,40):17-gap*.18;
    const x=horizontalBody?a.x+((bounds[0]+bounds[2])/2-root.x)*SC:a.x;
-   ctx.save();ctx.fillStyle='rgba(51,54,55,'+(.085*(1-gap/55))+')';ctx.filter='blur(3px)';
-   ctx.beginPath();ctx.ellipse(x,a.y+1,radius,3.7,0,0,Math.PI*2);ctx.fill();ctx.restore();
+   drawActorShadow(x,a.y+1,radius,.085*(1-gap/55));
  }
  const directional=/^(walk|run|carryCoffee|carryDocument|runDocument)(Up|Down)$/.test(clip);
  const chairFrame=chairAction?Math.floor(a.t*manifest.clips[clip].fps/1000):0;
@@ -1143,9 +1181,11 @@ function drawFloor(){
  // Continuous floor; aisle coordinates and routing remain unchanged.
 }
 function cacheBackdrop(){
- const real=ctx,can=document.createElement('canvas');can.width=room.width;can.height=room.height;
- const off=can.getContext('2d');applyCamera(off);
- // Cache visible viewport at device pixels, never a 1x full-world bitmap.
+ const real=ctx,can=backdropBuffer||(backdropBuffer=document.createElement('canvas'));
+ if(can.width!==room.width||can.height!==room.height){can.width=room.width;can.height=room.height;}
+ const off=can.getContext('2d');backdropContext=off;
+ off.setTransform(1,0,0,1,0,0);off.clearRect(0,0,can.width,can.height);applyCamera(off);
+ // Reuse the backing store when the compact camera follows an agent.
  try{
   ctx=off;ctx.save();
   drawFloor();clipCamera();
@@ -1273,8 +1313,10 @@ function drawAlternate(){
 function draw(){
  if(runtimeControlled&&!isOfficeVisible())return;
  if(sceneView!=='office'){drawAlternate();return;}
- ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,room.width,room.height);applyCamera();
- if(!ready){drawFloor();return;}
+ if(!ready){
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,room.width,room.height);
+  applyCamera();drawFloor();return;
+ }
  if(!backdrop)cacheBackdrop();
  stopScreenPlayers();
  ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(backdrop,0,0);applyCamera();

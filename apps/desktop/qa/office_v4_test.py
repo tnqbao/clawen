@@ -91,11 +91,27 @@ def verify_browser(base):
         assert page.evaluate(API + ".stats().originalStationSet") == "clawen-photo-v4"
         layouts = verify_geometry(page)
         assert page.evaluate(API + ".getState().every(actor => actor.mode === 'typing')")
-        ratio = page.evaluate("""() => {
+        # Native device pixels, rather than unconditional 2x supersampling.
+        # The backing store stays inside the render budget even at high DPI.
+        raster = page.evaluate("""() => {
             const canvas = document.querySelector('#office');
-            return canvas.width / canvas.getBoundingClientRect().width;
+            const rect = canvas.getBoundingClientRect();
+            return {ratio: canvas.width / rect.width, pixels: canvas.width * canvas.height};
         }""")
-        assert ratio >= 1.9
+        assert .95 <= raster["ratio"] <= 1.01, raster
+        assert raster["pixels"] <= 1_510_000, raster
+
+        hidpi = browser.new_page(viewport={"width": 1440, "height": 850}, device_scale_factor=2)
+        hidpi.goto(base, wait_until="domcontentloaded")
+        hidpi.wait_for_function(API + "?.stats().assetsReady", timeout=90000)
+        raster = hidpi.evaluate("""() => {
+            const canvas = document.querySelector('#office');
+            const rect = canvas.getBoundingClientRect();
+            return {ratio: canvas.width / rect.width, pixels: canvas.width * canvas.height};
+        }""")
+        assert 1 <= raster["ratio"] <= 1.51, raster
+        assert raster["pixels"] <= 1_510_000, raster
+        hidpi.close()
 
         # The native office's existing actions still work with every new prop.
         page.evaluate(API + ".setTheme(true)")
@@ -120,7 +136,7 @@ def verify_browser(base):
         assert not errors, errors
         browser.close()
 
-    print(f"PASS: {len(layouts)} V4 stations, 51 clips, HiDPI, themes, scenes and direct edge return")
+    print(f"PASS: {len(layouts)} V4 stations, 51 clips, bounded raster, HiDPI, themes, scenes and direct edge return")
 
 
 def main():
