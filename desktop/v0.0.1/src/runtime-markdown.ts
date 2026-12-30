@@ -111,10 +111,11 @@ function renderTable(lines: string[], index: number, definition: NonNullable<Ret
     return {node: wrapper, next};
 }
 
-export function renderMarkdown(target: HTMLElement, text: string): void {
+export function renderMarkdown(target: HTMLElement, text: string, compactCode?: { id: string; opened: ReadonlySet<string> }): void {
     const lines = text.replace(/\r\n/g, '\n').split('\n');
     const blocks: HTMLElement[] = [];
     let index = 0;
+    let codeIndex = 0;
 
     while (index < lines.length) {
         const line = lines[index];
@@ -132,7 +133,10 @@ export function renderMarkdown(target: HTMLElement, text: string): void {
             while (index < lines.length && !closingFence(lines[index], fence[1])) code.push(lines[index++]);
 
             if (index < lines.length) index++;
-            blocks.push(codeBlock(fence[2], code));
+            const key = compactCode && compactCode.id + ':' + codeIndex++;
+            blocks.push(codeBlock(fence[2], code, key && compactCode
+                ? { key, open: compactCode.opened.has(key) }
+                : undefined));
             continue;
         }
 

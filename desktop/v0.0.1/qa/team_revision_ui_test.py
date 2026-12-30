@@ -92,7 +92,7 @@ def run():
             expect(page.locator(".lead-plan-task").last).to_contain_text("Skipped: Dependency failed")
             assert page.evaluate("window.__teamFixture.calls.skip")==1
             assert page.evaluate("window.__teamFixture.calls.worker")==1
-            page.get_by_role("button",name="Task details").click()
+            page.get_by_role("button",name="Manage tasks").click()
             expect(page.locator(".team-task").last).to_contain_text("Skipped: Dependency failed")
             expect(page.locator(".team-task").last.get_by_role("button",name="Retry task")).to_have_count(0)
             page.set_viewport_size({"width":570,"height":850})

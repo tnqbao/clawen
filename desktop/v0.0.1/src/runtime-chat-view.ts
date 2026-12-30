@@ -618,7 +618,11 @@ function renderToolActivity(turnId: string, tools: ToolActivity[], open: boolean
     return details;
 }
 
-function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>, drafting: boolean, infoOpen: boolean, teamManaged: boolean, teamInputOpen: boolean): HTMLElement {
+function coordinatorCodeOptions(message: ChatMessage, opened: ReadonlySet<string>) {
+    return message.turnId.startsWith('coordinator-') ? { id: message.id, opened } : undefined;
+}
+
+function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolActivity[], expanded: boolean, openGroups: ReadonlySet<string>, openDetails: ReadonlySet<string>, drafting: boolean, infoOpen: boolean, teamManaged: boolean, teamInputOpen: boolean, openedCode: ReadonlySet<string>): HTMLElement {
     const user = message.role === 'user';
     const bubble = create('article', user ? 'runtime-message user-message' : 'runtime-message agent-message');
     bubble.classList.toggle('team-input-message', user && teamManaged);
@@ -639,7 +643,7 @@ function renderMessage(message: ChatMessage, agent: AgentIdentity, tools: ToolAc
     const content = create('div', 'runtime-content');
     if (user && teamManaged) renderTeamInput(content, message.content, message.id, teamInputOpen);
     else if (user) content.textContent = message.content;
-    else if (message.content) renderMarkdown(content, message.content);
+    else if (message.content) renderMarkdown(content, message.content, coordinatorCodeOptions(message, openedCode));
     else if (message.status === 'running') content.append(create('p', 'message-wait', translate('runtime_chat_view_waiting_for_response')));
 
     if (!user && tools.length) bubble.append(renderToolActivity(message.turnId, tools, expanded, openGroups, openDetails));
@@ -706,9 +710,11 @@ export function renderMessages(
         .map(details => details.dataset.messageInfo!));
     const openedTeamInput = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-team-input][open]')]
         .map(details => details.dataset.teamInput!));
+    const openedCode = new Set([...transcript.querySelectorAll<HTMLDetailsElement>('[data-compact-code][open]')]
+        .map(details => details.dataset.compactCode!));
     for (const message of messages) container.append(renderMessage(message, agent, tools.get(message.turnId) || [],
         opened.has(message.turnId), openGroups, openDetails, draftingTurn === message.turnId, openInfo.has(message.id),
-        teamManaged, openedTeamInput.has(message.id)));
+        teamManaged, openedTeamInput.has(message.id), openedCode));
 
     if (!loading && !messages.length && !error && !queuedPrompt) {
         const welcome = create('div', 'runtime-welcome');
@@ -830,7 +836,9 @@ export function updateVisibleMessage(transcript: HTMLElement, message: ChatMessa
     if (!content) return false;
 
     const stickToBottom = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 80;
-    renderMarkdown(content, message.content);
+    const openedCode = new Set([...content.querySelectorAll<HTMLDetailsElement>('[data-compact-code][open]')]
+        .map(details => details.dataset.compactCode!));
+    renderMarkdown(content, message.content, coordinatorCodeOptions(message, openedCode));
     // This path runs only on an actual provider text delta, not an idle timer.
     if (content.parentElement) updateMessageProgress(content.parentElement, message, drafting);
 
