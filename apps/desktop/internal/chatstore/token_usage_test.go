@@ -53,7 +53,7 @@ func TestUsageMigrationAndForkDoNotInventCounts(t *testing.T) {
 	turn, err := s.StartTurn(ctx, session.ID, "legacy")
 	must(t, err)
 	must(t, s.FinishTurn(ctx, turn.ID, StatusCompleted, ""))
-	_, err = s.db.ExecContext(ctx, "DROP TABLE remote_sessions; ALTER TABLE messages DROP COLUMN token_usage; PRAGMA user_version=13")
+	_, err = s.db.ExecContext(ctx, "DROP TABLE project_memory; DROP TABLE remote_sessions; ALTER TABLE messages DROP COLUMN token_usage; PRAGMA user_version=13")
 	must(t, err)
 	must(t, s.Close())
 

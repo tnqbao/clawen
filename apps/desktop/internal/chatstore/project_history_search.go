@@ -2,7 +2,10 @@ package chatstore
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
+	"encoding/json"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -29,12 +32,22 @@ type HistorySearchHit struct {
 	Title     string `json:"title"`
 	Role      string `json:"role"`
 	Excerpt   string `json:"excerpt"`
+	Revision  string `json:"revision"`
 }
 
 type HistorySearchResult struct {
 	Hits    []HistorySearchHit `json:"hits"`
 	Limited bool               `json:"limited"`
 }
+
+const projectHistoryScope = `FROM workspaces w JOIN sessions s ON s.workspace_id=w.id
+		JOIN messages m ON m.session_id=s.id
+		JOIN messages pair ON pair.turn_id=m.turn_id AND pair.session_id=m.session_id
+		AND ((m.role='user' AND pair.role='assistant' AND pair.sequence=m.sequence+1)
+		OR (m.role='assistant' AND pair.role='user' AND pair.sequence=m.sequence-1))
+		WHERE w.project_id=? AND s.personal=0 AND s.team_managed=0
+		AND NOT EXISTS (SELECT 1 FROM remote_sessions r WHERE r.session_id=s.id)
+		AND m.status='completed' AND pair.status='completed'`
 
 // SearchProjectHistory reads current, complete visible turns from a single
 // registered local project. Nothing is indexed, cached or sent to a provider.
@@ -55,14 +68,7 @@ func (s *Store) SearchProjectHistory(ctx context.Context, input HistorySearchInp
 
 	rows, err := s.db.QueryContext(ctx, `SELECT m.session_id,m.id,s.title,m.role,
 		CASE WHEN length(CAST(m.content AS BLOB))<=? THEN m.content END
-		FROM workspaces w JOIN sessions s ON s.workspace_id=w.id
-		JOIN messages m ON m.session_id=s.id
-		JOIN messages pair ON pair.turn_id=m.turn_id AND pair.session_id=m.session_id
-		AND ((m.role='user' AND pair.role='assistant' AND pair.sequence=m.sequence+1)
-		OR (m.role='assistant' AND pair.role='user' AND pair.sequence=m.sequence-1))
-		WHERE w.project_id=? AND s.personal=0 AND s.team_managed=0
-		AND NOT EXISTS (SELECT 1 FROM remote_sessions r WHERE r.session_id=s.id)
-		AND m.status='completed' AND pair.status='completed'
+		`+projectHistoryScope+`
 		ORDER BY m.updated_at DESC,m.id LIMIT ?`, historySearchBodyBytes, input.ProjectID, historySearchCandidates+1)
 	if err != nil {
 		return HistorySearchResult{}, err
@@ -93,6 +99,7 @@ func (s *Store) SearchProjectHistory(ctx context.Context, input HistorySearchInp
 			break
 		}
 		hit.Excerpt = excerpt
+		hit.Revision = historyRevision(hit.Title, hit.Role, body.String)
 		result.Hits = append(result.Hits, hit)
 	}
 	return result, rows.Err()
@@ -145,4 +152,25 @@ func historyExcerpt(body, needle string) (string, bool) {
 		excerpt += "…"
 	}
 	return excerpt, true
+}
+
+func historyRevision(title, role, body string) string {
+	data, _ := json.Marshal([]string{title, role, body})
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func readHistorySource(ctx context.Context, db queryer, projectID, messageID string) (HistorySearchHit, string, error) {
+	var hit HistorySearchHit
+	var body sql.NullString
+	err := db.QueryRowContext(ctx, `SELECT m.session_id,m.id,s.title,m.role,
+ CASE WHEN length(CAST(m.content AS BLOB))<=? THEN m.content END `+projectHistoryScope+` AND m.id=?`, historySearchBodyBytes, projectID, messageID).Scan(&hit.SessionID, &hit.MessageID, &hit.Title, &hit.Role, &body)
+	if err != nil {
+		return HistorySearchHit{}, "", scanError(err)
+	}
+	if !body.Valid {
+		return HistorySearchHit{}, "", ErrInvalid
+	}
+	hit.Revision = historyRevision(hit.Title, hit.Role, body.String)
+	return hit, body.String, nil
 }

@@ -55,6 +55,10 @@ type Store interface {
 	ListSessions(context.Context, string) ([]chatstore.Session, error)
 	ListMessages(context.Context, string) ([]chatstore.Message, error)
 	SearchProjectHistory(context.Context, chatstore.HistorySearchInput) (chatstore.HistorySearchResult, error)
+	ListProjectMemory(context.Context, string) ([]chatstore.ProjectMemory, error)
+	SaveProjectMemory(context.Context, chatstore.ProjectMemoryInput) (chatstore.ProjectMemory, error)
+	DeleteProjectMemory(context.Context, string, string, int64) error
+	ResolveProjectContext(context.Context, string, []chatstore.ContextRef) ([]chatstore.ContextPiece, error)
 	TeamAssistantTurn(context.Context, string, string) (chatstore.Message, error)
 	StartTurnWithModelOptions(context.Context, string, string, string, string) (chatstore.Turn, error)
 	SetSessionModelOptions(context.Context, string, string, string) (chatstore.Session, error)
@@ -108,6 +112,7 @@ type Event struct {
 }
 
 type Service struct {
+	contextCache   contextEnvelopeCache
 	store          Store
 	registry       Registry
 	publish        func(Event)
@@ -378,6 +383,17 @@ func (s *Service) ListMessages(sessionID string) ([]chatstore.Message, error) {
 }
 
 func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
+	return s.send(sessionID, prompt, nil)
+}
+
+func (s *Service) SendWithContext(sessionID, prompt string, refs []chatstore.ContextRef) (chatstore.Turn, error) {
+	if len(refs) == 0 || len(refs) > chatstore.MaxContextSources {
+		return chatstore.Turn{}, ErrSelectedContext
+	}
+	return s.send(sessionID, prompt, refs)
+}
+
+func (s *Service) send(sessionID, prompt string, refs []chatstore.ContextRef) (chatstore.Turn, error) {
 	s.lifecycle.RLock()
 	defer s.lifecycle.RUnlock()
 
@@ -441,6 +457,10 @@ func (s *Service) Send(sessionID, prompt string) (chatstore.Turn, error) {
 		return chatstore.Turn{}, ErrStorage
 	}
 	inherited, err := s.inheritedPrompt(ctx, session, prompt)
+	if err != nil {
+		return chatstore.Turn{}, err
+	}
+	inherited, err = s.contextPrompt(ctx, session, inherited, refs)
 	if err != nil {
 		return chatstore.Turn{}, err
 	}

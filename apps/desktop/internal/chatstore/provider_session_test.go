@@ -63,7 +63,7 @@ func TestProviderOwnershipMigrationPreservesLegacyAmbiguity(t *testing.T) {
 	must(t, err)
 	originalB, err := s.GetSession(ctx, b.ID)
 	must(t, err)
-	_, err = s.db.ExecContext(ctx, "DROP TABLE remote_sessions; ALTER TABLE messages DROP COLUMN token_usage; DROP INDEX sessions_provider_resume; PRAGMA user_version=12")
+	_, err = s.db.ExecContext(ctx, "DROP TABLE project_memory; DROP TABLE remote_sessions; ALTER TABLE messages DROP COLUMN token_usage; DROP INDEX sessions_provider_resume; PRAGMA user_version=12")
 	must(t, err)
 	must(t, s.Close())
 
