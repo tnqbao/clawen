@@ -1,4 +1,5 @@
-import { showProjectHistorySearch } from './project-history-search.js';
+import { showProjectHistorySearch, type HistorySearchHit } from './project-history-search.js';
+import { showProjectMemory, renderContextAttachments, type ContextSelection, type ContextRef } from './project-memory.js';
 import { translate } from './i18n.js';
 import { copyConversation, forkAvailability, forkPreview, revalidateFork, type ForkContext, type ForkPreview } from './chat-fork.js';
 import { renderForkControls, renderForkOrigin, showForkDialog } from './chat-fork-view.js';
@@ -43,6 +44,8 @@ interface QueuedPrompt {
     dispatching: boolean;
     teamPlan: boolean;
     autoDispatchReadOnly: boolean;
+    contextRefs?: ContextRef[];
+    contextProjectId?: string;
 }
 
 interface PendingSend {
@@ -85,6 +88,7 @@ export class RuntimeChat {
     private messages = new Map<string, ChatMessage[]>();
     private pendingSends = new Map<string, PendingSend>();
     private queuedPrompts = new Map<string, QueuedPrompt>();
+    private readonly selectedContext = new Map<string, ContextSelection[]>();
     private localTurns = new Map<string, string>();
     private readonly draftingTurns = new Map<string, string>();
     private creating = new Set<string>();
@@ -418,7 +422,16 @@ export class RuntimeChat {
                     return;
                 }
                 showProjectHistorySearch(project, input => search.call(this.binding, input),
-                    hit => void this.openPersistedSession(hit.sessionId, project.id, hit.messageId));
+                    hit => void this.openPersistedSession(hit.sessionId, project.id, hit.messageId),
+                    this.binding.SendWithContext ? (hit, query) => this.addContext({projectId: project.id,
+                        ref:{kind:'message',id:hit.messageId,revision:hit.revision || '',query}, title:hit.title,body:hit.excerpt}) : undefined,
+                    this.binding.SaveProjectMemory ? hit => this.openProjectMemory(project, hit) : undefined);
+                return;
+            }
+            if (targetButton.dataset.action === 'project-memory') {
+                event.preventDefault();
+                const project = this.projects.find(item => item.id === targetButton.dataset.project);
+                if (project) this.openProjectMemory(project);
                 return;
             }
             if (targetButton.dataset.action === 'project-new-chat') {
@@ -626,6 +639,8 @@ export class RuntimeChat {
     }
 
     private afterClose(): void {
+        const activeTabs = new Set(this.workspace.panes.flatMap(pane => pane.tabs.map(tab => tab.id)));
+        for (const id of this.selectedContext.keys()) if (!activeTabs.has(id)) this.selectedContext.delete(id);
         this.renderChat();
         const pane = this.workspace.focused();
         if (pane) {
@@ -945,6 +960,45 @@ export class RuntimeChat {
         this.updateForkControls(pane);
     }
 
+    private openProjectMemory(project: StoredProject, seed?: HistorySearchHit): void {
+        const { ListProjectMemory, SaveProjectMemory, DeleteProjectMemory, ContextCacheStats } = this.binding;
+        if (!ListProjectMemory || !SaveProjectMemory || !DeleteProjectMemory) {
+            this.hooks.toast(translate('project_memory_error')); return;
+        }
+        showProjectMemory(project, {
+            ListProjectMemory: id => ListProjectMemory.call(this.binding, id),
+            SaveProjectMemory: input => SaveProjectMemory.call(this.binding, input),
+            DeleteProjectMemory: (p,id,r) => DeleteProjectMemory.call(this.binding,p,id,r),
+            ContextCacheStats: ContextCacheStats ? () => ContextCacheStats.call(this.binding) : undefined,
+        }, note => { if (note.sourceSessionId) void this.openPersistedSession(note.sourceSessionId, project.id, note.sourceMessageId); },
+        selection => this.addContext(selection), seed);
+    }
+
+    private localProject(tab: ChatTab): string {
+        const session = this.session(tab);
+        if (tab.hostId || session?.hostId || session?.teamManaged || session?.personal) return '';
+        return session?.projectId || this.workspaces.find(item => item.id === tab.workspaceId)?.projectId || '';
+    }
+
+    private addContext(selection: ContextSelection): boolean {
+        const pane = this.workspace.focused();
+        const tab = pane && this.workspace.active(pane);
+        const session = tab && this.session(tab);
+        if (!pane || !tab || !this.binding.SendWithContext || !selection.ref.revision || this.localProject(tab) !== selection.projectId
+            || this.queuedPrompts.has(tab.id) || this.creating.has(tab.id) || this.picking.has(tab.id)
+            || session?.status === 'running' || this.pendingSends.has(session?.id || '') || this.lead.planning(session?.id || '')) {
+            this.hooks.toast(translate('project_context_scope')); return false;
+        }
+        const selections = (this.selectedContext.get(tab.id) || []).filter(item => item.ref.kind !== selection.ref.kind || item.ref.id !== selection.ref.id);
+        if (selections.length >= 3) { this.hooks.toast(translate('project_context_limit')); return false; }
+        this.selectedContext.set(tab.id, [...selections, selection]);
+        // The control explicitly says Use in Direct chat. No selected context
+        // can fall through to Auto, Team, or a different workspace.
+        this.lead.setMode(this.leadContext(tab), 'direct');
+        this.renderComposer(pane);
+        return true;
+    }
+
     private renderComposer(pane: ChatPane): void {
         const view = this.views.get(pane.id);
         if (!view) return;
@@ -962,13 +1016,19 @@ export class RuntimeChat {
         const desk = this.desk.state(this.agent(tab).id);
         const mode = this.lead.renderMode(view.leadMode, this.leadContext(tab), pending || working || this.lead.planning(id));
         const teamPrompt = mode.visible && mode.mode !== 'direct';
+        const selections = this.selectedContext.get(tab.id) || [];
+        const contextValid = !selections.length || (mode.mode === 'direct' && selections.every(item => item.projectId === this.localProject(tab)));
+        const destination = translate('project_context_destination').replace('{agent}', this.agent(tab).name).replace('{provider}', provider?.name || tab.provider || '');
+        renderContextAttachments(view.contextAttachments, selections, destination, contextValid, pending || working,
+            item => { this.selectedContext.set(tab.id, selections.filter(value => value !== item)); this.renderComposer(pane); });
+
         view.modelPicker.update(this.modelPickerState(tab, teamPrompt));
         view.draft.placeholder = mode.mode === 'team' ? translate('runtime_chat_describe_a_team_task')
             : translate('runtime_chat_ask_anything');
         const sendLabel = mode.mode === 'team' ? translate('runtime_chat_request_team_plan') : translate('runtime_chat_send_request');
         view.send.title = sendLabel + ' (' + shortcutLabel('sendMessage') + ')';
         view.send.setAttribute('aria-label', sendLabel);
-        const canSend = (!teamPrompt || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
+        const canSend = contextValid && (!teamPrompt || mode.eligible) && !this.lead.planning(id) && !session?.teamManaged && this.initialized && this.eventsConnected && !pending && !picking && !working
             && !!this.agent(tab).id && !this.loading.has(id) && available;
         this.draftCanSend.set(view, canSend);
         const enabled = canSend && !!this.workspace.draft(tab).trim();
@@ -1288,9 +1348,16 @@ export class RuntimeChat {
         this.workspace.markOpen(tab);
         const mode = this.lead.mode(this.leadContext(tab));
         const teamPlan = retryPrompt === undefined && mode.mode !== 'direct';
+        const selected = this.selectedContext.get(tab.id) || [];
+        if (selected.length && retryPrompt !== undefined) { this.hooks.toast(translate('project_context_retry_blocked')); return; }
+        if (selected.length && (!this.binding.SendWithContext || mode.mode !== 'direct' || selected.some(item => item.projectId !== this.localProject(tab)))) {
+            this.hooks.toast(translate('project_context_direct_required')); return;
+        }
+
         if (this.lead.planning(session?.id || '') || (teamPlan && !mode.eligible)) return;
         this.workspace.flushDrafts();
-        const queued = { pane, tab, prompt, retry: retryPrompt !== undefined, dispatching: false, teamPlan, autoDispatchReadOnly: teamPlan && mode.mode === 'auto' };
+        const queued: QueuedPrompt = { pane, tab, prompt, retry: retryPrompt !== undefined, dispatching: false, teamPlan, autoDispatchReadOnly: teamPlan && mode.mode === 'auto',
+            contextRefs: selected.length ? selected.map(item => ({...item.ref})) : undefined, contextProjectId: selected[0]?.projectId };
         this.queuedPrompts.set(tab.id, queued);
         this.renderPane(pane);
         this.renderCurrentRoster();
@@ -1315,6 +1382,9 @@ export class RuntimeChat {
 
         if (session.remoteResumeBlocked || (session.hostId && session.status === 'interrupted') || session.teamManaged || session.status === 'running' || this.pendingSends.has(session.id) || this.loading.has(session.id) || this.forking.has(session.id)) return;
 
+        if (queued.contextRefs?.length && (queued.teamPlan || !this.binding.SendWithContext || session.projectId !== queued.contextProjectId || session.hostId || session.teamManaged || session.personal)) {
+            this.hooks.toast(translate('project_context_direct_required')); return;
+        }
         if (queued.teamPlan) {
             try {
                 await this.lead.request(this.leadContext(tab), prompt, queued.autoDispatchReadOnly);
@@ -1333,7 +1403,10 @@ export class RuntimeChat {
         this.renderIfVisible(session.id);
 
         try {
-            const turn = await this.binding.Send(session.id, prompt);
+            const turn = queued.contextRefs?.length
+                ? await this.binding.SendWithContext!(session.id, prompt, queued.contextRefs)
+                : await this.binding.Send(session.id, prompt);
+            if (queued.contextRefs?.length) this.selectedContext.delete(tab.id);
             if (!retry) {
                 this.workspace.setDraft(tab, '');
                 this.workspace.flushDrafts();

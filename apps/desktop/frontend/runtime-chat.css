@@ -833,3 +833,19 @@
 .project-history-result:hover { background: var(--hover); }
 .project-history-result small { color: var(--muted); }
 .project-history-result span { white-space: pre-wrap; }
+.project-memory-form { display: grid; gap: 8px; }
+.project-memory-form input, .project-memory-form textarea { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font: inherit; width: 100%; box-sizing: border-box; }
+.project-memory-form textarea { resize: vertical; }
+.project-memory-form .fork-dialog-actions { margin-top: 0; }
+.project-memory-card { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); overflow-wrap: anywhere; }
+.project-memory-card small { color: var(--muted); }
+.project-memory-card p { margin: 4px 0; white-space: pre-wrap; }
+.project-memory-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+.project-memory-actions button, .context-attachment button { border: 1px solid var(--line); border-radius: 5px; color: var(--text); background: var(--chat); padding: 4px 8px; font: inherit; }
+.project-memory-actions button:hover, .context-attachment button:hover { background: var(--hover); }
+.context-attachments:not([hidden]) { display: grid; gap: 4px; padding: 4px 6px; }
+.context-attachment { display: flex; align-items: start; justify-content: space-between; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.context-attachment details { min-width: 0; flex: 1; }
+.context-attachment summary { color: var(--text); cursor: pointer; }
+.context-attachment p { max-height: 100px; overflow: auto; margin: 5px 0; white-space: pre-wrap; }
+.context-attachments > small { color: var(--muted); }

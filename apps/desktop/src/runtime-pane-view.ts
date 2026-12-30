@@ -19,6 +19,7 @@ export interface PaneView {
     context: HTMLElement;
     transcript: HTMLElement;
     draft: HTMLTextAreaElement;
+    contextAttachments: HTMLElement;
     leadMode: HTMLElement;
     hostRow: HTMLElement;
     hostSelect: HTMLSelectElement;
@@ -108,6 +109,7 @@ export function createPaneView(pane: ChatPane): PaneView {
                     <button type="button" data-action="provider-settings" class="pane-secondary">${translate('runtime_pane_view_cli_settings')}</button>
                     <button type="button" data-action="refresh-provider" data-part="refresh" class="pane-secondary">${translate('runtime_pane_view_check_again')}</button>
                 </div>
+                <div data-part="context-attachments" class="context-attachments" hidden></div>
                 <textarea data-part="draft" class="pane-draft" aria-label="${translate('runtime_pane_view_enter_request')}" placeholder="${translate('runtime_pane_view_ask_anything')}"></textarea>
                 <div class="pane-composer-controls">
                     <div data-part="setup" class="pane-setup">
@@ -163,6 +165,7 @@ export function createPaneView(pane: ChatPane): PaneView {
         context: find(root, 'context'),
         transcript,
         draft,
+        contextAttachments: find(root, 'context-attachments'),
         leadMode: find(root, 'lead-mode'),
         hostRow: find(root, 'host-row'),
         hostSelect: find(root, 'host-select'),

@@ -67,7 +67,10 @@ export function projectSidebar(groups: ProjectChatGroup[], query: string, previo
             const search = control('project-history-search', translate('history_search_title'), '');
             search.dataset.project = project.id;
             search.append(icon('<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="4.5"/><path d="m12 12 4 4"/></svg>'));
-            heading.append(search);
+            const memory = control('project-memory', translate('project_memory_title'), '');
+            memory.dataset.project = project.id;
+            memory.append(icon('<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="14" rx="2"/><path d="M7 7h6M7 10h6M7 13h4"/></svg>'));
+            heading.append(search, memory);
         }
         if (project.id) heading.append(newChat(project, '+'));
         group.append(heading);

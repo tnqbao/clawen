@@ -99,6 +99,10 @@
             assert(project, 'search project not restored');
             const search = await api().SearchProjectHistory({projectId:project.id,query:'dieu phoi native memory'});
             assert(search.hits.length === 1, 'search after restart did not restore source');
+            const notes = await api().ListProjectMemory(project.id);
+            assert(notes.length === 1 && notes[0].body === 'Native edited decision' && notes[0].revision === 2, 'native memory revision not restored');
+            const cache = await api().ContextCacheStats();
+            assert(cache.entries === 0 && cache.hits === 0, 'transient cache persisted after restart');
             report('SCREEN team-restored');
             report('PASS team-restart');
             return;
@@ -215,6 +219,21 @@
         const hidden = await api().SearchProjectHistory({projectId:project.id,query:'Native verified worker one'});
         assert(hidden.hits.length === 0, 'team-private history leaked');
         report('native project-scoped search, accent folding and team transcript exclusion verified');
+        const note = await api().SaveProjectMemory({projectId:project.id,title:'Native decision',body:'Native reviewed decision',revision:0,sourceMessageId:hit.hits[0].messageId,sourceRevision:hit.hits[0].revision});
+        assert(note.sourceSessionId === searchable.id && note.revision === 1, 'memory source not saved');
+        const target = await api().CreateSession({agentId:lead.id,provider:'codex',workspaceId:workspace.id,workingDir:'',title:'Native context destination'});
+        const ref = {kind:'memory',id:note.id,revision:'1'};
+        await api().SendWithContext(target.id,'Native context send fixture',[ref]);
+        await status(target.id,'completed');
+        const contextHistory = await assertMessages(target.id,'Native verified selected context');
+        assert(contextHistory[0].content === 'Native context send fixture', 'context was stored as authored prompt');
+        const used = await api().ContextCacheStats();
+        assert(used.misses === 1 && used.entries === 1, 'local context cache did not record envelope');
+        await api().SaveProjectMemory({projectId:project.id,id:note.id,revision:1,title:'Native decision',body:'Native edited decision'});
+        let conflict = false;
+        try { await api().SendWithContext(target.id,'Invalid stale context',[ref]); } catch { conflict = true; }
+        assert(conflict && (await api().ContextCacheStats()).entries === 0, 'stale source admitted or not invalidated');
+        report('native memory provenance, explicit context and cache invalidation verified');
         report('PASS team-first');
     }
 

@@ -1,3 +1,4 @@
+import type { ContextRef, MemoryBinding } from './project-memory.js';
 import type { HistorySearchInput, HistorySearchResult } from './project-history-search.js';
 import { translate } from './i18n.js';
 import type { TranslationKey } from './translations.js';
@@ -167,7 +168,7 @@ export interface RunEvent {
     error?: string;
 }
 
-export interface RuntimeBinding extends RosterBinding {
+export interface RuntimeBinding extends RosterBinding, Partial<MemoryBinding> {
     ListProviders(): Promise<Provider[]>;
     ListProviderModelCapabilities?(provider: string): Promise<ModelCapabilities>;
     SetSessionModelOptions?(sessionID: string, model: string, effort: string): Promise<ChatSession>;
@@ -185,6 +186,7 @@ export interface RuntimeBinding extends RosterBinding {
     CreateRemoteSession?(input: SessionInput, hostID: string): Promise<ChatSession>;
     ForkSession?(input: ForkSessionInput): Promise<ChatSession>;
     Send(sessionID: string, prompt: string): Promise<Turn>;
+    SendWithContext?(sessionID: string, prompt: string, refs: ContextRef[]): Promise<Turn>;
     Cancel(sessionID: string): Promise<void>;
 }
 
@@ -218,6 +220,8 @@ export function isTerminal(status: RunStatus | undefined): boolean {
 }
 
 const errorLabels: Readonly<Record<string, TranslationKey>> = {
+    "selected context changed or is unavailable; remove or reselect it before sending": 'project_context_stale',
+    "project memory changed or is unavailable; reload and try again": 'project_memory_error',
     "The team report could not start. Worker outcomes remain available.": 'runtime_client_error_auto_report_start',
     "The report is saved in the linked conversation but could not be added to the source chat.": 'runtime_client_error_auto_report_projection',
     "The source conversation changed or could not save the coordinator reply.": 'runtime_client_error_coordinator_reply',

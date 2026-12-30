@@ -2,11 +2,11 @@ import { translate } from './i18n.js';
 import { setupButton as button, setupElement as node } from './setup-elements.js';
 
 export interface HistorySearchInput { projectId: string; query: string; }
-export interface HistorySearchHit { sessionId: string; messageId: string; title: string; role: 'user' | 'assistant'; excerpt: string; }
+export interface HistorySearchHit { sessionId: string; messageId: string; title: string; role: 'user' | 'assistant'; excerpt: string; revision?: string; }
 export interface HistorySearchResult { hits: HistorySearchHit[]; limited: boolean; }
 
 export function showProjectHistorySearch(project: { id: string; name: string },
-    search: (input: HistorySearchInput) => Promise<HistorySearchResult>, open: (hit: HistorySearchHit) => void): void {
+    search: (input: HistorySearchInput) => Promise<HistorySearchResult>, open: (hit: HistorySearchHit) => void, attach?: (hit: HistorySearchHit, query: string) => boolean, save?: (hit: HistorySearchHit) => void): void {
     const title = translate('history_search_title');
     const dialog = node('dialog', 'chat-fork-dialog project-history-dialog');
     dialog.setAttribute('aria-label', title);
@@ -48,7 +48,14 @@ export function showProjectHistorySearch(project: { id: string; name: string },
                     node('small', '', translate(hit.role === 'user' ? 'history_search_user' : 'history_search_assistant')),
                     node('span', '', hit.excerpt));
                 row.onclick = () => { dialog.close(); open(hit); };
-                results.append(row);
+                const card = node('div', 'project-history-card'); card.append(row);
+                if (hit.revision && (attach || save)) {
+                    const actions = node('div', 'project-memory-actions');
+                    if (attach) { const use = button(translate('project_context_attach')); use.onclick = () => { if (attach(hit, query)) dialog.close(); }; actions.append(use); }
+                    if (save) { const remember = button(translate('project_memory_save_source')); remember.onclick = () => { dialog.close(); save(hit); }; actions.append(remember); }
+                    card.append(actions);
+                }
+                results.append(card);
             }
             notice.textContent = [results.childElementCount ? translate('history_search_results') : translate('history_search_empty'),
                 result.limited ? translate('history_search_limited') : ''].filter(Boolean).join(' ');
